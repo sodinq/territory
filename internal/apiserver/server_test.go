@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -180,7 +179,7 @@ func TestStatusSubresource(t *testing.T) {
 		t.Fatalf("create = %d, want 201", rec.Code)
 	}
 
-	snap, err := client.Get(context.Background(), v1alpha1.KindWorkload, "survival")
+	snap, err := client.Get(t.Context(), v1alpha1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -230,8 +229,7 @@ func TestWatchStreamsEvents(t *testing.T) {
 	httpServer := httptest.NewServer(server.Handler())
 	defer httpServer.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+apiPrefix+"/workloads?watch=true", nil)
 	if err != nil {

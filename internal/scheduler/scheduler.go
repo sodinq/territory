@@ -134,7 +134,7 @@ func (s *Scheduler) Plan(frame *Frame) ([]Decision, error) {
 	}
 
 	decisions := make([]Decision, 0, replicas)
-	for ordinal := int32(0); ordinal < replicas; ordinal++ {
+	for ordinal := range replicas {
 		if placed[ordinal] {
 			continue
 		}

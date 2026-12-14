@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -29,7 +28,7 @@ func testWorkload(name string) *v1alpha1.Workload {
 }
 
 func TestCreateAssignsIdentity(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	snap, err := client.Create(ctx, testWorkload("survival"))
@@ -55,7 +54,7 @@ func TestCreateAssignsIdentity(t *testing.T) {
 }
 
 func TestCreateRejectsDuplicateAndInvalid(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	if _, err := client.Create(ctx, testWorkload("survival")); err != nil {
@@ -78,7 +77,7 @@ func TestCreateRejectsDuplicateAndInvalid(t *testing.T) {
 }
 
 func TestGetMergesStatusIntoObject(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	created, err := client.Create(ctx, testWorkload("survival"))
@@ -114,7 +113,7 @@ func TestGetMergesStatusIntoObject(t *testing.T) {
 }
 
 func TestUpdateBumpsGenerationOnlyOnSpecChange(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	created, err := client.Create(ctx, testWorkload("survival"))
@@ -143,7 +142,7 @@ func TestUpdateBumpsGenerationOnlyOnSpecChange(t *testing.T) {
 }
 
 func TestUpdateAssertsRevision(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	created, err := client.Create(ctx, testWorkload("survival"))
@@ -164,7 +163,7 @@ func TestUpdateAssertsRevision(t *testing.T) {
 }
 
 func TestDeleteRemovesStatusToo(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	created, err := client.Create(ctx, testWorkload("survival"))
@@ -189,7 +188,7 @@ func TestDeleteRemovesStatusToo(t *testing.T) {
 }
 
 func TestListFiltersAndSorts(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	client := testClient(t)
 
 	for _, name := range []string{"zulu", "alpha"} {
@@ -228,8 +227,7 @@ func TestListFiltersAndSorts(t *testing.T) {
 }
 
 func TestWatchReportsSpecAndStatusChanges(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	client := testClient(t)
 
 	objectEvents, stopObject, err := client.Watch(ctx, v1alpha1.KindWorkload, WatchOptions{Section: storage.SectionObject})

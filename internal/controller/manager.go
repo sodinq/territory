@@ -141,12 +141,9 @@ func (m *Manager) Run(ctx context.Context) error {
 
 	var wg sync.WaitGroup
 	for _, reconciler := range reconcilers {
-		reconciler := reconciler
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			m.runReconciler(ctx, reconciler)
-		}()
+		})
 	}
 	m.log.Info("controllers running", "count", len(reconcilers))
 
@@ -161,34 +158,26 @@ func (m *Manager) runReconciler(ctx context.Context, reconciler Reconciler) erro
 
 	var wg sync.WaitGroup
 	for _, watch := range reconciler.Watches() {
-		watch := watch
 		events, stop, err := m.client.Watch(ctx, watch.Kind, resource.WatchOptions{Section: watch.Section})
 		if err != nil {
 			return fmt.Errorf("controller %s: watch %s: %w", name, watch.Kind, err)
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer stop()
 			m.pump(ctx, queue, watch, events)
-		}()
+		})
 	}
 
 	for _, watch := range reconciler.Watches() {
-		watch := watch
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			m.resyncLoop(ctx, queue, watch)
-		}()
+		})
 	}
 
-	for i := 0; i < m.workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range m.workers {
+		wg.Go(func() {
 			m.worker(ctx, reconciler, queue)
-		}()
+		})
 	}
 
 	<-ctx.Done()

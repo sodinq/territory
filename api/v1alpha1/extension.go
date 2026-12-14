@@ -61,7 +61,7 @@ const (
 
 type ExtensionStatus struct {
 	Phase              ExtensionPhase `json:"phase,omitempty"`
-	ObservedGeneration int64          `json:"observedGeneration,omitempty"`
+	ObservedGeneration int64          `json:"observedGeneration,omitzero"`
 	InstalledNodes     []string       `json:"installedNodes,omitempty"`
 	Conditions         []Condition    `json:"conditions,omitempty"`
 	Message            string         `json:"message,omitempty"`

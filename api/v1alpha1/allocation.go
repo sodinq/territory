@@ -19,7 +19,7 @@ type AllocationSpec struct {
 	// Replica index; the allocation is named "<workload>-<ordinal>" so that
 	// identity, and therefore the data directory, survives restarts.
 	Ordinal            int32                           `json:"ordinal"`
-	WorkloadGeneration int64                           `json:"workloadGeneration,omitempty"`
+	WorkloadGeneration int64                           `json:"workloadGeneration,omitzero"`
 	Runtime            string                          `json:"runtime"`
 	RuntimeVersion     string                          `json:"runtimeVersion,omitempty"`
 	Java               JavaSpec                        `json:"java,omitempty"`
@@ -27,7 +27,7 @@ type AllocationSpec struct {
 	Resources          ResourceRequirements            `json:"resources,omitempty"`
 	Network            NetworkSpec                     `json:"network,omitempty"`
 	Extensions         map[string]ExtensionRequirement `json:"extensions,omitempty"`
-	Stop               bool                            `json:"stop,omitempty"`
+	Stop               bool                            `json:"stop,omitzero"`
 }
 
 type AllocationPhase string
@@ -47,12 +47,12 @@ func (p AllocationPhase) Terminal() bool {
 
 type AllocationStatus struct {
 	Phase              AllocationPhase `json:"phase,omitempty"`
-	ObservedGeneration int64           `json:"observedGeneration,omitempty"`
-	PID                int32           `json:"pid,omitempty"`
+	ObservedGeneration int64           `json:"observedGeneration,omitzero"`
+	PID                int32           `json:"pid,omitzero"`
 	WorkDir            string          `json:"workDir,omitempty"`
-	RestartCount       int32           `json:"restartCount,omitempty"`
+	RestartCount       int32           `json:"restartCount,omitzero"`
 	StartedAt          *Timestamp      `json:"startedAt,omitempty"`
-	LastExitCode       int32           `json:"lastExitCode,omitempty"`
+	LastExitCode       int32           `json:"lastExitCode,omitzero"`
 	LastExitReason     string          `json:"lastExitReason,omitempty"`
 	Conditions         []Condition     `json:"conditions,omitempty"`
 	AgentMessage       string          `json:"agentMessage,omitempty"`

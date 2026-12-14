@@ -5,13 +5,14 @@ package resource
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
@@ -135,7 +136,7 @@ func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Sn
 		}
 		out = append(out, snap)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	slices.SortFunc(out, func(a, b *Snapshot) int { return cmp.Compare(a.Name(), b.Name()) })
 	return out, nil
 }
 

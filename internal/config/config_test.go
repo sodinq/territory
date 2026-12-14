@@ -70,8 +70,8 @@ func TestValidateRejects(t *testing.T) {
 				Name:   "prod",
 				Server: &ServerBlock{Listen: "127.0.0.1:9443"},
 				Agent: &AgentBlock{
-					HeartbeatIntervalSeconds: intPtr(10),
-					LeaseDurationSeconds:     intPtr(20),
+					HeartbeatIntervalSeconds: new(10),
+					LeaseDurationSeconds:     new(20),
 				},
 			}},
 			field: "lease",
@@ -96,4 +96,5 @@ func TestValidateAllowsLoopbackCleartext(t *testing.T) {
 	}
 }
 
-func intPtr(v int) *int { return &v }
+//go:fix inline
+func intPtr(v int) *int { return new(v) }

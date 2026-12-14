@@ -24,8 +24,8 @@ type ResourceDefinitionSpec struct {
 	Singular          string          `json:"singular,omitempty"`
 	ShortNames        []string        `json:"shortNames,omitempty"`
 	Scope             Scope           `json:"scope"`
-	StatusSubresource bool            `json:"statusSubresource,omitempty"`
-	Builtin           bool            `json:"builtin,omitempty"`
+	StatusSubresource bool            `json:"statusSubresource,omitzero"`
+	Builtin           bool            `json:"builtin,omitzero"`
 	OwnerExtension    string          `json:"ownerExtension,omitempty"`
 	Schema            json.RawMessage `json:"schema,omitempty"`
 }
@@ -39,7 +39,7 @@ const (
 
 type ResourceDefinitionStatus struct {
 	Phase              ResourceDefinitionPhase `json:"phase,omitempty"`
-	ObservedGeneration int64                   `json:"observedGeneration,omitempty"`
-	InstanceCount      int32                   `json:"instanceCount,omitempty"`
+	ObservedGeneration int64                   `json:"observedGeneration,omitzero"`
+	InstanceCount      int32                   `json:"instanceCount,omitzero"`
 	Conditions         []Condition             `json:"conditions,omitempty"`
 }

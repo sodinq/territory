@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -476,11 +477,7 @@ func humanAge(t time.Time) string {
 }
 
 func joinLabels(labels map[string]string) string {
-	keys := make([]string, 0, len(labels))
-	for key := range labels {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(labels))
 	pairs := make([]string, 0, len(keys))
 	for _, key := range keys {
 		pairs = append(pairs, key+"="+labels[key])

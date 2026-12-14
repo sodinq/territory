@@ -1,6 +1,9 @@
 package v1alpha1
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 const (
 	GroupName    = "territory.io"
@@ -124,10 +127,8 @@ func LookupKind(name string) (KindInfo, error) {
 		if info.Plural == name || info.Singular == name {
 			return info, nil
 		}
-		for _, short := range info.ShortNames {
-			if short == name {
-				return info, nil
-			}
+		if slices.Contains(info.ShortNames, name) {
+			return info, nil
 		}
 	}
 	return KindInfo{}, fmt.Errorf("unknown kind %q", name)

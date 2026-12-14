@@ -29,11 +29,11 @@ type BootstrapTokenSpec struct {
 	NodeLabels  map[string]string     `json:"nodeLabels,omitempty"`
 	NodeRegion  string                `json:"nodeRegion,omitempty"`
 	NodeZone    string                `json:"nodeZone,omitempty"`
-	Revoked     bool                  `json:"revoked,omitempty"`
+	Revoked     bool                  `json:"revoked,omitzero"`
 }
 
 type BootstrapTokenStatus struct {
 	UsedBy string     `json:"usedBy,omitempty"`
 	UsedAt *Timestamp `json:"usedAt,omitempty"`
-	Uses   int32      `json:"uses,omitempty"`
+	Uses   int32      `json:"uses,omitzero"`
 }

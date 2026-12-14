@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
@@ -132,11 +133,9 @@ func (c *Cluster) Validate() error {
 	return nil
 }
 
-// isLoopbackListen reports whether addr binds only to the loopback
-// interface.
 func isLoopbackListen(addr string) bool {
 	for _, prefix := range []string{"127.0.0.1:", "localhost:", "[::1]:"} {
-		if len(addr) >= len(prefix) && addr[:len(prefix)] == prefix {
+		if strings.HasPrefix(addr, prefix) {
 			return true
 		}
 	}

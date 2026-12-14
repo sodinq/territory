@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
@@ -67,7 +66,7 @@ func TestParseKeySeparatesSections(t *testing.T) {
 }
 
 func TestMemStoreSectionsAreIsolated(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
 
@@ -98,7 +97,7 @@ func TestMemStoreSectionsAreIsolated(t *testing.T) {
 }
 
 func TestMemStoreOptimisticConcurrency(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
 	ref := Ref{Kind: "Workload", Name: "survival", Section: SectionObject}
@@ -126,7 +125,7 @@ func TestMemStoreOptimisticConcurrency(t *testing.T) {
 }
 
 func TestMemStoreReportsMissingRecords(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
 
@@ -140,8 +139,7 @@ func TestMemStoreReportsMissingRecords(t *testing.T) {
 }
 
 func TestMemStoreWatch(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
 

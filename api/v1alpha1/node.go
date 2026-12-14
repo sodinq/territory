@@ -16,18 +16,18 @@ type NodeSpec struct {
 	Region        string       `json:"region,omitempty"`
 	Zone          string       `json:"zone,omitempty"`
 	Capacity      NodeCapacity `json:"capacity"`
-	Unschedulable bool         `json:"unschedulable,omitempty"`
+	Unschedulable bool         `json:"unschedulable,omitzero"`
 	// Informational: the control plane never dials a node.
 	Address string `json:"address,omitempty"`
 	// Silence tolerated before the node is marked NotReady; 0 means 40s.
-	LeaseDurationSeconds int32 `json:"leaseDurationSeconds,omitempty"`
+	LeaseDurationSeconds int32 `json:"leaseDurationSeconds,omitzero"`
 }
 
 type NodeCapacity struct {
-	CPUMillicores int64 `json:"cpuMillicores,omitempty"`
-	MemoryBytes   int64 `json:"memoryBytes,omitempty"`
-	DiskBytes     int64 `json:"diskBytes,omitempty"`
-	MaxWorkloads  int32 `json:"maxWorkloads,omitempty"`
+	CPUMillicores int64 `json:"cpuMillicores,omitzero"`
+	MemoryBytes   int64 `json:"memoryBytes,omitzero"`
+	DiskBytes     int64 `json:"diskBytes,omitzero"`
+	MaxWorkloads  int32 `json:"maxWorkloads,omitzero"`
 }
 
 type NodePhase string
@@ -43,10 +43,10 @@ type NodeStatus struct {
 	Conditions         []Condition  `json:"conditions,omitempty"`
 	Allocatable        NodeCapacity `json:"allocatable,omitempty"`
 	Allocated          NodeCapacity `json:"allocated,omitempty"`
-	RunningAllocations int32        `json:"runningAllocations,omitempty"`
+	RunningAllocations int32        `json:"runningAllocations,omitzero"`
 	Agent              AgentInfo    `json:"agent,omitempty"`
 	LastHeartbeatTime  *Timestamp   `json:"lastHeartbeatTime,omitempty"`
-	ObservedGeneration int64        `json:"observedGeneration,omitempty"`
+	ObservedGeneration int64        `json:"observedGeneration,omitzero"`
 }
 
 type AgentInfo struct {

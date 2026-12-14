@@ -101,8 +101,7 @@ func Execute() int {
 	root := New(Options{})
 	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		var usageErr *usageError
-		if errors.As(err, &usageErr) {
+		if _, ok := errors.AsType[*usageError](err); ok {
 			return 2
 		}
 		return 1

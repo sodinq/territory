@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/sodinq/territory/internal/resource"
@@ -132,9 +133,11 @@ func parseRevision(raw string) (int64, error) {
 		return 0, nil
 	}
 	var value int64
-	if _, err := fmt.Sscan(raw, &value); err != nil {
-		return 0, ErrInvalid(fmt.Sprintf("invalid resourceVersion %q", raw))
+	parsed, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, ErrInvalid(fmt.Sprintf("invalid resourceVersion %q: must be a non-negative integer", raw))
 	}
+	value = parsed
 	if value < 0 {
 		return 0, ErrInvalid(fmt.Sprintf("invalid resourceVersion %q: must not be negative", raw))
 	}

@@ -8,6 +8,7 @@ package v1alpha1
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -21,7 +22,7 @@ type OwnerReference struct {
 	Kind       string `json:"kind"`
 	Name       string `json:"name"`
 	UID        string `json:"uid,omitempty"`
-	Controller bool   `json:"controller,omitempty"`
+	Controller bool   `json:"controller,omitzero"`
 }
 
 type ObjectMeta struct {
@@ -33,8 +34,8 @@ type ObjectMeta struct {
 	Namespace string `json:"namespace,omitempty"`
 	// UID is assigned by the API server on creation and never changes.
 	UID               string            `json:"uid,omitempty"`
-	ResourceVersion   int64             `json:"resourceVersion,omitempty"`
-	Generation        int64             `json:"generation,omitempty"`
+	ResourceVersion   int64             `json:"resourceVersion,omitzero"`
+	Generation        int64             `json:"generation,omitzero"`
 	Labels            map[string]string `json:"labels,omitempty"`
 	Annotations       map[string]string `json:"annotations,omitempty"`
 	CreationTimestamp *Timestamp        `json:"creationTimestamp,omitempty"`
@@ -58,12 +59,7 @@ func (m *ObjectMeta) GetLabels() map[string]string {
 }
 
 func (m *ObjectMeta) HasFinalizer(name string) bool {
-	for _, f := range m.Finalizers {
-		if f == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(m.Finalizers, name)
 }
 
 func (m *ObjectMeta) AddFinalizer(name string) {
@@ -73,13 +69,7 @@ func (m *ObjectMeta) AddFinalizer(name string) {
 }
 
 func (m *ObjectMeta) RemoveFinalizer(name string) {
-	out := m.Finalizers[:0]
-	for _, f := range m.Finalizers {
-		if f != name {
-			out = append(out, f)
-		}
-	}
-	m.Finalizers = out
+	m.Finalizers = slices.DeleteFunc(m.Finalizers, func(f string) bool { return f == name })
 }
 
 func (m *ObjectMeta) DeletionRequested() bool {
@@ -164,11 +154,11 @@ func (s *LabelSelector) Matches(labels map[string]string) bool {
 		value, present := labels[req.Key]
 		switch req.Operator {
 		case SelectorOpIn:
-			if !present || !contains(req.Values, value) {
+			if !present || !slices.Contains(req.Values, value) {
 				return false
 			}
 		case SelectorOpNotIn:
-			if present && contains(req.Values, value) {
+			if present && slices.Contains(req.Values, value) {
 				return false
 			}
 		case SelectorOpExists:
@@ -186,15 +176,6 @@ func (s *LabelSelector) Matches(labels map[string]string) bool {
 	return true
 }
 
-func contains(values []string, v string) bool {
-	for _, candidate := range values {
-		if candidate == v {
-			return true
-		}
-	}
-	return false
-}
-
 type ConditionStatus string
 
 const (
@@ -209,7 +190,7 @@ type Condition struct {
 	Reason             string          `json:"reason,omitempty"`
 	Message            string          `json:"message,omitempty"`
 	LastTransitionTime *Timestamp      `json:"lastTransitionTime,omitempty"`
-	ObservedGeneration int64           `json:"observedGeneration,omitempty"`
+	ObservedGeneration int64           `json:"observedGeneration,omitzero"`
 }
 
 const (

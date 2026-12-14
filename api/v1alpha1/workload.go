@@ -24,7 +24,7 @@ type WorkloadSpec struct {
 	Network        NetworkSpec                     `json:"network,omitempty"`
 	Extensions     map[string]ExtensionRequirement `json:"extensions,omitempty"`
 	// Zero means the supervisor default (30s).
-	ShutdownGraceSeconds int32 `json:"shutdownGraceSeconds,omitempty"`
+	ShutdownGraceSeconds int32 `json:"shutdownGraceSeconds,omitzero"`
 }
 
 type JavaSpec struct {
@@ -36,8 +36,8 @@ type JavaSpec struct {
 type ServerSpec struct {
 	Version string `json:"version"`
 	// Zero means the runtime default (25565).
-	Port       int32             `json:"port,omitempty"`
-	EULA       bool              `json:"eula,omitempty"`
+	Port       int32             `json:"port,omitzero"`
+	EULA       bool              `json:"eula,omitzero"`
 	MOTD       string            `json:"motd,omitempty"`
 	Properties map[string]string `json:"properties,omitempty"`
 	WorldName  string            `json:"worldName,omitempty"`
@@ -52,9 +52,9 @@ type ResourceRequirements struct {
 type SchedulingConstraints struct {
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
 	NodeName     string            `json:"nodeName,omitempty"`
-	Spread       bool              `json:"spread,omitempty"`
+	Spread       bool              `json:"spread,omitzero"`
 	// Reserved; 0.1 schedules in creation order.
-	Priority int32 `json:"priority,omitempty"`
+	Priority int32 `json:"priority,omitzero"`
 }
 
 type RestartPolicyType string
@@ -68,14 +68,14 @@ const (
 type RestartPolicy struct {
 	Policy RestartPolicyType `json:"policy,omitempty"`
 	// Zero means unlimited attempts.
-	MaxAttempts       int32 `json:"maxAttempts,omitempty"`
-	BackoffSeconds    int32 `json:"backoffSeconds,omitempty"`
-	MaxBackoffSeconds int32 `json:"maxBackoffSeconds,omitempty"`
+	MaxAttempts       int32 `json:"maxAttempts,omitzero"`
+	BackoffSeconds    int32 `json:"backoffSeconds,omitzero"`
+	MaxBackoffSeconds int32 `json:"maxBackoffSeconds,omitzero"`
 }
 
 type NetworkSpec struct {
 	// Zero means the runtime picks a port.
-	Port       int32  `json:"port,omitempty"`
+	Port       int32  `json:"port,omitzero"`
 	Protocol   string `json:"protocol,omitempty"`
 	ProxyGroup string `json:"proxyGroup,omitempty"`
 }
@@ -98,9 +98,9 @@ const (
 
 type WorkloadStatus struct {
 	Phase              WorkloadPhase `json:"phase,omitempty"`
-	ObservedGeneration int64         `json:"observedGeneration,omitempty"`
-	Replicas           int32         `json:"replicas,omitempty"`
-	ReadyReplicas      int32         `json:"readyReplicas,omitempty"`
+	ObservedGeneration int64         `json:"observedGeneration,omitzero"`
+	Replicas           int32         `json:"replicas,omitzero"`
+	ReadyReplicas      int32         `json:"readyReplicas,omitzero"`
 	Allocations        []string      `json:"allocations,omitempty"`
 	Conditions         []Condition   `json:"conditions,omitempty"`
 }

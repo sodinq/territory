@@ -1,9 +1,10 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -61,7 +62,7 @@ func (s *MemStore) List(_ context.Context, list ListRef) ([]*Record, error) {
 		}
 		out = append(out, copyRecord(rec))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	slices.SortFunc(out, func(a, b *Record) int { return cmp.Compare(a.Key, b.Key) })
 	return out, nil
 }
 
@@ -155,7 +156,7 @@ func (s *MemStore) Watch(_ context.Context, list ListRef, afterRevision int64) (
 				replay = append(replay, copyRecord(rec))
 			}
 		}
-		sort.Slice(replay, func(i, j int) bool { return replay[i].Revision < replay[j].Revision })
+		slices.SortFunc(replay, func(a, b *Record) int { return cmp.Compare(a.Revision, b.Revision) })
 		for _, rec := range replay {
 			select {
 			case w.events <- Event{Type: EventAdded, Record: rec}:

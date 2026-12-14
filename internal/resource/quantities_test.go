@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -53,7 +52,7 @@ func TestWorkloadQuantitiesAreValidated(t *testing.T) {
 			workload.Spec.Resources = v1alpha1.ResourceRequirements{CPU: "4", Memory: "8Gi", Disk: "20Gi"}
 			tc.mutate(workload)
 
-			_, err := client.Create(context.Background(), workload)
+			_, err := client.Create(t.Context(), workload)
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalid) {
 					t.Fatalf("Create error = %v, want ErrInvalid", err)

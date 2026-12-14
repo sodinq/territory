@@ -304,21 +304,19 @@ func RestartDelay(policy v1alpha1.RestartPolicy, attempts int32, defaults Backof
 	if policy.BackoffSeconds > 0 {
 		base = time.Duration(policy.BackoffSeconds) * time.Second
 	}
-	cap := defaults.Max
+	limit := defaults.Max
 	if policy.MaxBackoffSeconds > 0 {
-		cap = time.Duration(policy.MaxBackoffSeconds) * time.Second
+		limit = time.Duration(policy.MaxBackoffSeconds) * time.Second
 	}
 	if base <= 0 {
 		base = DefaultRestartBackoff
 	}
-	if cap < base {
-		cap = base
-	}
+	limit = max(limit, base)
 	delay = base
-	for i := int32(0); i < attempts; i++ {
+	for range attempts {
 		delay *= 2
-		if delay >= cap {
-			return cap, true
+		if delay >= limit {
+			return limit, true
 		}
 	}
 	return delay, true

@@ -1,6 +1,8 @@
 package scheduler
 
 import (
+	"slices"
+
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/quantity"
 )
@@ -83,12 +85,7 @@ func (RuntimeAvailable) Filter(frame *Frame, node *NodeInfo) bool {
 		return true
 	}
 	want := frame.Workload.Spec.Runtime
-	for _, have := range runtimes {
-		if have == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(runtimes, want)
 }
 
 // LeastAllocated prefers nodes with the lowest utilization, which spreads
@@ -107,10 +104,7 @@ func (LeastAllocated) Score(_ *Frame, node *NodeInfo) int64 {
 	if allocatable.MemoryBytes > 0 {
 		memoryPercent = used.memory * maxNodeScore / allocatable.MemoryBytes
 	}
-	worst := max(cpuPercent, memoryPercent)
-	if worst > maxNodeScore {
-		worst = maxNodeScore
-	}
+	worst := min(max(cpuPercent, memoryPercent), maxNodeScore)
 	return maxNodeScore - worst
 }
 

@@ -5,6 +5,7 @@ package quantity
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -106,10 +107,10 @@ func FormatBytes(n int64) string {
 	if n <= 0 {
 		return "0"
 	}
-	for i := len(binarySuffixes) - 1; i >= 0; i-- {
-		unit := int64(1) << binarySuffixes[i].shift
+	for _, binarySuffixe := range slices.Backward(binarySuffixes) {
+		unit := int64(1) << binarySuffixe.shift
 		if n%unit == 0 {
-			return strconv.FormatInt(n/unit, 10) + binarySuffixes[i].suffix
+			return strconv.FormatInt(n/unit, 10) + binarySuffixe.suffix
 		}
 	}
 	return strconv.FormatInt(n, 10)

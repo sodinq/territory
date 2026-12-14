@@ -349,7 +349,7 @@ func parseLabelSelector(raw string) (*v1alpha1.LabelSelector, error) {
 		return nil, nil
 	}
 	selector := &v1alpha1.LabelSelector{MatchLabels: map[string]string{}}
-	for _, term := range strings.Split(raw, ",") {
+	for term := range strings.SplitSeq(raw, ",") {
 		key, value, found := strings.Cut(term, "=")
 		if !found || key == "" {
 			return nil, ErrInvalid("labelSelector must be key=value pairs, got " + strconv.Quote(term))

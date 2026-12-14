@@ -163,7 +163,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 func parseLabels(values []string) (map[string]string, error) {
 	labels := map[string]string{}
 	for _, value := range values {
-		for _, pair := range strings.Split(value, ",") {
+		for pair := range strings.SplitSeq(value, ",") {
 			pair = strings.TrimSpace(pair)
 			if pair == "" {
 				continue
