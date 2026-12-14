@@ -16,9 +16,10 @@ server running `1/1`, kill it and watch it restart.
 - Cluster CA, client certificates, join tokens.
 - `trctl init/join/token/apply/get/describe/logs`.
 
-Current state: the control plane half is done and usable; the agent half is
-scaffolded behind documented errors. The [tutorial](../tutorial.md) covers what
-works.
+Current state: the control plane is done and usable - applying a workload
+creates allocations as soon as a Ready node exists. The agent half is
+scaffolded behind documented errors, so allocations stay `Pending`. The
+[tutorial](../tutorial.md) covers what works.
 
 ## 0.1.x — Hardening
 

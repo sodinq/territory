@@ -19,6 +19,7 @@ import (
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/resource"
+	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/storage/etcd"
 	"github.com/sodinq/territory/internal/version"
@@ -109,8 +110,11 @@ func run(parent context.Context, opts *options) error {
 
 	resources := resource.NewClient(store)
 
+	placement := scheduler.New(scheduler.Options{Resources: resources})
 	reconcilerList := []controller.Reconciler{
 		controller.NewNodeReconciler(resources),
+		controller.NewWorkloadReconciler(resources, placement),
+		controller.NewAllocationReconciler(resources),
 	}
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger})
 	if err != nil {

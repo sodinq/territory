@@ -33,17 +33,17 @@ func TestPlanSkipsNotReadyAndCordonedNodes(t *testing.T) {
 	cordoned.Node.Spec.Unschedulable = true
 	healthy := readyNode("healthy", 4000, 8, nil)
 
-	decisions, err := scheduler.Plan(&Frame{
+	result, err := scheduler.Plan(&Frame{
 		Workload: workload(1, "1", "1Gi"),
 		Nodes:    []NodeInfo{notReady, cordoned, healthy},
 	})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if len(decisions) != 1 {
-		t.Fatalf("Plan returned %d decisions, want 1", len(decisions))
+	if len(result.Decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1", len(result.Decisions))
 	}
-	if got := decisions[0].Node.GetObjectMeta().Name; got != "healthy" {
+	if got := result.Decisions[0].Node.GetObjectMeta().Name; got != "healthy" {
 		t.Errorf("placed on %q, want healthy", got)
 	}
 }
@@ -55,12 +55,12 @@ func TestPlanHonoursNodeSelector(t *testing.T) {
 	wl := workload(1, "1", "1Gi")
 	wl.Spec.Scheduling.NodeSelector = map[string]string{"region": "cn"}
 
-	decisions, err := scheduler.Plan(&Frame{Workload: wl, Nodes: []NodeInfo{eu, cn}})
+	result, err := scheduler.Plan(&Frame{Workload: wl, Nodes: []NodeInfo{eu, cn}})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if len(decisions) != 1 || decisions[0].Node.GetObjectMeta().Name != "cn-1" {
-		t.Fatalf("Plan = %+v, want one decision on cn-1", decisions)
+	if len(result.Decisions) != 1 || result.Decisions[0].Node.GetObjectMeta().Name != "cn-1" {
+		t.Fatalf("Plan = %+v, want one decision on cn-1", result)
 	}
 }
 
@@ -68,12 +68,12 @@ func TestPlanRespectsCapacity(t *testing.T) {
 	scheduler := New(Options{})
 	small := readyNode("small", 2000, 4, nil)
 
-	decisions, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "1Gi"), Nodes: []NodeInfo{small}})
+	result, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "1Gi"), Nodes: []NodeInfo{small}})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if len(decisions) != 1 {
-		t.Fatalf("Plan returned %d decisions, want 1 (node fits one replica)", len(decisions))
+	if len(result.Decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1 (node fits one replica)", len(result.Decisions))
 	}
 }
 
@@ -84,15 +84,15 @@ func TestPlanSpreadsReplicasAcrossNodes(t *testing.T) {
 		readyNode("node-b", 8000, 16, nil),
 	}
 
-	decisions, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "2Gi"), Nodes: nodes})
+	result, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "2Gi"), Nodes: nodes})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if len(decisions) != 2 {
-		t.Fatalf("Plan returned %d decisions, want 2", len(decisions))
+	if len(result.Decisions) != 2 {
+		t.Fatalf("Plan returned %d decisions, want 2", len(result.Decisions))
 	}
-	first := decisions[0].Node.GetObjectMeta().Name
-	second := decisions[1].Node.GetObjectMeta().Name
+	first := result.Decisions[0].Node.GetObjectMeta().Name
+	second := result.Decisions[1].Node.GetObjectMeta().Name
 	if first == second {
 		t.Errorf("both replicas were placed on %q, want spread", first)
 	}
@@ -114,11 +114,11 @@ func TestPlanIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if first[0].Node.GetObjectMeta().Name != second[0].Node.GetObjectMeta().Name {
-		t.Errorf("plans differ: %q vs %q", first[0].Node.GetObjectMeta().Name, second[0].Node.GetObjectMeta().Name)
+	if first.Decisions[0].Node.GetObjectMeta().Name != second.Decisions[0].Node.GetObjectMeta().Name {
+		t.Errorf("plans differ: %q vs %q", first.Decisions[0].Node.GetObjectMeta().Name, second.Decisions[0].Node.GetObjectMeta().Name)
 	}
-	if first[0].Node.GetObjectMeta().Name != "node-a" {
-		t.Errorf("tie break chose %q, want node-a (lowest name)", first[0].Node.GetObjectMeta().Name)
+	if first.Decisions[0].Node.GetObjectMeta().Name != "node-a" {
+		t.Errorf("tie break chose %q, want node-a (lowest name)", first.Decisions[0].Node.GetObjectMeta().Name)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestPlanKeepsExistingOrdinals(t *testing.T) {
 	node := readyNode("node-a", 8000, 16, nil)
 	existing := &v1alpha1.Allocation{Spec: v1alpha1.AllocationSpec{Ordinal: 0, WorkloadName: "survival"}}
 
-	decisions, err := scheduler.Plan(&Frame{
+	result, err := scheduler.Plan(&Frame{
 		Workload:            workload(2, "1", "1Gi"),
 		Nodes:               []NodeInfo{node},
 		ExistingAllocations: []*v1alpha1.Allocation{existing},
@@ -135,11 +135,11 @@ func TestPlanKeepsExistingOrdinals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
-	if len(decisions) != 1 {
-		t.Fatalf("Plan returned %d decisions, want 1 (ordinal 0 already placed)", len(decisions))
+	if len(result.Decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1 (ordinal 0 already placed)", len(result.Decisions))
 	}
-	if decisions[0].Ordinal != 1 {
-		t.Errorf("planned ordinal = %d, want 1", decisions[0].Ordinal)
+	if result.Decisions[0].Ordinal != 1 {
+		t.Errorf("planned ordinal = %d, want 1", result.Decisions[0].Ordinal)
 	}
 }
 

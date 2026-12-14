@@ -92,17 +92,31 @@ func (s *Scheduler) ScoreNames() []string {
 	return names
 }
 
+// Rejection records which filters ruled a node out for the ordinal being
+// planned, so the caller can explain why nothing fits.
+type Rejection struct {
+	Node    string
+	Filters []string
+}
+
+type PlanResult struct {
+	Decisions  []Decision
+	Rejected   []Rejection
+	Candidates int
+}
+
 // Plan is a pure function of the frame: it never writes to storage, so a
 // caller can compute a plan, log it, and only then commit it. Ordinals that
 // already have an allocation on a healthy node are not re-planned; the
 // workload controller passes those in ExistingAllocations.
-func (s *Scheduler) Plan(frame *Frame) ([]Decision, error) {
+func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
 	if frame.Workload == nil {
 		return nil, fmt.Errorf("scheduler: frame has no workload")
 	}
+	result := &PlanResult{Candidates: len(frame.Nodes)}
 	replicas := frame.Workload.Spec.Replicas
 	if replicas <= 0 || len(frame.Nodes) == 0 {
-		return nil, nil
+		return result, nil
 	}
 
 	// Work on copies so that committing a decision for one ordinal is
@@ -120,28 +134,31 @@ func (s *Scheduler) Plan(frame *Frame) ([]Decision, error) {
 		placed[alloc.Spec.Ordinal] = true
 	}
 
-	decisions := make([]Decision, 0, replicas)
+	result.Decisions = make([]Decision, 0, replicas)
 	for ordinal := range replicas {
 		if placed[ordinal] {
 			continue
 		}
-		index, score := s.pickBest(frame, working)
+		index, score, rejected := s.pickBest(frame, working)
+		result.Rejected = rejected
 		if index < 0 {
 			// No room for this ordinal. Stop rather than returning a
 			// partial plan: the controller records an unschedulable
 			// condition and retries after the next node event.
 			break
 		}
-		decisions = append(decisions, Decision{Ordinal: ordinal, Node: working[index].Node, Score: score})
+		result.Decisions = append(result.Decisions, Decision{Ordinal: ordinal, Node: working[index].Node, Score: score})
 		reserve(&working[index], frame.Workload)
 	}
-	return decisions, nil
+	return result, nil
 }
 
-func (s *Scheduler) pickBest(frame *Frame, nodes []NodeInfo) (int, int64) {
+func (s *Scheduler) pickBest(frame *Frame, nodes []NodeInfo) (int, int64, []Rejection) {
 	bestIndex, bestScore := -1, int64(-1)
+	var rejected []Rejection
 	for i := range nodes {
-		if !s.accepts(frame, &nodes[i]) {
+		if failing := s.rejects(frame, &nodes[i]); len(failing) > 0 {
+			rejected = append(rejected, Rejection{Node: nodes[i].Node.GetObjectMeta().Name, Filters: failing})
 			continue
 		}
 		var total int64
@@ -153,16 +170,17 @@ func (s *Scheduler) pickBest(frame *Frame, nodes []NodeInfo) (int, int64) {
 			bestIndex, bestScore = i, total
 		}
 	}
-	return bestIndex, bestScore
+	return bestIndex, bestScore, rejected
 }
 
-func (s *Scheduler) accepts(frame *Frame, node *NodeInfo) bool {
+func (s *Scheduler) rejects(frame *Frame, node *NodeInfo) []string {
+	var failing []string
 	for _, f := range s.filters {
 		if !f.Filter(frame, node) {
-			return false
+			failing = append(failing, f.Name())
 		}
 	}
-	return true
+	return failing
 }
 
 // TODO(T06): create the allocations inside a single storage transaction so

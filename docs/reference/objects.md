@@ -186,10 +186,14 @@ The record of a resource kind.
 | --- | --- | --- |
 | Node | join flow, or an operator for labels and cordon | the node's own agent |
 | Workload | you (`trctl apply`) | workload controller |
-| Allocation | scheduler on create, workload controller for `stop` | the node's agent |
+| Allocation | scheduler on create, workload controller for `stop` | the node's agent, plus the allocation controller for the initial `Pending` and for `Failed`/`Succeeded` once the node is gone |
 | Extension | installer | extension host |
 | BootstrapToken | operator or join flow | join flow |
 | ResourceDefinition | installer | extension host |
+
+Allocation status is the one document with two writers, because the agent
+cannot report after its node disappears; the control plane writes the final
+state in that case.
 
 Nothing else may write those documents. That is why a status write carries no
 precondition against the spec document: there is exactly one writer per status,

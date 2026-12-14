@@ -39,7 +39,7 @@ type Result struct {
 type Watch struct {
 	Kind      string
 	Section   storage.Section
-	MapEvents func(resource.Event) []Request
+	MapEvents func(ctx context.Context, ev resource.Event) []Request
 }
 
 type Reconciler interface {
@@ -205,7 +205,7 @@ func (m *Manager) pump(ctx context.Context, queue chan<- reconcileItem, watch Wa
 			if !ok {
 				return
 			}
-			requests := mapEvent(watch, ev)
+			requests := mapEvent(watch, ctx, ev)
 			for _, request := range requests {
 				m.enqueue(ctx, queue, reconcileItem{request: request})
 			}
@@ -213,9 +213,9 @@ func (m *Manager) pump(ctx context.Context, queue chan<- reconcileItem, watch Wa
 	}
 }
 
-func mapEvent(watch Watch, ev resource.Event) []Request {
+func mapEvent(watch Watch, ctx context.Context, ev resource.Event) []Request {
 	if watch.MapEvents != nil {
-		return watch.MapEvents(ev)
+		return watch.MapEvents(ctx, ev)
 	}
 	if ev.Snapshot == nil {
 		return nil

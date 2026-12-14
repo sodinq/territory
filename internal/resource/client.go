@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -35,6 +36,21 @@ func invalid(err error) error {
 
 type Validatable interface {
 	Validate() error
+}
+
+// kindOf resolves an object's kind from its TypeMeta, falling back to the
+// concrete type so callers can pass plain structs.
+func kindOf(obj v1alpha1.Object) (v1alpha1.KindInfo, error) {
+	if name := obj.GetTypeMeta().Kind; name != "" {
+		return v1alpha1.LookupKind(name)
+	}
+	objectType := reflect.TypeOf(obj)
+	for _, info := range v1alpha1.Kinds() {
+		if reflect.TypeOf(info.NewObject()) == objectType {
+			return info, nil
+		}
+	}
+	return v1alpha1.KindInfo{}, fmt.Errorf("resource: %T is not a registered kind", obj)
 }
 
 type Snapshot struct {
@@ -125,7 +141,7 @@ func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Sn
 }
 
 func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, error) {
-	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
+	info, err := kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +179,7 @@ func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, er
 }
 
 func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision int64) (*Snapshot, error) {
-	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
+	info, err := kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
@@ -208,11 +224,18 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 		return nil, err
 	}
 	meta.ResourceVersion = rec.Revision
+	if meta.DeletionTimestamp != nil && len(meta.Finalizers) == 0 {
+		if err := c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionObject}, storage.DeleteOptions{}); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return nil, err
+		}
+		_ = c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionStatus}, storage.DeleteOptions{})
+		return nil, storage.ErrNotFound
+	}
 	return snap, nil
 }
 
 func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectStatusRevision int64) (*Snapshot, error) {
-	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
+	info, err := kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
@@ -226,8 +249,11 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectSt
 	}
 	// Status documents carry the metadata of the moment they were
 	// written, so that a status reader can report generation and name
-	// without reading the object document.
-	copyStatus(obj, current.Object)
+	// without reading the object document. Only metadata: the caller's
+	// status is what is being written.
+	if meta := current.Meta(); meta != nil {
+		*obj.GetObjectMeta() = *meta.DeepCopy()
+	}
 	statusData, err := carrier.StatusJSON()
 	if err != nil {
 		return nil, fmt.Errorf("resource: marshal status %s/%s: %w", info.Kind, obj.GetObjectMeta().Name, err)
@@ -254,6 +280,29 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 	if err != nil {
 		return err
 	}
+	snapshot, err := c.read(ctx, info, name)
+	if errors.Is(err, storage.ErrNotFound) {
+		return storage.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	// Finalizers get a chance to run: mark the object for deletion and let its
+	// controllers remove it once they are done.
+	if len(snapshot.Meta().Finalizers) > 0 {
+		if snapshot.Meta().DeletionTimestamp != nil {
+			return nil
+		}
+		snapshot.Meta().DeletionTimestamp = v1alpha1.Now()
+		data, err := json.Marshal(snapshot.Object)
+		if err != nil {
+			return err
+		}
+		_, err = c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject}, data, storage.PutOptions{ExpectRevision: expectRevision})
+		return err
+	}
+
 	if err := c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject}, storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
 		return err
 	}
@@ -439,19 +488,15 @@ func specChanged(before, after v1alpha1.Object) bool {
 }
 
 func specJSON(obj v1alpha1.Object) []byte {
-	clone := obj.DeepCopyObject()
-	if carrier, ok := v1alpha1.AsStatusCarrier(clone); ok {
-		_ = carrier.SetStatusJSON(nil)
-	}
-	if meta := clone.GetObjectMeta(); meta != nil {
-		meta.ResourceVersion = 0
-		meta.Generation = 0
-	}
-	data, err := json.Marshal(clone)
+	data, err := json.Marshal(obj)
 	if err != nil {
 		return nil
 	}
-	return data
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(data, &document); err != nil {
+		return nil
+	}
+	return document["spec"]
 }
 
 func validate(obj v1alpha1.Object) error {
