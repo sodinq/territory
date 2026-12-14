@@ -1,0 +1,89 @@
+# Contributing
+
+Read `CONTRIBUTING.md` at the repository root first: it covers commits, pull
+requests, AI disclosure, and what you are responsible for when you submit a
+change.
+
+## Build and verify
+
+```console
+$ just build     # bin/territory-server, bin/territory-agent, bin/trctl
+$ just test      # unit tests: no etcd, no network, no JVM
+$ just verify    # gofmt check, go vet, tests — the same set CI runs
+```
+
+Without `just`, every recipe is a plain `go` command; the `justfile` is short
+enough to read.
+
+## Where code goes
+
+| Path | Contents |
+| --- | --- |
+| `cmd/` | The three binaries. Argument parsing and wiring only. |
+| `api/v1alpha1/` | Resource types. Separate Go module. |
+| `internal/apiserver/` | HTTP surface: routing, encoding, auth, metrics. |
+| `internal/resource/` | Typed access to storage; merges spec and status. |
+| `internal/storage/` | Key layout, `Store` contract, etcd and in-memory implementations. |
+| `internal/scheduler/` | Filters, scores, placement planning. |
+| `internal/controller/` | Reconcile manager and controllers. |
+| `internal/agent/` | Agent, supervisor, runtime contract, Paper runtime. |
+| `internal/config/` | HCL parsing: cluster and workloads. |
+| `internal/cli/`, `internal/client/` | `trctl` and the HTTP client it uses. |
+| `proto/` | gRPC contracts. |
+| `docs/` | This site. |
+
+Dependencies point one way:
+
+```
+api  →  internal/storage  →  internal/resource  →  {apiserver, scheduler, controller, agent}
+                                                 →  {client, cli}
+```
+
+If you need an arrow that points the wrong way, add a narrow interface at the
+consumer. `internal/storage.Store` and `internal/agent/runtime.Runtime` exist
+for exactly that.
+
+Never add a dependency to `go.mod` without a reason in the change description.
+The current set is deliberate: etcd client, cobra, HCL, prometheus client.
+
+## Adding a resource kind
+
+1. `api/v1alpha1/<kind>.go`: types with `ObjectMeta`, `Spec`, `Status`.
+2. Implement `Object`, `DeepCopy`/`DeepCopyObject` and `StatusCarrier`.
+3. Register it in `api/v1alpha1/register.go` (`kinds` and `kindOrder`).
+4. Add `Validate()`, discovery entries (`internal/apiserver/discovery.go`) and
+   CLI columns (`internal/cli/get.go`).
+5. Document it in the reference: `docs/reference/objects.md`.
+
+## Tests
+
+- Table-driven, next to the code.
+- No etcd, no network, no JVM in unit tests. Use `storage.NewMemStore()` and a
+  fake `runtime.Downloader`.
+- Test behaviour that could break, not getters.
+
+## Documentation
+
+The site uses four modes, and a page belongs to exactly one:
+
+| Mode | Purpose | Rules |
+| --- | --- | --- |
+| [Tutorial](tutorial.md) | Teach by doing | One path, no alternatives, every command produces the output shown |
+| [Reference](reference/index.md) | Look things up | Complete, terse, consistent tables; no teaching, no explanation |
+| [Explanation](explanation/architecture.md) | Explain why | No step-by-step instructions |
+| Contributing (this page) | Change the project | Task-oriented |
+
+Consequences worth stating, because they are the usual failure:
+
+- A tutorial that offers "or you can use TLS here" is now a how-to instead.
+- A reference page that explains the reasoning is now an explanation; link to it
+  instead.
+- If the software cannot do something, the tutorial does not pretend it can.
+  Cut the tutorial at the boundary and let [roadmap](explanation/roadmap.md)
+  carry the rest.
+
+The docs toolchain is pinned with uv (`pyproject.toml` and `uv.lock`; there is
+no requirements.txt). `just docs` serves the site, `just docs-build` builds it
+with `--strict`, which fails on a broken link or a page missing from the nav.
+After editing `pyproject.toml`, run `just docs-lock` and commit `uv.lock`.
+Behaviour changes and documentation changes belong in the same change.

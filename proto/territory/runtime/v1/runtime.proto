@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+// Package territory.runtime.v1 is the contract between the territory agent
+// and an out-of-process runtime extension (Paper, Forge, Fabric...).
+//
+// 0.1 ships runtimes compiled into the agent (internal/agent/runtime), and
+// this file is the agreement those implementations are written against: a
+// runtime that satisfies internal/agent/runtime.Runtime can be moved behind
+// this service without changing its logic. The message shapes below are
+// deliberately the same fields, so the generated Go types map 1:1 onto the
+// existing request/response structs.
+//
+// Security: the extension process is unprivileged and reachable only over a
+// Unix socket in a per-extension directory. It never receives etcd
+// credentials, never talks to the control plane, and may only touch the
+// paths the host passes it in a request.
+package territory.runtime.v1;
+
+option go_package = "github.com/sodinq/territory/gen/go/territory/runtime/v1;runtimev1";
+
+// RuntimeService is served by the extension and called by the agent's
+// supervisor.
+service RuntimeService {
+  // Describe returns the extension's identity and capabilities. It is
+  // called during host startup to validate the installed manifest against
+  // the binary that will actually run.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+
+  // Prepare materialises a replica and returns how to launch it. It must be
+  // idempotent: a retry after a partial failure may not corrupt a world.
+  rpc Prepare(PrepareRequest) returns (PrepareResponse);
+
+  // Stop asks the extension to shut a replica down gracefully.
+  rpc Stop(StopRequest) returns (StopResponse);
+
+  // Cleanup releases a replica's resources.
+  rpc Cleanup(CleanupRequest) returns (CleanupResponse);
+}
+
+// DescribeRequest has no fields; it exists so the call can grow.
+message DescribeRequest {}
+
+// DescribeResponse identifies the running extension binary.
+message DescribeResponse {
+  // name is the runtime ID, e.g. "minecraft.paper".
+  string name = 1;
+  // version is the extension implementation version.
+  string version = 2;
+  // capabilities are the capability IDs it provides.
+  repeated string capabilities = 3;
+  // host_api_version is the protocol version it was built against.
+  string host_api_version = 4;
+}
+
+// PrepareRequest is everything a runtime needs to start a replica.
+message PrepareRequest {
+  // allocation_json is the Allocation object as JSON.
+  bytes allocation_json = 1;
+  // work_dir is the replica's private data directory, absolute.
+  string work_dir = 2;
+  // artifact_dir is the node-wide download cache, absolute.
+  string artifact_dir = 3;
+  // runtime_dir is where versioned runtimes are installed, absolute.
+  string runtime_dir = 4;
+  // node_labels let runtimes pick a download mirror by region.
+  map<string, string> node_labels = 5;
+}
+
+// PrepareResponse is how a prepared replica should be launched.
+message PrepareResponse {
+  repeated string command = 1;
+  string dir = 2;
+  repeated string env = 3;
+  int64 ready_timeout_millis = 4;
+  int64 stop_timeout_millis = 5;
+  repeated Artifact artifacts = 6;
+}
+
+// Artifact is one file a runtime produced or downloaded.
+message Artifact {
+  string path = 1;
+  string sha256 = 2;
+  int64 size_bytes = 3;
+}
+
+// StopRequest asks a runtime to shut a replica down.
+message StopRequest {
+  bytes allocation_json = 1;
+  string work_dir = 2;
+  int32 pid = 3;
+  bool graceful = 4;
+}
+
+// StopResponse is empty today; it exists so the call can report partial
+// shutdown (for example a plugin that failed to save) later.
+message StopResponse {
+  string message = 1;
+}
+
+// CleanupRequest asks a runtime to release a replica's resources.
+message CleanupRequest {
+  bytes allocation_json = 1;
+  string work_dir = 2;
+  bool purge_data = 3;
+}
+
+// CleanupResponse is empty today.
+message CleanupResponse {
+  string message = 1;
+}

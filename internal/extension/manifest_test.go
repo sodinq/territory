@@ -1,0 +1,119 @@
+package extension
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+)
+
+// TestLoadExample asserts that the example manifest shipped in the repository
+// is valid: documentation that does not parse is worse than no documentation.
+func TestLoadExample(t *testing.T) {
+	path := filepath.Join("..", "..", "examples", "extension-paper.hcl")
+	manifest, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%s): %v", path, err)
+	}
+	if manifest.ID != "minecraft.paper" {
+		t.Errorf("id = %q, want minecraft.paper", manifest.ID)
+	}
+	if manifest.Platform != "agent" {
+		t.Errorf("platform = %q, want agent", manifest.Platform)
+	}
+	if manifest.Entrypoint != "paper-extension" {
+		t.Errorf("entrypoint = %q, want paper-extension", manifest.Entrypoint)
+	}
+	if len(manifest.Capabilities) != 1 || manifest.Capabilities[0] != "runtime.minecraft.paper" {
+		t.Errorf("capabilities = %v, want [runtime.minecraft.paper]", manifest.Capabilities)
+	}
+	if len(manifest.Requires) != 2 {
+		t.Errorf("requires = %v, want two capabilities", manifest.Requires)
+	}
+}
+
+func TestDecodeValidates(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+	}{
+		{
+			name: "empty id",
+			src:  `extension "" { version = "1" entrypoint = "x" }`,
+		},
+		{
+			name: "missing version",
+			src:  `extension "a" { entrypoint = "x" }`,
+		},
+		{
+			name: "entrypoint is a path",
+			src:  `extension "a" { version = "1" entrypoint = "bin/x" }`,
+		},
+		{
+			name: "unknown platform",
+			src:  `extension "a" { version = "1" platform = "wasm" entrypoint = "x" }`,
+		},
+		{
+			name: "unsupported host api",
+			src:  `extension "a" { version = "1" entrypoint = "x" host_api = "v9" }`,
+		},
+		{
+			name: "incomplete resource",
+			src:  `extension "a" { version = "1" entrypoint = "x" resource { group = "g" kind = "K" } }`,
+		},
+		{
+			name: "bad resource scope",
+			src:  `extension "a" { version = "1" entrypoint = "x" resource { group = "g" version = "v1" kind = "K" plural = "ks" scope = "Global" } }`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := DecodeString("extension.hcl", []byte(tc.src)); err == nil {
+				t.Fatal("DecodeString accepted an invalid manifest")
+			}
+		})
+	}
+}
+
+func TestRoundTripThroughAPIType(t *testing.T) {
+	src := `extension "networking.proxy" {
+  version    = "1.2.3"
+  platform   = "control-plane"
+  entrypoint = "proxy-controller"
+  host_api   = "v1"
+
+  capabilities = ["controller.proxygroup"]
+  requires     = ["resources.read"]
+
+  resource {
+    group   = "networking.io"
+    version = "v1"
+    kind    = "ProxyGroup"
+    plural  = "proxygroups"
+    scope   = "Cluster"
+  }
+}`
+	manifest, err := DecodeString("extension.hcl", []byte(src))
+	if err != nil {
+		t.Fatalf("DecodeString: %v", err)
+	}
+
+	api := manifest.ToAPI()
+	if api.Platform != v1alpha1.PlatformControlPlane {
+		t.Errorf("platform = %q, want ControlPlane", api.Platform)
+	}
+	if len(api.Resources) != 1 || api.Resources[0].Kind != "ProxyGroup" {
+		t.Fatalf("resources = %+v, want one ProxyGroup", api.Resources)
+	}
+	if api.Resources[0].Scope != v1alpha1.ScopeCluster {
+		t.Errorf("scope = %q, want Cluster", api.Resources[0].Scope)
+	}
+
+	back := FromAPI(api)
+	if back.ID != manifest.ID || back.Version != manifest.Version || back.Platform != manifest.Platform {
+		t.Errorf("round trip changed identity: %+v -> %+v", manifest, back)
+	}
+	if err := back.Validate(); err != nil {
+		t.Errorf("round-tripped manifest does not validate: %v", err)
+	}
+}

@@ -1,0 +1,103 @@
+# Cluster configuration reference
+
+`cluster.hcl` configures the control plane and agent defaults. Every block and
+field is optional unless marked otherwise; the defaults describe a
+single-machine development cluster.
+
+```
+cluster "<name>" {
+  api_version     = "..."
+  control_plane   { ... }
+  storage         { ... }
+  server          { ... }
+  agent           { ... }
+  defaults        { ... }
+}
+```
+
+The `cluster` block label (`<name>`) is required.
+
+## `cluster`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `api_version` | string | — | Configuration schema version, e.g. `"territory.io/v1alpha1"`. Recorded, not enforced. |
+
+## `control_plane`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `endpoints` | list(string) | — | Addresses clients and agents use, e.g. `["cp1:9443"]`. The first is the bootstrap address. |
+| `leader_election` | bool | `false` | Single-writer election for scheduler and controllers. |
+
+## `storage`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `etcd_endpoints` | list(string) | `["127.0.0.1:2379"]` at the CLI | etcd members. One is a single-node cluster; three or five give quorum. |
+| `embedded` | bool | `false` | Let territory manage a single-node etcd. Do not combine with an external cluster. |
+| `data_dir` | string | `/var/lib/territory/etcd` | etcd data directory in embedded mode. |
+| `ca_cert` | string | — | CA that signed the etcd server certificate. |
+| `cert` | string | — | Client certificate for etcd. |
+| `key` | string | — | Client private key for etcd. |
+
+Setting none of `ca_cert`/`cert`/`key` connects to etcd without TLS.
+
+## `server`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `listen` | string | `:9443` | API server bind address. |
+| `tls_cert` | string | — | Serving certificate. Required unless the listener is loopback-only. |
+| `tls_key` | string | — | Serving private key. |
+| `client_ca` | string | — | When set, the listener requires a client certificate signed by this CA. |
+| `read_header_timeout_seconds` | number | `10` | Header read timeout. |
+
+## `agent`
+
+Node defaults, applied by `trctl join` and by a bare `territory-agent`.
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `data_dir` | string | `/var/lib/territory` | Node data root: workloads, artifacts, runtimes. |
+| `labels` | map(string) | — | Labels stamped onto the node; these drive scheduling. |
+| `heartbeat_interval_seconds` | number | `10` | Lease renewal interval. |
+| `lease_duration_seconds` | number | `40` | Silence tolerated before the node is marked `NotReady`. Must be at least 3× the heartbeat. |
+| `cpu` | string | detected cores | Advertised CPU capacity. |
+| `memory` | string | unknown | Advertised memory capacity. |
+| `max_workloads` | number | `0` | Replica cap per node regardless of resources. `0` means unlimited. |
+
+## `defaults`
+
+Workload defaults. A workload that omits a field inherits from here.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `java_version` | string | Default Java major version. |
+| `minecraft_version` | string | Default server version. |
+| `memory` | string | Default heap size. |
+| `cpu` | string | Default CPU request. |
+
+## Load-time validation
+
+Loading fails when:
+
+| Condition | Message mentions |
+| --- | --- |
+| The `cluster` block has no label | `cluster name` |
+| `storage.embedded` is true with no `etcd_endpoints` | `etcd_endpoints` |
+| `server.listen` is not loopback and has no `tls_cert`/`tls_key` | `tls_cert` |
+| `lease_duration_seconds < 3 × heartbeat_interval_seconds` | `lease_duration_seconds` |
+
+Plaintext HTTP is additionally refused at startup unless the listener is a
+loopback address.
+
+## Paths used by the build
+
+| Path | Contents |
+| --- | --- |
+| `/etc/territory/pki` | Cluster CA, server and client certificates (created by `trctl init`; not implemented yet). |
+| `/var/lib/territory/etcd` | etcd data in embedded mode. |
+| `/var/lib/territory/workloads/<allocation>` | One replica's world, configuration and logs. |
+| `/var/lib/territory/artifacts` | Downloaded server jars, shared by all replicas. |
+| `/var/lib/territory/runtimes` | Installed runtime versions. |

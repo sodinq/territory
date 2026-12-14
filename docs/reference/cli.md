@@ -1,0 +1,170 @@
+# CLI reference
+
+```
+trctl [global flags] <command> [arguments]
+```
+
+`trctl` is an API client. It never reads a cluster's files and never talks to
+etcd; if a request fails, the cause is the control plane or the connection.
+
+## Global flags
+
+| Flag | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--server <url>` | `TERRITORY_SERVER` | `https://127.0.0.1:9443` | API server endpoint. A bare `host:port` is treated as `https://`. Use an explicit `http://` for plaintext dev servers. |
+| `--ca <path>` | `TERRITORY_CA` | — | CA bundle used to verify the server certificate. |
+| `--cert <path>` | `TERRITORY_CERT` | — | Client certificate for mTLS. |
+| `--key <path>` | `TERRITORY_KEY` | — | Client private key. |
+| `--insecure` | — | `false` | Skip certificate verification and allow plaintext HTTP. Dev only. |
+| `--timeout <duration>` | — | `30s` | Per-request timeout. Watches are exempt. |
+| `-o, --output <format>` | — | `table` | `table`, `wide`, `json`, `name`. |
+| `--version` | — | — | Print the client version. |
+
+`--version` is also a command (`trctl version`), which additionally prints the
+server's version when it is reachable.
+
+## Kinds
+
+Commands that take a kind accept the plural, the singular, or a short name:
+
+| Kind | Plural | Singular | Short names |
+| --- | --- | --- | --- |
+| Node | `nodes` | `node` | `no` |
+| Workload | `workloads` | `workload` | `wl` |
+| Allocation | `allocations` | `allocation` | `alloc` |
+| Extension | `extensions` | `extension` | `ext` |
+| BootstrapToken | `bootstraptokens` | `bootstraptoken` | `bt` |
+| ResourceDefinition | `resourcedefinitions` | `resourcedefinition` | `rd` |
+
+## `trctl get`
+
+```
+trctl get <kind> [name] [-l <selector>]
+```
+
+Lists a kind, or prints one object.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-l, --selector <expr>` | — | Label filter, `key=value` pairs separated by commas. List only. |
+
+Output formats:
+
+| `-o` | Result |
+| --- | --- |
+| `table` | Kind-specific columns (below). |
+| `wide` | Same columns; reserved for extra ones. |
+| `json` | The API's JSON response, indented. |
+| `name` | `<plural>/<name>` per object, one per line. |
+
+Table columns by kind:
+
+| Kind | Columns |
+| --- | --- |
+| Node | `NAME STATUS AGENT CPU MEMORY AGE` |
+| Workload | `NAME PHASE READY RUNTIME VERSION AGE` |
+| Allocation | `NAME WORKLOAD NODE PHASE ORDINAL PID AGE` |
+| Extension | `NAME VERSION PLATFORM PHASE AGE` |
+| BootstrapToken | `NAME USES EXPIRES REVOKED AGE` |
+| ResourceDefinition | `NAME KIND GROUP SCOPE PHASE` |
+
+`READY` is `readyReplicas/replicas`. `CPU` and `MEMORY` are the node's
+allocated total, in cores and GiB. A missing value prints `-`.
+
+## `trctl describe`
+
+```
+trctl describe <kind> <name>
+```
+
+Prints metadata, conditions, spec and status. `uid`, `created`, `revision`,
+`generation`, `labels`, owner references and deletion time are shown when
+present.
+
+## `trctl apply`
+
+```
+trctl apply -f <file> [-f <file>...]
+```
+
+Creates or updates objects from manifests. Repeatable.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-f, --filename <path>` | — | Manifest file. `.hcl` for workloads, `.json` for captured API objects. Required at least once. |
+
+Behaviour:
+
+| Situation | Result |
+| --- | --- |
+| Object absent | `POST`, prints `<plural>/<name> created`. |
+| Object present, no `metadata.resourceVersion` in the file | Reads the object, adopts its revision, `PUT`, prints `configured`. |
+| Object present, revision in the file matches storage | `PUT`, prints `configured`. |
+| Object present, revision in the file is stale | Fails with 409; nothing is written. |
+| File extension is neither `.hcl` nor `.json` | Fails with `unsupported manifest type`. |
+
+An HCL file may contain several `workload` blocks.
+
+## `trctl delete`
+
+```
+trctl delete <kind> <name>
+```
+
+Reads the object, then deletes it with its revision as a precondition, so a
+concurrent change is reported instead of overwritten. Prints
+`<singular> "<name>" deleted`.
+
+## `trctl logs`
+
+```
+trctl logs <workload> [-f] [--tail <n>]
+```
+
+Not implemented. Fails with a pointer to the task; until then, read
+`/var/lib/territory/workloads/<allocation>/logs/` on the node.
+
+## `trctl version`
+
+```
+trctl version
+```
+
+Prints the client build, then the server's:
+
+```console
+$ trctl version
+client: v0.1.0-dev (commit unknown, built 2026-12-14T13:02:12Z, go1.27.4, windows/amd64)
+server: v0.1.0-dev (commit unknown, go1.27.4, windows/amd64)
+```
+
+If the server is unreachable, the client line is still printed and the server
+line says why.
+
+## Cluster lifecycle commands
+
+| Command | Status |
+| --- | --- |
+| `trctl init [--config <file>] [--dev] [--cluster-name <name>]` | Not implemented (T05/T13). |
+| `trctl join <endpoint> [--token <token>] [--labels k=v,...] [--data-dir <path>]` | Not implemented (T05/T13). |
+| `trctl token <create\|list\|revoke>` | Not implemented (T05). |
+| `trctl upgrade` | Planned for 0.3. |
+| `trctl reset` | Planned for 0.3. |
+
+Each fails with a message naming the milestone rather than half-configuring a
+machine.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success. |
+| 1 | The request failed: API error, connection error, invalid manifest. |
+| 2 | Usage error: unknown flag, wrong number of arguments, unknown kind. |
+
+Errors print to stderr prefixed with `Error:`. API errors include the HTTP
+status and the API's reason, for example:
+
+```
+Error: api error (409 Conflict): metadata.resourceVersion is required for updates; read the object and retry
+```

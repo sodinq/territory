@@ -1,0 +1,196 @@
+# Object reference
+
+Every object is `apiVersion`, `kind`, `metadata`, then `spec` and/or `status`.
+Kind names, plurals and short names are in the [CLI reference](cli.md#kinds).
+
+## `metadata`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | string | Identity within the kind. DNS-1123 subdomain; immutable. |
+| `namespace` | string | Reserved; everything is cluster-scoped. Always empty in this build. |
+| `uid` | string | Assigned by the API server on create; never changes. |
+| `resourceVersion` | int64 | etcd mod revision of the spec document. Echo it back to update. |
+| `generation` | int64 | Increments when the spec changes. Status reports `observedGeneration` against it. |
+| `labels` | map(string) | Selector-matchable. `territory.io/` is reserved. |
+| `annotations` | map(string) | Free-form; never used for scheduling. |
+| `creationTimestamp` | RFC 3339 | Set once on create. |
+| `deletionTimestamp` | RFC 3339 | Set while finalizers remain. |
+| `finalizers` | list(string) | Components that must finish before removal. |
+| `ownerReferences` | list | Ownership; `controller: true` marks the reconciling owner. |
+
+## `conditions`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `type` | string | Positive-polarity statement: `Ready`, `Scheduled`, `AgentConnected`. |
+| `status` | string | `True`, `False`, `Unknown`. |
+| `reason` | string | Machine-readable cause, e.g. `LeaseExpired`. |
+| `message` | string | Human-readable detail. |
+| `lastTransitionTime` | RFC 3339 | When `status` last changed. |
+| `observedGeneration` | int64 | Generation this observation describes. |
+
+## Node
+
+One machine running an agent. Cluster-scoped.
+
+`spec`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `region`, `zone` | string | Topology hints for spreading. |
+| `capacity` | object | `cpuMillicores`, `memoryBytes`, `diskBytes`, `maxWorkloads`. |
+| `unschedulable` | bool | Cordon: no new replicas; running ones are left alone. |
+| `address` | string | Last known agent endpoint. Informational; the control plane never dials in. |
+| `leaseDurationSeconds` | int32 | Silence tolerated before `NotReady`. Default 40. |
+
+`status`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `phase` | string | `Pending`, `Ready`, `NotReady`. |
+| `conditions` | list | `Ready` with reason `HeartbeatFresh`, `LeaseExpired`, `NoHeartbeat` or `Deleting`. |
+| `allocatable` | object | `capacity` minus system reservations. |
+| `allocated` | object | Sum of the requests bound here. |
+| `runningAllocations` | int32 | Allocations in `Running`. |
+| `agent` | object | `version`, `os`, `arch`, `javaVersions`, `runtimes`, `startedAt`. |
+| `lastHeartbeatTime` | RFC 3339 | Most recent lease renewal. |
+| `observedGeneration` | int64 | Node generation the agent applied. |
+
+The lease lives in a separate record (`/territory/nodes/<name>/lease`) with
+`holderIdentity`, `renewTime` and `durationSeconds`, so a 10-second heartbeat
+never rewrites the status document.
+
+## Workload
+
+What you ask for; authoring reference in [Workload manifests](workload.md).
+
+`status`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `phase` | string | `Pending`, `Scheduling`, `Running`, `Degraded`, `Failed`, `Stopped`. |
+| `observedGeneration` | int64 | Spec generation this status describes. |
+| `replicas` | int32 | Desired count, copied from spec. |
+| `readyReplicas` | int32 | Replicas whose allocation is `Running`. |
+| `allocations` | list(string) | Names of owned allocations. |
+| `conditions` | list | `Ready`, `Scheduled`. |
+
+## Allocation
+
+One replica bound to one node, named `<workload>-<ordinal>`. Cluster-scoped.
+
+`spec` is immutable after creation except `stop`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `workloadName`, `nodeName` | string | Binding. |
+| `ordinal` | int32 | Replica index, stable for the allocation's life. |
+| `workloadGeneration` | int64 | Workload generation it was cut from. |
+| `runtime`, `runtimeVersion` | string | Copied from the workload. |
+| `java`, `server`, `resources`, `network`, `extensions` | object | Copied from the workload so the agent needs no extra read. |
+| `stop` | bool | Requests a graceful shutdown without deleting the object. |
+
+`status`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `phase` | string | See the table below. |
+| `observedGeneration` | int64 | Allocation generation the agent applied. |
+| `pid` | int32 | Process ID; `0` when stopped. |
+| `workDir` | string | Absolute data directory. |
+| `restartCount` | int32 | Supervisor-initiated restarts. |
+| `startedAt` | RFC 3339 | Current process start. |
+| `lastExitCode`, `lastExitReason` | int32, string | Most recent exit. |
+| `conditions` | list | `Ready` for this replica. |
+| `agentMessage` | string | Progress note or last error. |
+
+| `phase` | Meaning |
+| --- | --- |
+| `Pending` | Created by the scheduler, not yet acknowledged. |
+| `Preparing` | Downloading artifacts, writing configuration. |
+| `Running` | Process up. |
+| `Terminating` | Graceful stop in progress. |
+| `Succeeded` | Exited cleanly and the restart policy is satisfied. |
+| `Failed` | Could not start, or restarts exhausted. |
+
+## Extension
+
+An installed package. Cluster-scoped.
+
+| `spec` field | Type | Meaning |
+| --- | --- | --- |
+| `version` | string | Installed version. |
+| `platform` | string | `ControlPlane` or `Agent`. |
+| `capabilities` | list(string) | Capability IDs it provides. |
+| `manifest` | object | The parsed `extension.hcl` at install time. |
+| `executablePath` | string | Entrypoint relative to the version directory. |
+| `checksum` | string | SHA-256 of the package. |
+| `nodeNames` | list(string) | Restrict an agent extension to specific nodes; empty means all eligible. |
+
+| `status` field | Type | Meaning |
+| --- | --- | --- |
+| `phase` | string | `Pending`, `Installed`, `Degraded`, `Failed`. |
+| `observedGeneration` | int64 | Extension generation the host applied. |
+| `installedNodes` | list(string) | Nodes that reported the extension loaded. |
+| `conditions` | list | `Ready`. |
+| `message` | string | Progress note or last error. |
+
+The manifest schema is `examples/extension-paper.hcl` in the repository; each
+field there maps to this object's `manifest`.
+
+## BootstrapToken
+
+A join credential. Only the SHA-256 of the token is stored.
+
+| `spec` field | Type | Meaning |
+| --- | --- | --- |
+| `tokenHash` | string | Hex SHA-256 of the plaintext token. |
+| `description` | string | Human note. |
+| `expiresAt` | RFC 3339 | When it stops being accepted. |
+| `usages` | list(string) | `join-agent`, `join-control-plane`. |
+| `nodeName` | string | Pins the token to one node identity. |
+| `nodeLabels`, `nodeRegion`, `nodeZone` | object, string, string | Stamped onto the registering node. |
+| `revoked` | bool | Invalidates it immediately. |
+
+| `status` field | Type | Meaning |
+| --- | --- | --- |
+| `usedBy` | string | Node that exchanged it. |
+| `usedAt` | RFC 3339 | First exchange. |
+| `uses` | int32 | Successful exchanges. |
+
+## ResourceDefinition
+
+The record of a resource kind.
+
+| `spec` field | Type | Meaning |
+| --- | --- | --- |
+| `group`, `version`, `kind`, `plural`, `singular` | string | Identity. |
+| `shortNames` | list(string) | Alternative names. |
+| `scope` | string | `Cluster` or `Namespaced`. |
+| `statusSubresource` | bool | Whether `/<name>/status` is served. |
+| `builtin` | bool | Compiled into the control plane; cannot be deleted. |
+| `ownerExtension` | string | Extension that registered the kind. |
+| `schema` | object | JSON Schema for extension kinds; built-ins validate in Go and leave it empty. |
+
+| `status` field | Type | Meaning |
+| --- | --- | --- |
+| `phase` | string | `Established`, `Terminating`. |
+| `observedGeneration` | int64 | Definition generation the host applied. |
+| `instanceCount` | int32 | Live instances of the kind. |
+| `conditions` | list | `Ready`. |
+
+## Who writes status
+
+| Object | `spec` writer | `status` writer |
+| --- | --- | --- |
+| Node | join flow, or an operator for labels and cordon | the node's own agent |
+| Workload | you (`trctl apply`) | workload controller |
+| Allocation | scheduler on create, workload controller for `stop` | the node's agent |
+| Extension | installer | extension host |
+| BootstrapToken | operator or join flow | join flow |
+| ResourceDefinition | installer | extension host |
+
+Nothing else may write those documents. That is why a status write carries no
+precondition against the spec document: there is exactly one writer per status,
+and the API server's authoriser enforces which principal that is.

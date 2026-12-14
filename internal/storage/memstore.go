@@ -1,0 +1,263 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// MemStore is an in-memory Store used by tests and by `territory-server
+// --dev` when no etcd is available. It implements the same contract as the
+// etcd store, including revisions, create-only writes and watches.
+//
+// It is NOT durable: every restart loses the cluster state. Production and
+// any multi-node setup must use internal/storage/etcd.
+type MemStore struct {
+	mu       sync.RWMutex
+	records  map[string]*Record
+	watchers map[*memWatcher]struct{}
+	// revision is the global monotonic revision counter, mirroring etcd's
+	// mod revision so that optimistic concurrency behaves identically.
+	revision int64
+	closed   bool
+}
+
+func NewMemStore() *MemStore {
+	return &MemStore{
+		records:  make(map[string]*Record),
+		watchers: make(map[*memWatcher]struct{}),
+	}
+}
+
+var _ Store = (*MemStore)(nil)
+
+func (s *MemStore) Get(_ context.Context, ref Ref) (*Record, error) {
+	key, err := ref.Key()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.records[key]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return copyRecord(rec), nil
+}
+
+func (s *MemStore) List(_ context.Context, list ListRef) ([]*Record, error) {
+	prefix, err := list.Prefix()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*Record, 0, len(s.records))
+	for key, rec := range s.records {
+		if _, section, ok := ParseKey(prefix, key); !ok || section != list.Section {
+			continue
+		}
+		out = append(out, copyRecord(rec))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out, nil
+}
+
+func (s *MemStore) Put(_ context.Context, ref Ref, data []byte, opts PutOptions) (*Record, error) {
+	key, err := ref.Key()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("storage: store is closed")
+	}
+	existing, exists := s.records[key]
+	if opts.CreateOnly && exists {
+		return nil, ErrAlreadyExists
+	}
+	if opts.ExpectRevision != 0 && (!exists || existing.Revision != opts.ExpectRevision) {
+		return nil, ErrConflict
+	}
+	s.revision++
+	createRevision := s.revision
+	if exists {
+		createRevision = existing.CreateRevision
+	}
+	rec := &Record{
+		Key:            key,
+		Data:           append([]byte(nil), data...),
+		Revision:       s.revision,
+		CreateRevision: createRevision,
+	}
+	s.records[key] = rec
+	eventType := EventModified
+	if !exists {
+		eventType = EventAdded
+	}
+	s.publishLocked(key, Event{Type: eventType, Record: copyRecord(rec)})
+	return copyRecord(rec), nil
+}
+
+func (s *MemStore) Delete(_ context.Context, ref Ref, opts DeleteOptions) error {
+	key, err := ref.Key()
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	existing, exists := s.records[key]
+	if !exists {
+		return ErrNotFound
+	}
+	if opts.ExpectRevision != 0 && existing.Revision != opts.ExpectRevision {
+		return ErrConflict
+	}
+	delete(s.records, key)
+	s.revision++
+	s.publishLocked(key, Event{
+		Type:     EventDeleted,
+		Record:   &Record{Key: key, Revision: s.revision, CreateRevision: existing.CreateRevision},
+		PrevData: append([]byte(nil), existing.Data...),
+	})
+	return nil
+}
+
+func (s *MemStore) Watch(_ context.Context, list ListRef, afterRevision int64) (Watcher, error) {
+	prefix, err := list.Prefix()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("storage: store is closed")
+	}
+	w := &memWatcher{
+		prefix:  prefix,
+		section: list.Section,
+		minRev:  afterRevision,
+		events:  make(chan Event, 256),
+		store:   s,
+	}
+	s.watchers[w] = struct{}{}
+	if afterRevision > 0 {
+		// Replay what the caller missed so that a watch is resumable.
+		replay := make([]*Record, 0, len(s.records))
+		for key, rec := range s.records {
+			if _, section, ok := ParseKey(prefix, key); !ok || section != list.Section {
+				continue
+			}
+			if rec.Revision > afterRevision {
+				replay = append(replay, copyRecord(rec))
+			}
+		}
+		sort.Slice(replay, func(i, j int) bool { return replay[i].Revision < replay[j].Revision })
+		for _, rec := range replay {
+			select {
+			case w.events <- Event{Type: EventAdded, Record: rec}:
+			default:
+			}
+		}
+	}
+	return w, nil
+}
+
+func (s *MemStore) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	for w := range s.watchers {
+		w.closeEvents()
+	}
+	s.watchers = make(map[*memWatcher]struct{})
+	return nil
+}
+
+// publishLocked delivers ev to every matching watcher. The caller must hold
+// the write lock. A watcher that cannot keep up is dropped: consumers must
+// treat a closed channel as "re-list from the last observed revision".
+func (s *MemStore) publishLocked(key string, ev Event) {
+	prefix := kindPrefixOf(key)
+	section := sectionOfKey(prefix, key)
+	for w := range s.watchers {
+		if w.prefix != prefix || w.section != section {
+			continue
+		}
+		if !w.send(ev) {
+			delete(s.watchers, w)
+			w.closeEvents()
+		}
+	}
+}
+
+func (s *MemStore) removeWatcher(w *memWatcher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.watchers[w]; ok {
+		delete(s.watchers, w)
+		w.closeEvents()
+	}
+}
+
+type memWatcher struct {
+	store    *MemStore
+	prefix   string
+	section  Section
+	minRev   int64
+	events   chan Event
+	stopOnce sync.Once
+}
+
+var _ Watcher = (*memWatcher)(nil)
+
+func (w *memWatcher) Events() <-chan Event { return w.events }
+
+func (w *memWatcher) Stop() { w.store.removeWatcher(w) }
+
+// closeEvents closes the event stream once. Callers must hold the store
+// lock.
+func (w *memWatcher) closeEvents() {
+	w.stopOnce.Do(func() { close(w.events) })
+}
+
+func (w *memWatcher) send(ev Event) bool {
+	select {
+	case w.events <- ev:
+		return true
+	default:
+		return false
+	}
+}
+
+func copyRecord(rec *Record) *Record {
+	if rec == nil {
+		return nil
+	}
+	out := *rec
+	out.Data = append([]byte(nil), rec.Data...)
+	return &out
+}
+
+func kindPrefixOf(key string) string {
+	const settleSegments = 4 // "", "territory", "<plural>", "<name>"
+	parts := strings.SplitN(key, "/", settleSegments)
+	if len(parts) < settleSegments {
+		return key
+	}
+	return strings.Join(parts[:3], "/") + "/"
+}
+
+func sectionOfKey(prefix, key string) Section {
+	_, section, ok := ParseKey(prefix, key)
+	if !ok {
+		return Section("unknown")
+	}
+	return section
+}

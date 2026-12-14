@@ -1,0 +1,196 @@
+syntax = "proto3";
+
+// Package territory.agent.v1 is the wire protocol between a territory node
+// agent and the control plane.
+//
+// Design:
+//
+//   - The agent dials out and keeps one long-lived bidirectional stream open.
+//     The control plane never dials a node.
+//   - Registration is a unary call that must happen before the stream, so a
+//     node can be rejected before it consumes any stream capacity.
+//   - Everything on the stream is idempotent and ordered per allocation:
+//     the control plane re-sends desired state after a reconnect, and the
+//     agent re-sends observed state. Neither side assumes the other saw a
+//     particular message.
+package territory.agent.v1;
+
+option go_package = "github.com/sodinq/territory/gen/go/territory/agent/v1;agentv1";
+
+// AgentService is served by the control plane.
+service AgentService {
+  // Register announces a node and returns the identity the control plane
+  // assigned. It is called once per agent start, before Connect.
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Connect carries the node session: heartbeats and status towards the
+  // control plane, desired allocation state and commands back.
+  //
+  // A closed stream means "reconnect and re-register": both sides re-send
+  // their whole state rather than trying to resume mid-message.
+  rpc Connect(stream AgentMessage) returns (stream ControlPlaneMessage);
+}
+
+// RegisterRequest is the agent's self-description.
+message RegisterRequest {
+  // node_name is the node's identity, a DNS-1123 subdomain. It must match
+  // the CN of the presented client certificate.
+  string node_name = 1;
+  // agent_version is the agent binary's version, for skew reporting.
+  string agent_version = 2;
+  // os and arch describe the machine, e.g. "linux"/"amd64".
+  string os = 3;
+  string arch = 4;
+  // labels are stamped onto the Node and drive scheduling.
+  map<string, string> labels = 5;
+  // region and zone are topology hints.
+  string region = 6;
+  string zone = 7;
+  // capacity is what the node advertises for scheduling.
+  Capacity capacity = 8;
+  // runtimes are the runtime extension IDs loaded on this node, e.g.
+  // "minecraft.paper". The scheduler only places workloads whose runtime
+  // appears in this list.
+  repeated string runtimes = 9;
+  // java_versions lists installed Java major versions ("21", "25").
+  repeated string java_versions = 10;
+  // instance_id identifies this agent process, so a restarted agent is not
+  // mistaken for a second node.
+  string instance_id = 11;
+}
+
+// Capacity is an amount of schedulable resource.
+message Capacity {
+  int64 cpu_millicores = 1;
+  int64 memory_bytes = 2;
+  int64 disk_bytes = 3;
+  // max_workloads caps concurrent replicas regardless of resources.
+  int32 max_workloads = 4;
+}
+
+// RegisterResponse tells the agent what the control plane decided.
+message RegisterResponse {
+  // node_uid is the stable identity of the Node object.
+  string node_uid = 1;
+  // lease_duration_seconds is how long silence is tolerated; the agent
+  // must heartbeat well inside it.
+  int32 lease_duration_seconds = 2;
+  // heartbeat_interval_millis is how often to send a heartbeat.
+  int32 heartbeat_interval_millis = 3;
+  // accepted_runtimes is the intersection of the agent's runtimes and the
+  // runtimes the cluster supports, in case the control plane must refuse
+  // an extension version.
+  repeated string accepted_runtimes = 4;
+}
+
+// AgentMessage is one message from the agent to the control plane.
+message AgentMessage {
+  oneof message {
+    Heartbeat heartbeat = 1;
+    StatusReport status = 2;
+    AllocationEvent allocation_event = 3;
+    LogChunk log_chunk = 4;
+  }
+}
+
+// Heartbeat renews the node lease. It is small and frequent; it never
+// carries status, so a lost status report cannot break liveness.
+message Heartbeat {
+  string node_name = 1;
+  // sent_at_unix_millis is the agent's clock, for skew detection only; the
+  // control plane always uses its own clock for lease expiry.
+  int64 sent_at_unix_millis = 2;
+  // generation is the last Node generation the agent applied.
+  int64 generation = 3;
+}
+
+// StatusReport carries the observed state of allocations.
+message StatusReport {
+  repeated AllocationStatus allocations = 1;
+  // node_capacity reports changes in available resources, e.g. after a
+  // disk fills up. Empty means "unchanged".
+  Capacity available = 2;
+}
+
+// AllocationStatus is the agent's view of one replica.
+message AllocationStatus {
+  // allocation_name is the Allocation object's name.
+  string allocation_name = 1;
+  // phase mirrors v1alpha1.AllocationPhase.
+  string phase = 2;
+  // observed_generation is the Allocation generation the agent applied.
+  int64 observed_generation = 3;
+  // pid is the running process ID, 0 when stopped.
+  int32 pid = 4;
+  // work_dir is the absolute data directory of the replica.
+  string work_dir = 5;
+  int32 restart_count = 6;
+  // last_exit_code and last_exit_reason describe the most recent exit.
+  int32 last_exit_code = 7;
+  string last_exit_reason = 8;
+  // message is a human-readable progress note or error.
+  string message = 9;
+  // started_at_unix_millis is when the current process started.
+  int64 started_at_unix_millis = 10;
+}
+
+// AllocationEvent acknowledges the handling of one desired-state change.
+message AllocationEvent {
+  string allocation_name = 1;
+  // generation is the Allocation generation that was handled.
+  int64 generation = 2;
+  // accepted is false when the agent refused the allocation, e.g. because
+  // its runtime is missing; reason explains why.
+  bool accepted = 3;
+  string reason = 4;
+}
+
+// LogChunk is a slice of an allocation's server log.
+message LogChunk {
+  string allocation_name = 1;
+  // stream is "stdout", "stderr" or "server" for the server's own log file.
+  string stream = 2;
+  bytes data = 3;
+  int64 timestamp_unix_millis = 4;
+}
+
+// ControlPlaneMessage is one message from the control plane to the agent.
+message ControlPlaneMessage {
+  oneof message {
+    AllocationUpdate allocation_update = 1;
+    AllocationDelete allocation_delete = 2;
+    NodeConfig node_config = 3;
+    Ping ping = 4;
+  }
+}
+
+// AllocationUpdate is the complete desired state of one replica. It is a
+// full object, not a patch: the agent applies it idempotently, which is what
+// makes reconnects safe.
+message AllocationUpdate {
+  // allocation is the Allocation object as JSON. JSON keeps the wire
+  // format aligned with the API and avoids a third schema to maintain.
+  bytes allocation_json = 1;
+  // generation is the Allocation metadata.generation, for ack matching.
+  int64 generation = 2;
+}
+
+// AllocationDelete asks the agent to stop a replica and release its
+// resources. purge_data also deletes the world directory.
+message AllocationDelete {
+  string allocation_name = 1;
+  bool purge_data = 2;
+}
+
+// NodeConfig is node-level desired state, e.g. scheduling labels or
+// cordoning.
+message NodeConfig {
+  bool unschedulable = 1;
+  map<string, string> labels = 2;
+}
+
+// Ping is a liveness probe from the control plane; the agent answers with a
+// Heartbeat.
+message Ping {
+  int64 nonce = 1;
+}

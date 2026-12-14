@@ -1,0 +1,583 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/client"
+)
+
+func newGetCommand(opts *Options) *cobra.Command {
+	var selector string
+	cmd := &cobra.Command{
+		Use:     "get <kind> [name]",
+		Aliases: []string{"list"},
+		Short:   "List resources, or print one resource as a table",
+		Example: `  trctl get workloads
+  trctl get workload survival
+  trctl get allocations -l territory.io/node=node-01
+  trctl get nodes -o json`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			info, err := v1alpha1.LookupKind(args[0])
+			if err != nil {
+				return usagef("%v (try one of: %s)", err, kindNames())
+			}
+			api, err := clientFor(opts)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := requestContext(cmd, opts)
+			defer cancel()
+
+			if len(args) == 2 {
+				raw, err := api.Get(ctx, info.Kind, args[1])
+				if err != nil {
+					return err
+				}
+				return printSingle(opts.Out, info, raw, opts.Output)
+			}
+			list, err := api.List(ctx, info.Kind, selector)
+			if err != nil {
+				return err
+			}
+			return printList(opts.Out, info, list, opts.Output)
+		},
+	}
+	cmd.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. territory.io/node=node-01")
+	return cmd
+}
+
+func newDescribeCommand(opts *Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "describe <kind> <name>",
+		Short: "Show a resource's metadata, spec and status in detail",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			info, err := v1alpha1.LookupKind(args[0])
+			if err != nil {
+				return usagef("%v (try one of: %s)", err, kindNames())
+			}
+			api, err := clientFor(opts)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := requestContext(cmd, opts)
+			defer cancel()
+			raw, err := api.Get(ctx, info.Kind, args[1])
+			if err != nil {
+				return err
+			}
+			obj, err := decodeObject(info, raw)
+			if err != nil {
+				return err
+			}
+			writeDescribe(opts.Out, info, obj)
+			return nil
+		},
+	}
+}
+
+func newApplyCommand(opts *Options) *cobra.Command {
+	var filenames []string
+	cmd := &cobra.Command{
+		Use:   "apply -f <file>",
+		Short: "Create or update resources from JSON or YAML manifests",
+		Long: `Create or update resources from manifests.
+
+Manifests are JSON or YAML API objects with apiVersion, kind and
+metadata.name. An existing object is updated only when its
+metadata.resourceVersion still matches what is stored, so a stale file can
+never silently revert a controller's change (the API server answers 409).
+
+Workload manifests: see examples/workload-paper.yaml.
+`,
+		Example: `  trctl apply -f examples/workload-paper.yaml
+  trctl apply -f a.yaml -f b.yaml`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if len(filenames) == 0 {
+				return usagef("at least one manifest is required (-f <file>)")
+			}
+			api, err := clientFor(opts)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := requestContext(cmd, opts)
+			defer cancel()
+			for _, filename := range filenames {
+				if err := applyFile(ctx, api, opts.Out, filename); err != nil {
+					return fmt.Errorf("%s: %w", filename, err)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringArrayVarP(&filenames, "filename", "f", nil, "manifest file (JSON or YAML)")
+	return cmd
+}
+
+func newDeleteCommand(opts *Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "delete <kind> <name>",
+		Short: "Delete a resource",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			info, err := v1alpha1.LookupKind(args[0])
+			if err != nil {
+				return usagef("%v (try one of: %s)", err, kindNames())
+			}
+			api, err := clientFor(opts)
+			if err != nil {
+				return err
+			}
+			ctx, cancel := requestContext(cmd, opts)
+			defer cancel()
+
+			revision := int64(0)
+			if raw, err := api.Get(ctx, info.Kind, args[1]); err == nil {
+				if meta, err := decodeMeta(raw); err == nil {
+					revision = meta.ResourceVersion
+				}
+			} else if client.IsNotFound(err) {
+				return fmt.Errorf("%s %q not found", strings.ToLower(info.Kind), args[1])
+			} else {
+				return err
+			}
+			if err := api.Delete(ctx, info.Kind, args[1], revision); err != nil {
+				return err
+			}
+			fmt.Fprintf(opts.Out, "%s %q deleted\n", strings.ToLower(info.Kind), args[1])
+			return nil
+		},
+	}
+}
+
+func newLogsCommand(opts *Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "logs <workload>",
+		Short: "Stream a workload's server logs",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(*cobra.Command, []string) error {
+			// TODO(T16): stream logs from the agent that owns the
+			// allocation through the API server. Until the agent log
+			// endpoint exists, read them on the node:
+			//   tail -f /var/lib/territory/workloads/<allocation>/logs/latest.log
+			return errors.New("logs: not implemented yet (T16); see docs")
+		},
+	}
+}
+
+func newVersionCommand(opts *Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the client version, and the server's when reachable",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			fmt.Fprintf(opts.Out, "client: %s\n", versionLine())
+			api, err := clientFor(opts)
+			if err != nil {
+				fmt.Fprintf(opts.ErrOut, "server: unreachable (%v)\n", err)
+				return nil
+			}
+			ctx, cancel := requestContext(cmd, opts)
+			defer cancel()
+			raw, err := api.Version(ctx)
+			if err != nil {
+				fmt.Fprintf(opts.ErrOut, "server: unreachable (%v)\n", err)
+				return nil
+			}
+			var server struct {
+				GitVersion string `json:"gitVersion"`
+				GitCommit  string `json:"gitCommit"`
+				GoVersion  string `json:"goVersion"`
+				Platform   string `json:"platform"`
+			}
+			if err := json.Unmarshal(raw, &server); err != nil {
+				return err
+			}
+			fmt.Fprintf(opts.Out, "server: %s (commit %s, %s, %s)\n", server.GitVersion, server.GitCommit, server.GoVersion, server.Platform)
+			return nil
+		},
+	}
+}
+
+func printSingle(out io.Writer, info v1alpha1.KindInfo, raw json.RawMessage, format string) error {
+	switch format {
+	case "json":
+		var pretty any
+		if err := json.Unmarshal(raw, &pretty); err != nil {
+			return err
+		}
+		encoder := json.NewEncoder(out)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(pretty)
+	case "name":
+		obj, err := decodeObject(info, raw)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s/%s\n", info.Plural, obj.GetObjectMeta().Name)
+		return nil
+	default:
+		obj, err := decodeObject(info, raw)
+		if err != nil {
+			return err
+		}
+		return tableFor(out, info).Write([]v1alpha1.Object{obj})
+	}
+}
+
+func printList(out io.Writer, info v1alpha1.KindInfo, list *client.List, format string) error {
+	objects := make([]v1alpha1.Object, 0, len(list.Items))
+	for _, raw := range list.Items {
+		obj, err := decodeObject(info, raw)
+		if err != nil {
+			return err
+		}
+		objects = append(objects, obj)
+	}
+	switch format {
+	case "json":
+		encoder := json.NewEncoder(out)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(list)
+	case "name":
+		for _, obj := range objects {
+			fmt.Fprintf(out, "%s/%s\n", info.Plural, obj.GetObjectMeta().Name)
+		}
+		return nil
+	default:
+		if len(objects) == 0 {
+			fmt.Fprintf(out, "No %s found.\n", info.Plural)
+			return nil
+		}
+		return tableFor(out, info).Write(objects)
+	}
+}
+
+func writeDescribe(out io.Writer, info v1alpha1.KindInfo, obj v1alpha1.Object) {
+	meta := obj.GetObjectMeta()
+	fmt.Fprintf(out, "Name:         %s\n", meta.Name)
+	fmt.Fprintf(out, "Kind:         %s\n", info.Kind)
+	if meta.UID != "" {
+		fmt.Fprintf(out, "UID:          %s\n", meta.UID)
+	}
+	if meta.CreationTimestamp != nil {
+		fmt.Fprintf(out, "Created:      %s (%s ago)\n", meta.CreationTimestamp.Format(time.RFC3339), humanAge(meta.CreationTimestamp.Time))
+	}
+	if meta.ResourceVersion != 0 {
+		fmt.Fprintf(out, "Revision:     %d\n", meta.ResourceVersion)
+	}
+	if meta.Generation != 0 {
+		fmt.Fprintf(out, "Generation:   %d\n", meta.Generation)
+	}
+	if meta.DeletionTimestamp != nil {
+		fmt.Fprintf(out, "Deleting:     since %s\n", meta.DeletionTimestamp.Format(time.RFC3339))
+	}
+	if len(meta.Labels) > 0 {
+		fmt.Fprintf(out, "Labels:       %s\n", joinLabels(meta.Labels))
+	}
+	if len(meta.OwnerReferences) > 0 {
+		owners := make([]string, 0, len(meta.OwnerReferences))
+		for _, owner := range meta.OwnerReferences {
+			owners = append(owners, owner.Kind+"/"+owner.Name)
+		}
+		fmt.Fprintf(out, "Owned by:     %s\n", strings.Join(owners, ", "))
+	}
+	if conditions := conditionsOf(obj); len(conditions) > 0 {
+		fmt.Fprintln(out, "Conditions:")
+		for _, condition := range conditions {
+			fmt.Fprintf(out, "  %s=%s reason=%s %s\n", condition.Type, condition.Status, condition.Reason, condition.Message)
+		}
+	}
+	for _, field := range []struct {
+		label string
+		value any
+	}{
+		{"Spec", specOf(obj)},
+		{"Status", statusOf(obj)},
+	} {
+		if field.value == nil {
+			continue
+		}
+		rendered, err := json.MarshalIndent(field.value, "  ", "  ")
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(out, "\n%s:\n  %s\n", field.label, strings.TrimSpace(string(rendered)))
+	}
+}
+
+type table interface {
+	Write(objects []v1alpha1.Object) error
+}
+
+func tableFor(out io.Writer, info v1alpha1.KindInfo) table {
+	return &kindTable{out: out, info: info}
+}
+
+type kindTable struct {
+	out  io.Writer
+	info v1alpha1.KindInfo
+}
+
+func (t *kindTable) Write(objects []v1alpha1.Object) error {
+	w := tabwriter.NewWriter(t.out, 0, 4, 2, ' ', 0)
+	headers := columns(t.info.Kind)
+	fmt.Fprintln(w, strings.Join(headers, "\t"))
+	for _, obj := range objects {
+		fmt.Fprintln(w, strings.Join(row(t.info.Kind, obj), "\t"))
+	}
+	return w.Flush()
+}
+
+func columns(kind string) []string {
+	switch kind {
+	case v1alpha1.KindNode:
+		return []string{"NAME", "STATUS", "AGENT", "CPU", "MEMORY", "AGE"}
+	case v1alpha1.KindWorkload:
+		return []string{"NAME", "PHASE", "READY", "RUNTIME", "VERSION", "AGE"}
+	case v1alpha1.KindAllocation:
+		return []string{"NAME", "WORKLOAD", "NODE", "PHASE", "ORDINAL", "PID", "AGE"}
+	case v1alpha1.KindExtension:
+		return []string{"NAME", "VERSION", "PLATFORM", "PHASE", "AGE"}
+	case v1alpha1.KindBootstrapToken:
+		return []string{"NAME", "USES", "EXPIRES", "REVOKED", "AGE"}
+	case v1alpha1.KindResourceDefinition:
+		return []string{"NAME", "KIND", "GROUP", "SCOPE", "PHASE"}
+	default:
+		return []string{"NAME", "AGE"}
+	}
+}
+
+func row(kind string, obj v1alpha1.Object) []string {
+	meta := obj.GetObjectMeta()
+	age := "-"
+	if meta.CreationTimestamp != nil {
+		age = humanAge(meta.CreationTimestamp.Time)
+	}
+	switch typed := obj.(type) {
+	case *v1alpha1.Node:
+		return []string{
+			typed.ObjectMeta.Name,
+			statusOr(typed.Status.Phase),
+			versionOr(typed.Status.Agent.Version),
+			formatCPU(typed.Status.Allocated.CPUMillicores),
+			formatMemory(typed.Status.Allocated.MemoryBytes),
+			age,
+		}
+	case *v1alpha1.Workload:
+		ready := fmt.Sprintf("%d/%d", typed.Status.ReadyReplicas, typed.Spec.Replicas)
+		return []string{
+			typed.ObjectMeta.Name,
+			statusOr(typed.Status.Phase),
+			ready,
+			typed.Spec.Runtime,
+			typed.Spec.Server.Version,
+			age,
+		}
+	case *v1alpha1.Allocation:
+		return []string{
+			typed.ObjectMeta.Name,
+			typed.Spec.WorkloadName,
+			typed.Spec.NodeName,
+			statusOr(typed.Status.Phase),
+			fmt.Sprint(typed.Spec.Ordinal),
+			zeroOr(typed.Status.PID),
+			age,
+		}
+	case *v1alpha1.Extension:
+		return []string{
+			typed.ObjectMeta.Name,
+			typed.Spec.Version,
+			string(typed.Spec.Platform),
+			statusOr(typed.Status.Phase),
+			age,
+		}
+	case *v1alpha1.BootstrapToken:
+		expires := "never"
+		if typed.Spec.ExpiresAt != nil {
+			expires = humanAge(typed.Spec.ExpiresAt.Time)
+		}
+		return []string{
+			typed.ObjectMeta.Name,
+			fmt.Sprint(typed.Status.Uses),
+			expires,
+			fmt.Sprint(typed.Spec.Revoked),
+			age,
+		}
+	case *v1alpha1.ResourceDefinition:
+		return []string{
+			typed.ObjectMeta.Name,
+			typed.Spec.Kind,
+			typed.Spec.Group,
+			string(typed.Spec.Scope),
+			statusOr(typed.Status.Phase),
+		}
+	default:
+		return []string{meta.Name, age}
+	}
+}
+
+func decodeObject(info v1alpha1.KindInfo, raw json.RawMessage) (v1alpha1.Object, error) {
+	obj := info.NewObject()
+	if err := json.Unmarshal(raw, obj); err != nil {
+		return nil, fmt.Errorf("decode %s: %w", info.Kind, err)
+	}
+	obj.GetTypeMeta().Kind = info.Kind
+	return obj, nil
+}
+
+type metaEnvelope struct {
+	Metadata v1alpha1.ObjectMeta `json:"metadata"`
+}
+
+func decodeMeta(raw json.RawMessage) (*v1alpha1.ObjectMeta, error) {
+	var envelope metaEnvelope
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope.Metadata, nil
+}
+
+func kindNames() string {
+	names := make([]string, 0, len(v1alpha1.Kinds()))
+	for _, info := range v1alpha1.Kinds() {
+		names = append(names, info.Plural)
+	}
+	return strings.Join(names, ", ")
+}
+
+func humanAge(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	elapsed := time.Since(t)
+	switch {
+	case elapsed < time.Minute:
+		return fmt.Sprintf("%ds", int(elapsed.Seconds()))
+	case elapsed < time.Hour:
+		return fmt.Sprintf("%dm", int(elapsed.Minutes()))
+	case elapsed < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(elapsed.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(elapsed.Hours()/24))
+	}
+}
+
+func joinLabels(labels map[string]string) string {
+	keys := make([]string, 0, len(labels))
+	for key := range labels {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	pairs := make([]string, 0, len(keys))
+	for _, key := range keys {
+		pairs = append(pairs, key+"="+labels[key])
+	}
+	return strings.Join(pairs, ",")
+}
+
+// statusOr renders a phase, defaulting to "-".
+func statusOr(phase any) string {
+	value := fmt.Sprint(phase)
+	if value == "" {
+		return "-"
+	}
+	return value
+}
+
+// versionOr renders a version, defaulting to "-".
+func versionOr(version string) string {
+	if version == "" {
+		return "-"
+	}
+	return version
+}
+
+// zeroOr renders a number, defaulting to "-" when zero.
+func zeroOr(value int32) string {
+	if value == 0 {
+		return "-"
+	}
+	return fmt.Sprint(value)
+}
+
+func formatCPU(millicores int64) string {
+	if millicores == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f", float64(millicores)/1000)
+}
+
+func formatMemory(bytes int64) string {
+	if bytes == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.1fGi", float64(bytes)/(1<<30))
+}
+
+func conditionsOf(obj v1alpha1.Object) []v1alpha1.Condition {
+	switch typed := obj.(type) {
+	case *v1alpha1.Node:
+		return typed.Status.Conditions
+	case *v1alpha1.Workload:
+		return typed.Status.Conditions
+	case *v1alpha1.Allocation:
+		return typed.Status.Conditions
+	case *v1alpha1.Extension:
+		return typed.Status.Conditions
+	case *v1alpha1.ResourceDefinition:
+		return typed.Status.Conditions
+	default:
+		return nil
+	}
+}
+
+func specOf(obj v1alpha1.Object) any {
+	switch typed := obj.(type) {
+	case *v1alpha1.Node:
+		return typed.Spec
+	case *v1alpha1.Workload:
+		return typed.Spec
+	case *v1alpha1.Allocation:
+		return typed.Spec
+	case *v1alpha1.Extension:
+		return typed.Spec
+	case *v1alpha1.BootstrapToken:
+		return typed.Spec
+	case *v1alpha1.ResourceDefinition:
+		return typed.Spec
+	default:
+		return nil
+	}
+}
+
+func statusOf(obj v1alpha1.Object) any {
+	switch typed := obj.(type) {
+	case *v1alpha1.Node:
+		return typed.Status
+	case *v1alpha1.Workload:
+		return typed.Status
+	case *v1alpha1.Allocation:
+		return typed.Status
+	case *v1alpha1.Extension:
+		return typed.Status
+	case *v1alpha1.BootstrapToken:
+		return typed.Status
+	case *v1alpha1.ResourceDefinition:
+		return typed.Status
+	default:
+		return nil
+	}
+}

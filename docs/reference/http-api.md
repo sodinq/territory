@@ -1,0 +1,131 @@
+# HTTP API reference
+
+Base path: `/apis/territory.io/v1alpha1`. Transport: HTTPS with JSON bodies,
+`Content-Type: application/json`. Request bodies are capped at 4 MiB.
+
+## Service endpoints
+
+| Method | Path | Response |
+| --- | --- | --- |
+| `GET` | `/healthz` | `{"status":"ok","uptimeSeconds":N}`; liveness only. |
+| `GET` | `/readyz` | `{"status":"ok"}`, or `503 StorageUnavailable` when etcd is unreachable. |
+| `GET` | `/version` | Build identity: `major`, `minor`, `gitVersion`, `gitCommit`, `buildDate`, `goVersion`, `platform`. |
+| `GET` | `/metrics` | Prometheus text format. |
+| `GET` | `/apis` | API group list. |
+| `GET` | `/apis/territory.io` | One API group. |
+| `GET` | `/apis/territory.io/v1alpha1` | `APIResourceList`: every kind, plus `<plural>/status`. |
+
+## Resource endpoints
+
+| Method | Path | Meaning |
+| --- | --- | --- |
+| `GET` | `/{plural}` | List. |
+| `GET` | `/{plural}?watch=true` | Stream events. |
+| `POST` | `/{plural}` | Create. Returns `201`. |
+| `GET` | `/{plural}/{name}` | Read. |
+| `PUT` | `/{plural}/{name}` | Replace spec and metadata. |
+| `DELETE` | `/{plural}/{name}` | Delete. |
+| `GET` | `/{plural}/{name}/status` | Read the status subresource (same body as the full object). |
+| `PUT` | `/{plural}/{name}/status` | Write the status subresource. |
+
+`{plural}` is one of `nodes`, `workloads`, `allocations`, `extensions`,
+`bootstraptokens`, `resourcedefinitions`.
+
+Unrecognised fields in a request body are rejected with `422`.
+
+## List
+
+Query parameters:
+
+| Parameter | Applies to | Meaning |
+| --- | --- | --- |
+| `labelSelector` | list | `key=value` pairs separated by commas. All must match. |
+| `watch` | list | `true` streams instead of listing. |
+| `resourceVersion` | watch | Resume after this revision. `0` or absent means "from now". |
+| `section` | watch | `object` (default), `status`, or `lease`. |
+
+Response:
+
+```json
+{
+  "apiVersion": "territory.io/v1alpha1",
+  "kind": "WorkloadList",
+  "metadata": { "resourceVersion": 42 },
+  "items": [ { }, { } ]
+}
+```
+
+`metadata.resourceVersion` is the highest revision in the page, so a client can
+watch from there without missing updates. Lists are not paginated: there is no
+`limit` or `continue`.
+
+## Watch
+
+One JSON object per line, streamed until the client disconnects:
+
+```json
+{"type":"ADDED","object":{ }}
+{"type":"MODIFIED","object":{ }}
+{"type":"DELETED","object":{ }}
+```
+
+| Detail | Behaviour |
+| --- | --- |
+| Payload | The complete object, never a diff. A `status` watch merges the spec back in. |
+| `DELETED` object | The object as it was before deletion. |
+| Idle stream | A blank line is written every 30s so intermediaries keep the connection. JSON decoders skip it. |
+| End of stream | The connection closes. Clients must re-list and watch again from the last seen revision. |
+| Resumption | `resourceVersion=N` replays events after revision N. |
+
+## Concurrency
+
+| Situation | Result |
+| --- | --- |
+| `PUT` without `metadata.resourceVersion` | `409 Conflict`, nothing written. |
+| `PUT` with a stale `metadata.resourceVersion` | `409 Conflict`, nothing written. |
+| `DELETE?resourceVersion=N` with a stale revision | `409 Conflict`. |
+| `DELETE` without `resourceVersion` | Deletes unconditionally. |
+| `PUT .../status` | No revision precondition against the spec document (see [Objects](objects.md#who-writes-status)). |
+| `POST` with an existing name | `409 AlreadyExists`. |
+
+## Errors
+
+Every error is a `Status` object:
+
+```json
+{
+  "kind": "Status",
+  "apiVersion": "territory.io/v1alpha1",
+  "status": "Failure",
+  "message": "metadata.resourceVersion is required for updates; read the object and retry",
+  "reason": "Conflict",
+  "code": 409
+}
+```
+
+| Code | Reason | Cause |
+| --- | --- | --- |
+| 404 | `NotFound` | Unknown kind or object. |
+| 409 | `AlreadyExists` | Create over an existing name. |
+| 409 | `Conflict` | Stale revision, missing revision, or revision assertion failed. |
+| 422 | `Invalid` | Schema violation or failed validation. |
+| 403 | `Forbidden` | Authorisation rejected. |
+| 401 | `Unauthorized` | Authentication missing or invalid. |
+| 405 | `MethodNotAllowed` | Status subresource on a kind that has none. |
+| 500 | `InternalError` | Storage failure or an encoding fault. |
+| 503 | `StorageUnavailable` | `/readyz` cannot reach etcd. |
+
+## Metrics
+
+Exposed on `/metrics`, labelled by route pattern (never by object name):
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `territory_apiserver_requests_total` | counter | `method`, `pattern`, `code` |
+| `territory_apiserver_request_duration_seconds` | histogram | `method`, `pattern` |
+| `territory_apiserver_active_watches` | gauge | — |
+
+## Object shapes
+
+See [Objects](objects.md) for every kind, its status fields and phases, and
+[Workload manifests](workload.md) for the HCL that maps onto `Workload`.

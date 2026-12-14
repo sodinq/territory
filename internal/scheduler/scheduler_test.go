@@ -1,0 +1,169 @@
+package scheduler
+
+import (
+	"testing"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+)
+
+func readyNode(name string, cpuMillicores, memoryGiB int64, labels map[string]string) NodeInfo {
+	node := &v1alpha1.Node{}
+	node.ObjectMeta.Name = name
+	node.ObjectMeta.Labels = labels
+	node.Spec.Capacity = v1alpha1.NodeCapacity{CPUMillicores: cpuMillicores, MemoryBytes: memoryGiB << 30}
+	node.Status.Phase = v1alpha1.NodePhaseReady
+	node.Status.Allocatable = node.Spec.Capacity
+	return NodeInfo{Node: node}
+}
+
+func workload(replicas int32, cpu, memory string) *v1alpha1.Workload {
+	wl := &v1alpha1.Workload{}
+	wl.ObjectMeta.Name = "survival"
+	wl.Spec.Runtime = "minecraft.paper"
+	wl.Spec.Replicas = replicas
+	wl.Spec.Resources = v1alpha1.ResourceRequirements{CPU: v1alpha1.Quantity(cpu), Memory: v1alpha1.Quantity(memory)}
+	return wl
+}
+
+func TestPlanSkipsNotReadyAndCordonedNodes(t *testing.T) {
+	scheduler := New(Options{})
+	notReady := readyNode("not-ready", 4000, 8, nil)
+	notReady.Node.Status.Phase = v1alpha1.NodePhaseNotReady
+	cordoned := readyNode("cordoned", 4000, 8, nil)
+	cordoned.Node.Spec.Unschedulable = true
+	healthy := readyNode("healthy", 4000, 8, nil)
+
+	decisions, err := scheduler.Plan(&Frame{
+		Workload: workload(1, "1", "1Gi"),
+		Nodes:    []NodeInfo{notReady, cordoned, healthy},
+	})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1", len(decisions))
+	}
+	if got := decisions[0].Node.GetObjectMeta().Name; got != "healthy" {
+		t.Errorf("placed on %q, want healthy", got)
+	}
+}
+
+func TestPlanHonoursNodeSelector(t *testing.T) {
+	scheduler := New(Options{})
+	cn := readyNode("cn-1", 8000, 16, map[string]string{"region": "cn"})
+	eu := readyNode("eu-1", 8000, 16, map[string]string{"region": "eu"})
+	wl := workload(1, "1", "1Gi")
+	wl.Spec.Scheduling.NodeSelector = map[string]string{"region": "cn"}
+
+	decisions, err := scheduler.Plan(&Frame{Workload: wl, Nodes: []NodeInfo{eu, cn}})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(decisions) != 1 || decisions[0].Node.GetObjectMeta().Name != "cn-1" {
+		t.Fatalf("Plan = %+v, want one decision on cn-1", decisions)
+	}
+}
+
+func TestPlanRespectsCapacity(t *testing.T) {
+	scheduler := New(Options{})
+	small := readyNode("small", 2000, 4, nil)
+
+	decisions, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "1Gi"), Nodes: []NodeInfo{small}})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1 (node fits one replica)", len(decisions))
+	}
+}
+
+func TestPlanSpreadsReplicasAcrossNodes(t *testing.T) {
+	scheduler := New(Options{})
+	nodes := []NodeInfo{
+		readyNode("node-a", 8000, 16, nil),
+		readyNode("node-b", 8000, 16, nil),
+	}
+
+	decisions, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "2Gi"), Nodes: nodes})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(decisions) != 2 {
+		t.Fatalf("Plan returned %d decisions, want 2", len(decisions))
+	}
+	first := decisions[0].Node.GetObjectMeta().Name
+	second := decisions[1].Node.GetObjectMeta().Name
+	if first == second {
+		t.Errorf("both replicas were placed on %q, want spread", first)
+	}
+}
+
+func TestPlanIsDeterministic(t *testing.T) {
+	scheduler := New(Options{})
+	nodes := []NodeInfo{
+		readyNode("node-b", 8000, 16, nil),
+		readyNode("node-a", 8000, 16, nil),
+	}
+	frame := &Frame{Workload: workload(1, "1", "1Gi"), Nodes: nodes}
+
+	first, err := scheduler.Plan(frame)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	second, err := scheduler.Plan(frame)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if first[0].Node.GetObjectMeta().Name != second[0].Node.GetObjectMeta().Name {
+		t.Errorf("plans differ: %q vs %q", first[0].Node.GetObjectMeta().Name, second[0].Node.GetObjectMeta().Name)
+	}
+	if first[0].Node.GetObjectMeta().Name != "node-a" {
+		t.Errorf("tie break chose %q, want node-a (lowest name)", first[0].Node.GetObjectMeta().Name)
+	}
+}
+
+func TestPlanKeepsExistingOrdinals(t *testing.T) {
+	scheduler := New(Options{})
+	node := readyNode("node-a", 8000, 16, nil)
+	existing := &v1alpha1.Allocation{Spec: v1alpha1.AllocationSpec{Ordinal: 0, WorkloadName: "survival"}}
+
+	decisions, err := scheduler.Plan(&Frame{
+		Workload:            workload(2, "1", "1Gi"),
+		Nodes:               []NodeInfo{node},
+		ExistingAllocations: []*v1alpha1.Allocation{existing},
+	})
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if len(decisions) != 1 {
+		t.Fatalf("Plan returned %d decisions, want 1 (ordinal 0 already placed)", len(decisions))
+	}
+	if decisions[0].Ordinal != 1 {
+		t.Errorf("planned ordinal = %d, want 1", decisions[0].Ordinal)
+	}
+}
+
+func TestNewAllocationCopiesWorkloadSpec(t *testing.T) {
+	wl := workload(1, "4", "8Gi")
+	wl.ObjectMeta.UID = "uid-1"
+	wl.ObjectMeta.Generation = 3
+	wl.Spec.Server = v1alpha1.ServerSpec{Version: "1.21.11", Port: 25565, EULA: true}
+	node := readyNode("node-a", 8000, 16, nil)
+
+	allocation := NewAllocation(wl, Decision{Ordinal: 1, Node: node.Node})
+	if allocation.ObjectMeta.Name != "survival-1" {
+		t.Errorf("name = %q, want survival-1", allocation.ObjectMeta.Name)
+	}
+	if allocation.Spec.NodeName != "node-a" || allocation.Spec.WorkloadName != "survival" {
+		t.Errorf("spec binding = %+v", allocation.Spec)
+	}
+	if allocation.Spec.Server.Version != "1.21.11" {
+		t.Errorf("server version = %q, want 1.21.11", allocation.Spec.Server.Version)
+	}
+	if allocation.Spec.WorkloadGeneration != 3 {
+		t.Errorf("workloadGeneration = %d, want 3", allocation.Spec.WorkloadGeneration)
+	}
+	if len(allocation.ObjectMeta.OwnerReferences) != 1 || allocation.ObjectMeta.OwnerReferences[0].UID != "uid-1" {
+		t.Errorf("owner references = %+v, want one pointing at uid-1", allocation.ObjectMeta.OwnerReferences)
+	}
+}

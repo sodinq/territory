@@ -1,0 +1,60 @@
+site_name: territory
+site_description: A Kubernetes-style orchestrator for Minecraft server clusters.
+site_author: territory contributors
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.tracking
+    - content.code.copy
+    - search.suggest
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Tutorial: tutorial.md
+  - Reference:
+      - Overview: reference/index.md
+      - CLI: reference/cli.md
+      - Workload manifests: reference/workload.md
+      - Cluster configuration: reference/cluster.md
+      - HTTP API: reference/http-api.md
+      - Objects: reference/objects.md
+  - Explanation:
+      - Architecture: explanation/architecture.md
+      - Glossary: explanation/glossary.md
+      - Roadmap: explanation/roadmap.md
+  - Contributing: contributing.md

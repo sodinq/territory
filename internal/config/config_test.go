@@ -1,0 +1,99 @@
+package config
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+// TestLoadExample asserts that the cluster config shipped as documentation
+// actually loads. An example that does not parse is a bug, not a typo.
+func TestLoadExample(t *testing.T) {
+	path := filepath.Join("..", "..", "configs", "cluster.example.hcl")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load(%s): %v", path, err)
+	}
+	if cfg.Cluster.Name != "prod" {
+		t.Errorf("cluster name = %q, want prod", cfg.Cluster.Name)
+	}
+	if endpoints := cfg.Cluster.EtcdEndpoints(); len(endpoints) != 1 || endpoints[0] != "127.0.0.1:2379" {
+		t.Errorf("etcd endpoints = %v", endpoints)
+	}
+	if cfg.Cluster.Server == nil || cfg.Cluster.Server.Listen != ":9443" {
+		t.Errorf("server listen = %+v, want :9443", cfg.Cluster.Server)
+	}
+	if cfg.Cluster.Agent == nil {
+		t.Fatal("agent block was not parsed")
+	}
+	if got := cfg.Cluster.Agent.LeaseDuration(); got.Seconds() != 40 {
+		t.Errorf("lease duration = %s, want 40s", got)
+	}
+	if got := cfg.Cluster.Agent.HeartbeatInterval(); got.Seconds() != 10 {
+		t.Errorf("heartbeat interval = %s, want 10s", got)
+	}
+	if cfg.Cluster.Defaults == nil || cfg.Cluster.Defaults.JavaVersion != "21" {
+		t.Errorf("defaults = %+v, want java_version 21", cfg.Cluster.Defaults)
+	}
+}
+
+func TestDefaultIsValid(t *testing.T) {
+	cfg := Default()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Default() does not validate: %v", err)
+	}
+}
+
+func TestValidateRejects(t *testing.T) {
+	tests := []struct {
+		name  string
+		cfg   *Cluster
+		field string
+	}{
+		{
+			name: "no cluster name",
+			cfg: &Cluster{Cluster: ClusterBlock{
+				Server: &ServerBlock{Listen: "127.0.0.1:9443"},
+			}},
+			field: "name",
+		},
+		{
+			name: "cleartext listen on a routable address",
+			cfg: &Cluster{Cluster: ClusterBlock{
+				Name:   "prod",
+				Server: &ServerBlock{Listen: ":9443"},
+			}},
+			field: "tls",
+		},
+		{
+			name: "lease shorter than three heartbeats",
+			cfg: &Cluster{Cluster: ClusterBlock{
+				Name:   "prod",
+				Server: &ServerBlock{Listen: "127.0.0.1:9443"},
+				Agent: &AgentBlock{
+					HeartbeatIntervalSeconds: intPtr(10),
+					LeaseDurationSeconds:     intPtr(20),
+				},
+			}},
+			field: "lease",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.cfg.Validate(); err == nil {
+				t.Fatalf("Validate accepted an invalid config (want a %s error)", tc.field)
+			}
+		})
+	}
+}
+
+func TestValidateAllowsLoopbackCleartext(t *testing.T) {
+	cfg := &Cluster{Cluster: ClusterBlock{
+		Name:   "dev",
+		Server: &ServerBlock{Listen: "127.0.0.1:9443"},
+	}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("loopback cleartext should be allowed: %v", err)
+	}
+}
+
+func intPtr(v int) *int { return &v }

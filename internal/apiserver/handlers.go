@@ -1,0 +1,360 @@
+package apiserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/resource"
+	"github.com/sodinq/territory/internal/storage"
+)
+
+// maxBodyBytes caps a request body. Manifests are small; this only guards
+// against accidental large uploads.
+const maxBodyBytes = 4 << 20
+
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "uptimeSeconds": int64(time.Since(s.started).Seconds())})
+}
+
+// handleReadyz reports whether the API server can reach its storage. A
+// control plane that cannot read etcd must not be sent traffic.
+func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
+	if prober, ok := s.opts.Resources.Store().(interface {
+		KeyCount(ctx context.Context) (int64, error)
+	}); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if _, err := prober.KeyCount(ctx); err != nil {
+			writeError(w, newError(http.StatusServiceUnavailable, "StorageUnavailable", "storage is not reachable", err))
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, buildServerVersion())
+}
+
+func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	verb := VerbList
+	if r.URL.Query().Get("watch") == "true" {
+		verb = VerbWatch
+	}
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: verb, Kind: info.Kind}) {
+		return
+	}
+	if verb == VerbWatch {
+		s.handleWatch(w, r, info)
+		return
+	}
+
+	selector, err := parseLabelSelector(r.URL.Query().Get("labelSelector"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	snapshots, err := s.opts.Resources.List(r.Context(), info.Kind, resource.ListOptions{LabelSelector: selector})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := listResponse{
+		Kind:       info.Kind + "List",
+		APIVersion: v1alpha1.GroupVersion,
+		Items:      make([]json.RawMessage, 0, len(snapshots)),
+	}
+	for _, snap := range snapshots {
+		raw, err := json.Marshal(snap.Object)
+		if err != nil {
+			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "encode list item", err))
+			return
+		}
+		out.Items = append(out.Items, raw)
+		if snap.Revision > out.Metadata.ResourceVersion {
+			out.Metadata.ResourceVersion = snap.Revision
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info v1alpha1.KindInfo) {
+	query := r.URL.Query()
+	afterRevision, err := parseRevision(query.Get("resourceVersion"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	section := storage.SectionObject
+	switch query.Get("section") {
+	case "", "object":
+	case "status":
+		section = storage.SectionStatus
+	case "lease":
+		section = storage.SectionLease
+	default:
+		writeError(w, ErrInvalid("section must be object, status or lease"))
+		return
+	}
+
+	events, stop, err := s.opts.Resources.Watch(r.Context(), info.Kind, resource.WatchOptions{
+		Section:       section,
+		AfterRevision: afterRevision,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer stop()
+
+	header := w.Header()
+	header.Set("Content-Type", "application/json")
+	header.Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	encoder := json.NewEncoder(w)
+	flusher := flusherWriter(w)
+	if flusher != nil {
+		flusher.Flush()
+	}
+	s.metrics.watchStarted()
+	defer s.metrics.watchFinished()
+
+	heartbeat := time.NewTicker(watchDeadline)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-heartbeat.C:
+			if _, err := w.Write([]byte("\n")); err != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			object := ev.Snapshot
+			if object == nil {
+				continue
+			}
+			raw, err := json.Marshal(object.Object)
+			if err != nil {
+				continue
+			}
+			if err := encoder.Encode(watchEvent{Type: string(ev.Type), Object: raw}); err != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	subresource := subresourceOf(r)
+	attrs := Attributes{User: userFromRequest(r), Verb: VerbGet, Kind: info.Kind, Name: name, Subresource: subresource}
+	if !s.authorize(w, r, attrs) {
+		return
+	}
+	snap, err := s.opts.Resources.Get(r.Context(), info.Kind, name)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			err = notFound(info.Kind, name)
+		}
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap.Object)
+}
+
+func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	obj, ok := s.decodeBody(w, r, info)
+	if !ok {
+		return
+	}
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbCreate, Kind: info.Kind, Name: obj.GetObjectMeta().GetName()}) {
+		return
+	}
+	snap, err := s.opts.Resources.Create(r.Context(), obj)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, snap.Object)
+}
+
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	obj, ok := s.decodeBody(w, r, info)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	if obj.GetObjectMeta().GetName() == "" {
+		obj.GetObjectMeta().Name = name
+	}
+	if obj.GetObjectMeta().GetName() != name {
+		writeError(w, ErrInvalid("metadata.name does not match the request path"))
+		return
+	}
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbUpdate, Kind: info.Kind, Name: name}) {
+		return
+	}
+	expected := obj.GetObjectMeta().ResourceVersion
+	if expected == 0 {
+		// Optimistic concurrency is mandatory for spec writes: otherwise
+		// a stale CLI silently reverts a scheduler or controller change.
+		writeError(w, newError(http.StatusConflict, reasonConflict,
+			"metadata.resourceVersion is required for updates; read the object and retry", nil))
+		return
+	}
+	snap, err := s.opts.Resources.Update(r.Context(), obj, expected)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			err = notFound(info.Kind, name)
+		}
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap.Object)
+}
+
+func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	if !info.StatusSubresource {
+		writeError(w, newError(http.StatusMethodNotAllowed, reasonMethodNotAllow, info.Kind+" has no status subresource", nil))
+		return
+	}
+	obj, ok := s.decodeBody(w, r, info)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	obj.GetObjectMeta().Name = name
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbUpdate, Kind: info.Kind, Name: name, Subresource: "status"}) {
+		return
+	}
+	snap, err := s.opts.Resources.UpdateStatus(r.Context(), obj, 0)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			err = notFound(info.Kind, name)
+		}
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap.Object)
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	info, ok := s.resolveKind(w, r)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbDelete, Kind: info.Kind, Name: name}) {
+		return
+	}
+	expected, err := parseRevision(r.URL.Query().Get("resourceVersion"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.opts.Resources.Delete(r.Context(), info.Kind, name, expected); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			err = notFound(info.Kind, name)
+		}
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, statusResponse{
+		Kind:       "Status",
+		APIVersion: v1alpha1.GroupVersion,
+		Status:     "Success",
+		Code:       http.StatusOK,
+		Message:    info.Kind + " " + name + " deleted",
+	})
+}
+
+func (s *Server) resolveKind(w http.ResponseWriter, r *http.Request) (v1alpha1.KindInfo, bool) {
+	plural := r.PathValue("plural")
+	info, err := v1alpha1.LookupKind(plural)
+	if err != nil || info.Plural != plural {
+		writeError(w, newError(http.StatusNotFound, reasonNotFound, fmt.Sprintf("unknown resource %q", plural), nil))
+		return v1alpha1.KindInfo{}, false
+	}
+	return info, true
+}
+
+func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info v1alpha1.KindInfo) (v1alpha1.Object, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	obj := info.NewObject()
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(obj); err != nil {
+		writeError(w, ErrInvalid("cannot decode request body: "+err.Error()))
+		return nil, false
+	}
+	obj.GetTypeMeta().Kind = info.Kind
+	obj.GetTypeMeta().APIVersion = v1alpha1.GroupVersion
+	return obj, true
+}
+
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request, attrs Attributes) bool {
+	if err := s.authz.Authorize(r.Context(), attrs); err != nil {
+		writeError(w, err)
+		return false
+	}
+	return true
+}
+
+func subresourceOf(r *http.Request) string {
+	if strings.HasSuffix(r.URL.Path, "/status") {
+		return "status"
+	}
+	return ""
+}
+
+func parseLabelSelector(raw string) (*v1alpha1.LabelSelector, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	selector := &v1alpha1.LabelSelector{MatchLabels: map[string]string{}}
+	for _, term := range strings.Split(raw, ",") {
+		key, value, found := strings.Cut(term, "=")
+		if !found || key == "" {
+			return nil, ErrInvalid("labelSelector must be key=value pairs, got " + strconv.Quote(term))
+		}
+		selector.MatchLabels[key] = value
+	}
+	return selector, nil
+}
