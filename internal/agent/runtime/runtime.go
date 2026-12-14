@@ -17,14 +17,9 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 )
 
-// ErrNotImplemented is returned by a runtime capability that a milestone has
-// not built yet. The agent reports it as the allocation's failure reason
-// instead of crashing.
 var ErrNotImplemented = errors.New("runtime: not implemented")
 
 type PrepareRequest struct {
-	// Allocation is the spec being started. Runtimes must treat it as
-	// read-only.
 	Allocation  *v1alpha1.Allocation
 	WorkDir     string
 	ArtifactDir string
@@ -33,8 +28,6 @@ type PrepareRequest struct {
 }
 
 type LaunchSpec struct {
-	// Command is the argv to execute. Command[0] must be an absolute path
-	// or a name resolvable through Env's PATH.
 	Command []string
 	Dir     string
 	// Env is the complete environment; it replaces the agent's
@@ -65,7 +58,6 @@ type CleanupRequest struct {
 	PurgeData  bool
 }
 
-// Runtime is the agent-side extension contract.
 type Runtime interface {
 	Name() string
 	Version() string
@@ -113,9 +105,6 @@ func (r *Registry) Get(name string) (Runtime, error) {
 	return rt, nil
 }
 
-// Names lists the registered runtime IDs in stable order. The agent reports
-// this list to the control plane on registration, and the scheduler uses it
-// to place workloads only on nodes that can run them.
 func (r *Registry) Names() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

@@ -33,13 +33,11 @@ type ControlPlaneBlock struct {
 
 type StorageBlock struct {
 	EtcdEndpoints []string `hcl:"etcd_endpoints,optional"`
-	// Embedded runs a single-node etcd managed by territory (0.1 dev
-	// only; production HA etcd is external).
-	Embedded *bool  `hcl:"embedded,optional"`
-	DataDir  string `hcl:"data_dir,optional"`
-	CACert   string `hcl:"ca_cert,optional"`
-	Cert     string `hcl:"cert,optional"`
-	Key      string `hcl:"key,optional"`
+	Embedded      *bool    `hcl:"embedded,optional"`
+	DataDir       string   `hcl:"data_dir,optional"`
+	CACert        string   `hcl:"ca_cert,optional"`
+	Cert          string   `hcl:"cert,optional"`
+	Key           string   `hcl:"key,optional"`
 }
 
 type ServerBlock struct {
@@ -50,30 +48,21 @@ type ServerBlock struct {
 	ReadHeaderTimeoutSeconds *int   `hcl:"read_header_timeout_seconds,optional"`
 }
 
-// AgentBlock holds node defaults, used both by `trctl join` and by
-// territory-agent when it is started without flags.
 type AgentBlock struct {
-	// DataDir is the node's data root, default /var/lib/territory.
 	DataDir                  string            `hcl:"data_dir,optional"`
 	Labels                   map[string]string `hcl:"labels,optional"`
 	HeartbeatIntervalSeconds *int              `hcl:"heartbeat_interval_seconds,optional"`
 	LeaseDurationSeconds     *int              `hcl:"lease_duration_seconds,optional"`
-	// CPU and Memory advertise capacity; empty means "detect".
-	CPU          string `hcl:"cpu,optional"`
-	Memory       string `hcl:"memory,optional"`
-	MaxWorkloads *int   `hcl:"max_workloads,optional"`
+	CPU                      string            `hcl:"cpu,optional"`
+	Memory                   string            `hcl:"memory,optional"`
+	MaxWorkloads             *int              `hcl:"max_workloads,optional"`
 }
 
-// DefaultsBlock holds cluster-wide defaults for workloads.
 type DefaultsBlock struct {
-	// JavaVersion is the default JVM major version.
-	JavaVersion string `hcl:"java_version,optional"`
-	// MinecraftVersion is the default server version.
+	JavaVersion      string `hcl:"java_version,optional"`
 	MinecraftVersion string `hcl:"minecraft_version,optional"`
-	// Memory is the default heap size for a workload.
-	Memory string `hcl:"memory,optional"`
-	// CPU is the default CPU request.
-	CPU string `hcl:"cpu,optional"`
+	Memory           string `hcl:"memory,optional"`
+	CPU              string `hcl:"cpu,optional"`
 }
 
 func Load(path string) (*Cluster, error) {
@@ -87,7 +76,6 @@ func Load(path string) (*Cluster, error) {
 	return &parsed, nil
 }
 
-// Default returns a config suitable for a single-machine dev cluster.
 func Default() *Cluster {
 	embedded := true
 	return &Cluster{Cluster: ClusterBlock{
@@ -105,7 +93,6 @@ func Default() *Cluster {
 	}}
 }
 
-// Validate checks the invariants every component relies on.
 func (c *Cluster) Validate() error {
 	name := c.Cluster.Name
 	if name == "" {
@@ -142,8 +129,6 @@ func isLoopbackListen(addr string) bool {
 	return false
 }
 
-// EtcdEndpoints returns the configured etcd endpoints, or nil when the
-// config leaves storage to the caller's defaults.
 func (c *ClusterBlock) EtcdEndpoints() []string {
 	if c == nil || c.Storage == nil {
 		return nil
@@ -151,8 +136,6 @@ func (c *ClusterBlock) EtcdEndpoints() []string {
 	return c.Storage.EtcdEndpoints
 }
 
-// HeartbeatInterval returns the configured heartbeat interval or its
-// default.
 func (a *AgentBlock) HeartbeatInterval() time.Duration {
 	if a != nil && a.HeartbeatIntervalSeconds != nil && *a.HeartbeatIntervalSeconds > 0 {
 		return time.Duration(*a.HeartbeatIntervalSeconds) * time.Second
@@ -160,7 +143,6 @@ func (a *AgentBlock) HeartbeatInterval() time.Duration {
 	return 10 * time.Second
 }
 
-// LeaseDuration returns the configured lease duration or its default.
 func (a *AgentBlock) LeaseDuration() time.Duration {
 	if a != nil && a.LeaseDurationSeconds != nil && *a.LeaseDurationSeconds > 0 {
 		return time.Duration(*a.LeaseDurationSeconds) * time.Second

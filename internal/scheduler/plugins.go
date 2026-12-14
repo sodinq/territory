@@ -41,11 +41,6 @@ func (NodeSelector) Filter(frame *Frame, node *NodeInfo) bool {
 	return true
 }
 
-// NodeCapacity rejects nodes without room for one more replica.
-//
-// It compares the workload's requests against the node's allocatable
-// capacity minus what is already allocated. An unparseable quantity rejects
-// the node rather than silently over-committing.
 type NodeCapacity struct{}
 
 func (NodeCapacity) Name() string { return "NodeCapacity" }
@@ -88,8 +83,6 @@ func (RuntimeAvailable) Filter(frame *Frame, node *NodeInfo) bool {
 	return slices.Contains(runtimes, want)
 }
 
-// LeastAllocated prefers nodes with the lowest utilization, which spreads
-// load instead of stacking replicas onto one machine.
 type LeastAllocated struct{}
 
 func (LeastAllocated) Name() string { return "LeastAllocated" }
@@ -132,7 +125,6 @@ type usage struct {
 	disk   int64
 }
 
-// usedResources sums the requests of the allocations bound to a node.
 // Allocations that carry duplicate resource fields (older agents that only
 // copied the workload) are counted once, by name.
 func usedResources(node *NodeInfo) usage {

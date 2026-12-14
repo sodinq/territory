@@ -9,8 +9,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// metrics holds the API server's Prometheus instruments.
-//
 // Labels are kept to the route pattern (never the resource name) so that
 // cardinality stays bounded no matter how many workloads a cluster runs.
 type metrics struct {

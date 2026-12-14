@@ -27,29 +27,19 @@ const (
 	FinalizerNodeDrain       = "territory.io/node-drain"
 )
 
-// ErrInvalid wraps every validation failure so that callers (the API
-// server, the CLI) can tell a bad object from a storage or network fault.
 var ErrInvalid = errors.New("resource: invalid object")
 
 func invalid(err error) error {
 	return fmt.Errorf("%w: %w", ErrInvalid, err)
 }
 
-// Validatable is implemented by kinds that validate their own invariants.
 type Validatable interface {
 	Validate() error
 }
 
-// Snapshot is a resource as read from storage, with both revisions so that
-// a caller can write spec and status independently.
 type Snapshot struct {
-	Object v1alpha1.Object
-	// Revision is the object document's etcd mod revision. It is what
-	// Update asserts and what the API server reports as
-	// metadata.resourceVersion.
-	Revision int64
-	// StatusRevision is the status document's mod revision, 0 when no
-	// status has been written yet. UpdateStatus asserts it.
+	Object         v1alpha1.Object
+	Revision       int64
 	StatusRevision int64
 }
 
@@ -77,12 +67,7 @@ type ListOptions struct {
 }
 
 type WatchOptions struct {
-	// Section selects the document to watch: SectionObject for spec
-	// changes, SectionStatus for status changes. Defaults to
-	// SectionObject.
-	Section storage.Section
-	// AfterRevision starts the watch after that revision, so that a
-	// restarted watcher does not miss events. 0 means "from now".
+	Section       storage.Section
 	AfterRevision int64
 }
 
@@ -96,7 +81,6 @@ func NewClient(store storage.Store) *Client {
 	return &Client{store: store, now: time.Now, newUID: generateUID}
 }
 
-// WithClock overrides the clock, for tests.
 func (c *Client) WithClock(now func() time.Time) *Client {
 	clone := *c
 	clone.now = now
@@ -140,8 +124,6 @@ func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Sn
 	return out, nil
 }
 
-// Create writes a new resource, assigning UID, creation timestamp and
-// generation. It fails with storage.ErrAlreadyExists when the name is taken.
 func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, error) {
 	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
 	if err != nil {
@@ -180,11 +162,6 @@ func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, er
 	return &Snapshot{Object: obj, Revision: rec.Revision}, nil
 }
 
-// Update writes the spec + metadata half of an existing resource.
-//
-// It preserves UID and creation timestamp, bumps metadata.generation when
-// the spec actually changed, and asserts expectRevision (0 means "do not
-// assert", which only bootstrapping code should use).
 func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision int64) (*Snapshot, error) {
 	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
 	if err != nil {
@@ -234,8 +211,6 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 	return snap, nil
 }
 
-// UpdateStatus writes only the status half of an existing resource,
-// asserting expectStatusRevision (0 means "first status write").
 func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectStatusRevision int64) (*Snapshot, error) {
 	info, err := v1alpha1.LookupKind(obj.GetTypeMeta().Kind)
 	if err != nil {
@@ -426,8 +401,6 @@ func decodeObject(info v1alpha1.KindInfo, data []byte) (v1alpha1.Object, error) 
 	return obj, nil
 }
 
-// decodeStatusDocument decodes a status document into a fresh object of the
-// kind, so that callers can copy the status half out of it.
 func decodeStatusDocument(info v1alpha1.KindInfo, data []byte) (v1alpha1.Object, error) {
 	var doc statusDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -465,8 +438,6 @@ func specChanged(before, after v1alpha1.Object) bool {
 	return !bytes.Equal(beforeJSON, afterJSON)
 }
 
-// specJSON returns the object's JSON with status blanked, which is what
-// "the spec" means for generation bookkeeping.
 func specJSON(obj v1alpha1.Object) []byte {
 	clone := obj.DeepCopyObject()
 	if carrier, ok := v1alpha1.AsStatusCarrier(clone); ok {
@@ -497,8 +468,6 @@ func validate(obj v1alpha1.Object) error {
 	return nil
 }
 
-// mustPrefix returns the etcd prefix of a kind, panicking on an unknown
-// kind. Callers have already resolved the kind through the registry.
 func mustPrefix(info v1alpha1.KindInfo) string {
 	prefix, err := storage.PrefixFor(info.Kind, storage.SectionObject)
 	if err != nil {

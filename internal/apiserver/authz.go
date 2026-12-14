@@ -42,8 +42,6 @@ type AllowAll struct{}
 
 func (AllowAll) Authorize(context.Context, Attributes) error { return nil }
 
-// DenyAll rejects every request. It is the safe default when no
-// authorisation policy has been configured.
 type DenyAll struct{}
 
 func (DenyAll) Authorize(context.Context, Attributes) error {

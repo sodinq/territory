@@ -26,13 +26,8 @@ type OwnerReference struct {
 }
 
 type ObjectMeta struct {
-	// Name is the resource's identity within its kind. It must be a
-	// DNS-1123 subdomain and is immutable.
-	Name string `json:"name"`
-	// Namespace is reserved for a future namespaced mode; 0.1 is entirely
-	// cluster-scoped and leaves this empty.
-	Namespace string `json:"namespace,omitempty"`
-	// UID is assigned by the API server on creation and never changes.
+	Name              string            `json:"name"`
+	Namespace         string            `json:"namespace,omitempty"`
 	UID               string            `json:"uid,omitempty"`
 	ResourceVersion   int64             `json:"resourceVersion,omitzero"`
 	Generation        int64             `json:"generation,omitzero"`

@@ -14,11 +14,6 @@ import (
 	"github.com/sodinq/territory/internal/resource"
 )
 
-// Frame is everything the scheduler knows about one scheduling decision: a
-// workload, the cluster's nodes, and the allocations already placed.
-//
-// A Frame is built once per reconcile pass and shared by every plugin, so
-// plugins must treat it as read-only.
 type Frame struct {
 	Workload            *v1alpha1.Workload
 	Nodes               []NodeInfo
@@ -30,8 +25,6 @@ type NodeInfo struct {
 	Allocations []*v1alpha1.Allocation
 }
 
-// Filter rejects nodes that cannot host a replica. A filter must be cheap
-// and free of side effects.
 type Filter interface {
 	Name() string
 	Filter(frame *Frame, node *NodeInfo) bool
@@ -42,8 +35,6 @@ type Score interface {
 	Score(frame *Frame, node *NodeInfo) int64
 }
 
-// maxNodeScore is the top of the score scale, matching the Kubernetes
-// convention so that score weights are comparable.
 const maxNodeScore = 100
 
 type Decision struct {
@@ -53,9 +44,7 @@ type Decision struct {
 }
 
 type Options struct {
-	// Filters replaces the default filter set when non-empty.
-	Filters []Filter
-	// Scores replaces the default score set when non-empty.
+	Filters   []Filter
 	Scores    []Score
 	Resources *resource.Client
 }
@@ -103,9 +92,7 @@ func (s *Scheduler) ScoreNames() []string {
 	return names
 }
 
-// Plan returns one Decision per ordinal in [0, Workload.Spec.Replicas).
-//
-// It is a pure function of the frame: it never writes to storage, so a
+// Plan is a pure function of the frame: it never writes to storage, so a
 // caller can compute a plan, log it, and only then commit it. Ordinals that
 // already have an allocation on a healthy node are not re-planned; the
 // workload controller passes those in ExistingAllocations.
@@ -178,8 +165,6 @@ func (s *Scheduler) accepts(frame *Frame, node *NodeInfo) bool {
 	return true
 }
 
-// Bind commits a plan: it creates one Allocation per decision.
-//
 // TODO(T06): create the allocations inside a single storage transaction so
 // that two schedulers (or a scheduler and a controller) cannot over-commit
 // the same node, and so that a partially created replica set is impossible.

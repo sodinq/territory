@@ -15,16 +15,12 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// maxBodyBytes caps a request body. Manifests are small; this only guards
-// against accidental large uploads.
 const maxBodyBytes = 4 << 20
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "uptimeSeconds": int64(time.Since(s.started).Seconds())})
 }
 
-// handleReadyz reports whether the API server can reach its storage. A
-// control plane that cannot read etcd must not be sent traffic.
 func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	if prober, ok := s.opts.Resources.Store().(interface {
 		KeyCount(ctx context.Context) (int64, error)

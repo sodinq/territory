@@ -19,8 +19,6 @@ import (
 const Name = "minecraft.paper"
 
 const Version = "0.1.0-dev"
-
-// DefaultMinecraftPort is the port a server uses when none is specified.
 const DefaultMinecraftPort = 25565
 
 const (
@@ -49,8 +47,6 @@ func (*Runtime) Name() string { return Name }
 
 func (*Runtime) Version() string { return Version }
 
-// Prepare implements runtime.Runtime.
-//
 // Validate-then-act order matters here: every rejected configuration is
 // rejected before a single byte is downloaded, so a bad manifest never
 // leaves a half-provisioned world behind.
@@ -144,8 +140,7 @@ func (r *Runtime) command(javaPath, jarPath string, spec v1alpha1.AllocationSpec
 	return args
 }
 
-// env builds the process environment. The agent's own credentials are never
-// inherited.
+// The agent's own credentials are never inherited.
 func env(spec v1alpha1.AllocationSpec, allocationName string) []string {
 	port := spec.Server.Port
 	if port == 0 {

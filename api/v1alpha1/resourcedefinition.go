@@ -2,8 +2,6 @@ package v1alpha1
 
 import "encoding/json"
 
-// 0.1 stores built-in definitions only; extension-registered kinds are served
-// from 0.2.
 type ResourceDefinition struct {
 	TypeMeta   `json:",inline"`
 	ObjectMeta `json:"metadata"`

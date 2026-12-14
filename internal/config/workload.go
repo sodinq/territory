@@ -1,15 +1,3 @@
-// Workload manifests are HCL, like every file a user writes:
-//
-//	workload "survival" {
-//	  runtime  = "paper"
-//	  replicas = 1
-//
-//	  java      { version = "21", memory = "4Gi" }
-//	  server    { version = "1.21.11", port = 25565, eula = true }
-//	  resources { cpu = "4", memory = "8Gi", disk = "20Gi" }
-//	}
-//
-// One file may hold several workload blocks.
 package config
 
 import (
@@ -25,23 +13,6 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 )
 
-// Workload manifests are HCL, like every other file a user writes:
-//
-//	workload "survival" {
-//	  runtime  = "paper"
-//	  replicas = 1
-//
-//	  java      { version = "21", memory = "4Gi" }
-//	  server    { version = "1.21.11", port = 25565, eula = true }
-//	  resources { cpu = "4", memory = "8Gi", disk = "20Gi" }
-//
-//	  scheduling { selector = { region = "cn" } }
-//	  restart    { policy = "Always" }
-//	}
-//
-// A file may contain several workload blocks. Names must be unique within a
-// cluster; the API server rejects duplicates, not this decoder.
-
 func LoadWorkloads(path string) ([]*v1alpha1.Workload, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -54,8 +25,16 @@ func LoadWorkloads(path string) ([]*v1alpha1.Workload, error) {
 	return workloads, nil
 }
 
-// DecodeWorkloads parses workload blocks from src. filename is used in
-// diagnostics only.
+// DecodeWorkloads reads workload blocks; one file may hold several.
+//
+//	workload "survival" {
+//	  runtime  = "paper"
+//	  replicas = 1
+//
+//	  server { version = "1.21.11", port = 25565, eula = true }
+//	}
+//
+// filename is used in diagnostics only.
 func DecodeWorkloads(filename string, src []byte) ([]*v1alpha1.Workload, error) {
 	var file workloadFile
 	if err := hclsimple.Decode(filename, src, nil, &file); err != nil {

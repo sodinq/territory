@@ -7,25 +7,15 @@ import (
 )
 
 var (
-	// ErrNotFound means the addressed record does not exist.
-	ErrNotFound = errors.New("storage: record not found")
-	// ErrAlreadyExists means a create-only write hit an existing record.
+	ErrNotFound      = errors.New("storage: record not found")
 	ErrAlreadyExists = errors.New("storage: record already exists")
-	// ErrConflict means a revision assertion failed: someone else wrote
-	// the record since the caller read it.
-	ErrConflict = errors.New("storage: revision conflict")
+	ErrConflict      = errors.New("storage: revision conflict")
 )
 
 type Record struct {
-	Key  string
-	Data []byte
-	// Revision is the etcd mod revision of this document. It is what
-	// callers echo back in PutOptions / DeleteOptions to assert that
-	// nobody wrote in between, and what the API server reports as
-	// metadata.resourceVersion.
-	Revision int64
-	// CreateRevision is the etcd create revision, stable for the life of
-	// the key. It is 0 for records that never existed (delete events).
+	Key            string
+	Data           []byte
+	Revision       int64
 	CreateRevision int64
 }
 
@@ -36,7 +26,6 @@ type PutOptions struct {
 }
 
 type DeleteOptions struct {
-	// ExpectRevision, when non-zero, asserts the stored revision.
 	ExpectRevision int64
 }
 
@@ -59,8 +48,6 @@ type Watcher interface {
 	Stop()
 }
 
-// Store is the persistence interface for every territory resource.
-//
 // Implementations must be safe for concurrent use. The interface is small
 // on purpose: it is the test seam that lets controllers, the scheduler and
 // the agent transport be tested without etcd (see memstore.go).

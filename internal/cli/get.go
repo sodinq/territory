@@ -485,7 +485,6 @@ func joinLabels(labels map[string]string) string {
 	return strings.Join(pairs, ",")
 }
 
-// statusOr renders a phase, defaulting to "-".
 func statusOr(phase any) string {
 	value := fmt.Sprint(phase)
 	if value == "" {
@@ -494,7 +493,6 @@ func statusOr(phase any) string {
 	return value
 }
 
-// versionOr renders a version, defaulting to "-".
 func versionOr(version string) string {
 	if version == "" {
 		return "-"
@@ -502,7 +500,6 @@ func versionOr(version string) string {
 	return version
 }
 
-// zeroOr renders a number, defaulting to "-" when zero.
 func zeroOr(value int32) string {
 	if value == 0 {
 		return "-"

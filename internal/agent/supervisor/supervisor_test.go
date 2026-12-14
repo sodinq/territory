@@ -83,7 +83,6 @@ func TestNewRequiresRuntimesAndDataDir(t *testing.T) {
 }
 
 func TestDeadDefaultsBackoffIsUsable(t *testing.T) {
-	// A policy that sets no backoff at all must still produce a sane delay.
 	delay, allowed := RestartDelay(v1alpha1.RestartPolicy{}, 0, BackoffDefaults{})
 	if !allowed || delay != DefaultRestartBackoff {
 		t.Errorf("delay = %s (allowed=%v), want %s", delay, allowed, DefaultRestartBackoff)

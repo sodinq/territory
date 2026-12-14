@@ -27,10 +27,8 @@ type Options struct {
 	Insecure bool
 	Timeout  time.Duration
 	Output   string
-
-	// Out and ErrOut receive output. They default to the process streams.
-	Out    io.Writer
-	ErrOut io.Writer
+	Out      io.Writer
+	ErrOut   io.Writer
 }
 
 func New(opts Options) *cobra.Command {

@@ -1,8 +1,6 @@
 // Package apiserver serves the territory API: JSON over HTTP for users and the
 // CLI, backed by internal/resource. Handlers are uniform over the kind
 // registry, so a new kind needs no handler changes.
-//
-// Endpoints:
 package apiserver
 
 import (
@@ -14,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -24,39 +21,25 @@ import (
 	"github.com/sodinq/territory/internal/version"
 )
 
-// DefaultAddr is the API server's default listen address (port 9443, as
-// documented in docs/explanation/architecture.md).
 const DefaultAddr = ":9443"
 
 type Options struct {
-	// Addr is the listen address. Defaults to DefaultAddr.
-	Addr      string
-	Resources *resource.Client
-	// Authorizer decides whether a request may proceed. Defaults to
-	// AllowAll, which is only appropriate for a dev build.
-	Authorizer Authorizer
-	// Logger is the structured logger. Defaults to a text logger on
-	// stderr at info level.
-	Logger *zap.Logger
-	// Insecure serves plaintext HTTP. It is intended for `--dev` only and
-	// is rejected on a non-loopback address unless AllowInsecureRemote.
-	Insecure bool
-	// AllowInsecureRemote permits Insecure on a routable listen address.
-	// Development convenience, never for production.
+	Addr                string
+	Resources           *resource.Client
+	Authorizer          Authorizer
+	Logger              *zap.Logger
+	Insecure            bool
 	AllowInsecureRemote bool
 	TLS                 *TLSConfig
-	// ReadHeaderTimeout bounds header reads. Defaults to 10s.
-	ReadHeaderTimeout time.Duration
-	// ShutdownGrace bounds graceful shutdown. Defaults to 15s.
-	ShutdownGrace time.Duration
+	ReadHeaderTimeout   time.Duration
+	ShutdownGrace       time.Duration
 }
 
 type TLSConfig struct {
 	CertFile     string
 	KeyFile      string
 	ClientCAFile string
-	// MinVersion defaults to TLS 1.3.
-	MinVersion uint16
+	MinVersion   uint16
 }
 
 type Server struct {
@@ -113,8 +96,6 @@ func New(opts Options) (*Server, error) {
 	return server, nil
 }
 
-// Handler returns the server's HTTP handler. It is what tests and
-// httptest servers use.
 func (s *Server) Handler() http.Handler {
 	return s.metrics.instrument(s.mux)
 }
@@ -202,8 +183,6 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 	return out, nil
 }
 
-// isLoopbackAddr reports whether addr only listens on the loopback
-// interface (":9443" and "0.0.0.0:9443" do not).
 func isLoopbackAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {

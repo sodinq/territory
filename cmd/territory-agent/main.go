@@ -181,8 +181,6 @@ func parseLabels(values []string) (map[string]string, error) {
 	return labels, nil
 }
 
-// describe renders what the agent would register, so that an operator can
-// verify flags before a control plane exists.
 func describe(a *agentpkg.Agent) string {
 	node := a.Node()
 	capacity := node.Spec.Capacity

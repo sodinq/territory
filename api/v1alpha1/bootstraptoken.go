@@ -1,6 +1,5 @@
 package v1alpha1
 
-// Only a hash is stored: the plaintext token is shown once, at creation.
 type BootstrapToken struct {
 	TypeMeta   `json:",inline"`
 	ObjectMeta `json:"metadata"`

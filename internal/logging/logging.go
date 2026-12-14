@@ -10,15 +10,11 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// Options controls logger construction.
 type Options struct {
-	// Level is debug, info, warn or error. Empty means info.
-	Level string
-	// Format is text (human-readable, for terminals) or json. Empty means text.
+	Level  string
 	Format string
 }
 
-// New returns a logger writing to stderr.
 func New(opts Options) (*zap.Logger, error) {
 	level, err := parseLevel(opts.Level)
 	if err != nil {
@@ -44,8 +40,6 @@ func New(opts Options) (*zap.Logger, error) {
 	return zap.New(core), nil
 }
 
-// Nop returns a logger that discards everything. It is the default for
-// components constructed without a logger, so a missing logger never panics.
 func Nop() *zap.Logger { return zap.NewNop() }
 
 func parseLevel(value string) (zapcore.Level, error) {

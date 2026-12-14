@@ -26,17 +26,15 @@ type ExtensionSpec struct {
 	Manifest       *ExtensionManifest `json:"manifest,omitempty"`
 	ExecutablePath string             `json:"executablePath,omitempty"`
 	Checksum       string             `json:"checksum,omitempty"`
-	// Empty means every node the scheduler deems eligible.
-	NodeNames []string `json:"nodeNames,omitempty"`
+	NodeNames      []string           `json:"nodeNames,omitempty"`
 }
 
 type ExtensionManifest struct {
-	ID           string            `json:"id"`
-	Version      string            `json:"version"`
-	Platform     ExtensionPlatform `json:"platform"`
-	Entrypoint   string            `json:"entrypoint"`
-	Capabilities []string          `json:"capabilities,omitempty"`
-	// Capability IDs the host must grant before the extension starts.
+	ID             string              `json:"id"`
+	Version        string              `json:"version"`
+	Platform       ExtensionPlatform   `json:"platform"`
+	Entrypoint     string              `json:"entrypoint"`
+	Capabilities   []string            `json:"capabilities,omitempty"`
 	Requires       []string            `json:"requires,omitempty"`
 	Resources      []ExtensionResource `json:"resources,omitempty"`
 	HostAPIVersion string              `json:"hostApiVersion,omitempty"`

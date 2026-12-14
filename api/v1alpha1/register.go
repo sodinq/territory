@@ -22,7 +22,6 @@ const (
 
 type Scope string
 
-// Scopes supported by the registry. 0.1 serves cluster-scoped kinds only.
 const (
 	ScopeCluster    Scope = "Cluster"
 	ScopeNamespaced Scope = "Namespaced"

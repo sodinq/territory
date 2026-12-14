@@ -50,7 +50,6 @@ func Load(path string) (*Manifest, error) {
 	return &parsed.Extension, nil
 }
 
-// Validate checks the manifest's invariants.
 func (m *Manifest) Validate() error {
 	if err := v1alpha1.ValidateName(m.ID); err != nil {
 		return fmt.Errorf("id: %w", err)
@@ -98,9 +97,6 @@ func (b ResourceBlock) validate() error {
 	return nil
 }
 
-// ToAPI converts the manifest into the API type stored on the Extension
-// object, so that the control plane keeps a record of exactly what was
-// installed rather than re-reading a repository later.
 func (m *Manifest) ToAPI() *v1alpha1.ExtensionManifest {
 	platform := v1alpha1.PlatformAgent
 	if m.Platform == "control-plane" {
@@ -160,8 +156,6 @@ func FromAPI(in *v1alpha1.ExtensionManifest) *Manifest {
 	return out
 }
 
-// DecodeString parses a manifest from an in-memory document, for tests and
-// for `trctl extension validate`.
 func DecodeString(filename string, src []byte) (*Manifest, error) {
 	var parsed file
 	if err := hclsimple.Decode(filename, src, nil, &parsed); err != nil {

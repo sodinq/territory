@@ -147,12 +147,9 @@ func TestResourceLifecycle(t *testing.T) {
 	if afterUpdate.ObjectMeta.Generation != 2 {
 		t.Errorf("generation = %d, want 2", afterUpdate.ObjectMeta.Generation)
 	}
-
-	// A stale update must be refused.
 	if rec := do(t, handler, http.MethodPut, apiPrefix+"/workloads/survival", body); rec.Code != http.StatusConflict {
 		t.Errorf("stale update = %d, want 409", rec.Code)
 	}
-	// An update without a resourceVersion must be refused too.
 	unversioned := created.DeepCopy()
 	unversioned.ObjectMeta.ResourceVersion = 0
 	unversionedBody, err := json.Marshal(unversioned)

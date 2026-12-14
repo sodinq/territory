@@ -13,14 +13,12 @@ type NodeList struct {
 }
 
 type NodeSpec struct {
-	Region        string       `json:"region,omitempty"`
-	Zone          string       `json:"zone,omitempty"`
-	Capacity      NodeCapacity `json:"capacity"`
-	Unschedulable bool         `json:"unschedulable,omitzero"`
-	// Informational: the control plane never dials a node.
-	Address string `json:"address,omitempty"`
-	// Silence tolerated before the node is marked NotReady; 0 means 40s.
-	LeaseDurationSeconds int32 `json:"leaseDurationSeconds,omitzero"`
+	Region               string       `json:"region,omitempty"`
+	Zone                 string       `json:"zone,omitempty"`
+	Capacity             NodeCapacity `json:"capacity"`
+	Unschedulable        bool         `json:"unschedulable,omitzero"`
+	Address              string       `json:"address,omitempty"`
+	LeaseDurationSeconds int32        `json:"leaseDurationSeconds,omitzero"`
 }
 
 type NodeCapacity struct {
@@ -58,7 +56,6 @@ type AgentInfo struct {
 	StartedAt    *Timestamp `json:"startedAt,omitempty"`
 }
 
-// Lease is stored separately so a frequent heartbeat never rewrites status.
 type Lease struct {
 	HolderIdentity  string     `json:"holderIdentity"`
 	RenewTime       *Timestamp `json:"renewTime"`

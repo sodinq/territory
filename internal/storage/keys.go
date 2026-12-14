@@ -1,7 +1,5 @@
 // Package storage is the persistence boundary. etcd is the only durable store;
 // this package fixes the key layout and the Store contract.
-//
-// Key layout:
 package storage
 
 import (
@@ -18,8 +16,7 @@ type Section string
 const (
 	SectionObject Section = ""
 	SectionStatus Section = "status"
-	// SectionLease is the heartbeat document (nodes only).
-	SectionLease Section = "lease"
+	SectionLease  Section = "lease"
 )
 
 func (s Section) String() string {
@@ -31,9 +28,7 @@ func (s Section) String() string {
 
 const (
 	SystemVersionKey = RootPrefix + "/system/version"
-	// SystemConfigKey holds cluster-wide configuration needed before etcd
-	// objects exist (join endpoints, default limits).
-	SystemConfigKey = RootPrefix + "/system/config"
+	SystemConfigKey  = RootPrefix + "/system/config"
 )
 
 type Ref struct {
@@ -81,8 +76,6 @@ func KeyFor(kind, name string, section Section) (string, error) {
 	}
 }
 
-// PrefixFor builds the etcd prefix for a kind, ending in "/".
-//
 // All sections share the same prefix; the section is expressed by the
 // suffix of the key, so callers that list or watch must filter with
 // ParseKey.

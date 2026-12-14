@@ -9,12 +9,6 @@ import (
 	"sync"
 )
 
-// MemStore is an in-memory Store used by tests and by `territory-server
-// --dev` when no etcd is available. It implements the same contract as the
-// etcd store, including revisions, create-only writes and watches.
-//
-// It is NOT durable: every restart loses the cluster state. Production and
-// any multi-node setup must use internal/storage/etcd.
 type MemStore struct {
 	mu       sync.RWMutex
 	records  map[string]*Record
@@ -146,7 +140,6 @@ func (s *MemStore) Watch(_ context.Context, list ListRef, afterRevision int64) (
 	}
 	s.watchers[w] = struct{}{}
 	if afterRevision > 0 {
-		// Replay what the caller missed so that a watch is resumable.
 		replay := make([]*Record, 0, len(s.records))
 		for key, rec := range s.records {
 			if _, section, ok := ParseKey(prefix, key); !ok || section != list.Section {
@@ -181,9 +174,9 @@ func (s *MemStore) Close() error {
 	return nil
 }
 
-// publishLocked delivers ev to every matching watcher. The caller must hold
-// the write lock. A watcher that cannot keep up is dropped: consumers must
-// treat a closed channel as "re-list from the last observed revision".
+// The caller must hold the write lock. A watcher that cannot keep up is
+// dropped: consumers must treat a closed channel as "re-list from the last
+// observed revision".
 func (s *MemStore) publishLocked(key string, ev Event) {
 	prefix := kindPrefixOf(key)
 	section := sectionOfKey(prefix, key)
@@ -222,8 +215,7 @@ func (w *memWatcher) Events() <-chan Event { return w.events }
 
 func (w *memWatcher) Stop() { w.store.removeWatcher(w) }
 
-// closeEvents closes the event stream once. Callers must hold the store
-// lock.
+// Callers must hold the store lock.
 func (w *memWatcher) closeEvents() {
 	w.stopOnce.Do(func() { close(w.events) })
 }

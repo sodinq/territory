@@ -25,37 +25,27 @@ var ErrTransportNotImplemented = errors.New(
 	"agent: the control-plane transport is not implemented in this milestone; " +
 		"see docs/explanation/roadmap.md (T10)")
 
-// Defaults for agent behaviour.
 const (
-	// DefaultControlPlanePort is the API server's port.
-	DefaultControlPlanePort = "9443"
-	// DefaultDataDir is the node's data root.
-	DefaultDataDir = "/var/lib/territory"
-	// DefaultHeartbeatInterval is how often the lease is renewed.
+	DefaultControlPlanePort  = "9443"
+	DefaultDataDir           = "/var/lib/territory"
 	DefaultHeartbeatInterval = 10 * time.Second
-	// DefaultLeaseDuration is how long the control plane tolerates silence.
-	DefaultLeaseDuration = 40 * time.Second
+	DefaultLeaseDuration     = 40 * time.Second
 )
 
 type Config struct {
-	// NodeName is the node's identity in the cluster. Defaults to the
-	// hostname.
-	NodeName     string
-	ControlPlane string
-	DataDir      string
-	Labels       map[string]string
-	Region       string
-	Zone         string
-	// Capacity is what the node advertises. Zero fields fall back to
-	// detected hardware.
+	NodeName          string
+	ControlPlane      string
+	DataDir           string
+	Labels            map[string]string
+	Region            string
+	Zone              string
 	Capacity          v1alpha1.NodeCapacity
 	HeartbeatInterval time.Duration
 	LeaseDuration     time.Duration
-	// Insecure disables TLS to the control plane. Dev mode only.
-	Insecure   bool
-	CACertFile string
-	CertFile   string
-	KeyFile    string
+	Insecure          bool
+	CACertFile        string
+	CertFile          string
+	KeyFile           string
 }
 
 type Options struct {
@@ -149,8 +139,6 @@ func (a *Agent) Info() v1alpha1.AgentInfo {
 	return info
 }
 
-// Node returns the Node spec this agent registers, so that the join flow and
-// tests agree on what is advertised.
 func (a *Agent) Node() *v1alpha1.Node {
 	node := &v1alpha1.Node{
 		TypeMeta: v1alpha1.TypeMeta{
@@ -182,8 +170,6 @@ func (a *Agent) Capacity() v1alpha1.NodeCapacity {
 	return capacity
 }
 
-// Run serves until ctx is cancelled.
-//
 // TODO(T10): open the gRPC session, register the Node, stream
 // AllocationEvents for this node into Supervisor.Ensure, send status and
 // lease renewals every HeartbeatInterval, and reconnect with jittered
@@ -203,13 +189,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	return ErrTransportNotImplemented
 }
 
-// detectJavaMajor probes the local java executable and returns its major
-// version, or "" when none is installed.
-//
 // TODO(T11): support multiple installed JDKs and report the full list.
 func detectJavaMajor() string {
-	// Probing is deliberately not implemented yet: shelling out during
-	// registration must be bounded and cancellable, which arrives with the
-	// Java locator in T11.
 	return ""
 }

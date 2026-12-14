@@ -31,29 +31,19 @@ const (
 	StateFailed    State = "Failed"
 )
 
-// Defaults for supervisor behaviour.
 const (
-	// DefaultStopGrace is how long a process may take to exit after a
-	// graceful stop request before it is killed.
-	DefaultStopGrace = 30 * time.Second
-	// DefaultRestartBackoff is the base delay before restarting a crashed
-	// process; it doubles on each consecutive failure.
+	DefaultStopGrace      = 30 * time.Second
 	DefaultRestartBackoff = 5 * time.Second
-	// DefaultMaxBackoff caps the exponential backoff.
-	DefaultMaxBackoff = 5 * time.Minute
+	DefaultMaxBackoff     = 5 * time.Minute
 )
 
 type Options struct {
-	Runtimes *runtime.Registry
-	DataDir  string
-	// Logger receives lifecycle events. Defaults to a text logger.
-	Logger *zap.Logger
-	// StopGrace overrides DefaultStopGrace when non-zero.
-	StopGrace time.Duration
-	// RestartBackoff overrides DefaultRestartBackoff when non-zero.
+	Runtimes       *runtime.Registry
+	DataDir        string
+	Logger         *zap.Logger
+	StopGrace      time.Duration
 	RestartBackoff time.Duration
-	// MaxBackoff overrides DefaultMaxBackoff when non-zero.
-	MaxBackoff time.Duration
+	MaxBackoff     time.Duration
 }
 
 type instance struct {
@@ -115,9 +105,7 @@ func New(opts Options) (*Supervisor, error) {
 	}, nil
 }
 
-// Ensure makes the allocation's process match its spec, starting or
-// stopping it as needed. It is idempotent and safe to call on every
-// allocation event.
+// Ensure is idempotent and safe to call on every allocation event.
 //
 // TODO(T12): fork/exec the launch command, capture stdout/stderr into
 // <workDir>/logs/, reap the child, and drive the restart policy with the
@@ -179,9 +167,6 @@ func (s *Supervisor) Ensure(ctx context.Context, allocation *v1alpha1.Allocation
 	return fmt.Errorf("supervisor: start %s: %s", name, reason)
 }
 
-// Stop asks the allocation's runtime to shut the process down and waits for
-// the grace period before killing it.
-//
 // TODO(T12): signal the running process, wait, then kill. Stopping an
 // instance that never started is a no-op.
 func (s *Supervisor) Stop(ctx context.Context, allocation *v1alpha1.Allocation) error {
@@ -287,13 +272,6 @@ func (s *Supervisor) setState(inst *instance, state State) {
 	inst.state = state
 }
 
-// RestartDelay computes the delay before the next restart attempt after the
-// given number of consecutive failures.
-//
-// The policy comes from the workload: base delay doubles per attempt and is
-// capped at MaxBackoffSeconds (or the supervisor default). maxAttempts > 0
-// means "give up after that many attempts" and is reported as
-// allowed=false so the caller can mark the allocation Failed.
 func RestartDelay(policy v1alpha1.RestartPolicy, attempts int32, defaults BackoffDefaults) (delay time.Duration, allowed bool) {
 	if policy.Policy == v1alpha1.RestartNever {
 		return 0, false
@@ -323,14 +301,11 @@ func RestartDelay(policy v1alpha1.RestartPolicy, attempts int32, defaults Backof
 	return delay, true
 }
 
-// BackoffDefaults are the supervisor-wide fallbacks for RestartDelay.
 type BackoffDefaults struct {
 	Base time.Duration
 	Max  time.Duration
 }
 
-// ShouldRestart reports whether an exit code triggers a restart under a
-// policy: Always restarts on any exit, OnFailure only on non-zero codes.
 func ShouldRestart(policy v1alpha1.RestartPolicyType, exitCode int32) bool {
 	switch policy {
 	case v1alpha1.RestartAlways, "":

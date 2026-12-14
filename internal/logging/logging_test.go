@@ -30,7 +30,6 @@ func TestNewFiltersBelowLevel(t *testing.T) {
 		{name: "debug default is info", level: "", emit: func(l *zap.Logger) { l.Debug("dropped") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// Capture what the encoder writes by swapping the core's sink.
 			var buf bytes.Buffer
 			logger, err := newLoggerWithSink(tc.level, "json", &buf)
 			if err != nil {
@@ -60,8 +59,6 @@ func TestJSONEncodingUsesFields(t *testing.T) {
 	}
 }
 
-// newLoggerWithSink mirrors New but writes to sink, so tests can inspect
-// output without redirecting os.Stderr.
 func newLoggerWithSink(level, format string, sink *bytes.Buffer) (*zap.Logger, error) {
 	parsed, err := parseLevel(level)
 	if err != nil {

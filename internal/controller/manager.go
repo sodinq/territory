@@ -17,16 +17,9 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// Defaults for the reconcile loop.
 const (
-	// DefaultWorkers is how many reconciles run concurrently per
-	// controller.
-	DefaultWorkers = 2
-	// DefaultResync is how often a controller re-lists its resources even
-	// without watch events, to heal from missed events.
-	DefaultResync = 5 * time.Minute
-	// DefaultRetryDelay is the first retry delay after a failed reconcile;
-	// it doubles up to MaxRetryDelay.
+	DefaultWorkers    = 2
+	DefaultResync     = 5 * time.Minute
 	DefaultRetryDelay = time.Second
 	MaxRetryDelay     = 5 * time.Minute
 )
@@ -81,10 +74,8 @@ type backoffState struct {
 type Options struct {
 	Resources *resource.Client
 	Logger    *zap.Logger
-	// Workers overrides DefaultWorkers.
-	Workers int
-	// Resync overrides DefaultResync.
-	Resync time.Duration
+	Workers   int
+	Resync    time.Duration
 }
 
 func NewManager(opts Options) (*Manager, error) {
@@ -114,7 +105,6 @@ func NewManager(opts Options) (*Manager, error) {
 	}, nil
 }
 
-// Register adds a reconciler. It must be called before Run.
 func (m *Manager) Register(reconcilers ...Reconciler) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

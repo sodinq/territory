@@ -21,10 +21,7 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 )
 
-// DefaultEndpoint is where a local control plane listens by default.
 const DefaultEndpoint = "https://127.0.0.1:9443"
-
-// DefaultTimeout bounds unary requests.
 const DefaultTimeout = 30 * time.Second
 
 type Config struct {
@@ -32,10 +29,8 @@ type Config struct {
 	CACertFile string
 	CertFile   string
 	KeyFile    string
-	// Insecure skips server certificate verification. Dev mode only.
-	Insecure bool
-	// Timeout bounds unary requests. Defaults to DefaultTimeout.
-	Timeout time.Duration
+	Insecure   bool
+	Timeout    time.Duration
 }
 
 type Client struct {
@@ -196,8 +191,6 @@ func (c *Client) Create(ctx context.Context, kind string, body []byte) (json.Raw
 	return json.RawMessage(out), nil
 }
 
-// Update replaces an existing object. The body must carry the
-// metadata.resourceVersion the caller read.
 func (c *Client) Update(ctx context.Context, kind, name string, body []byte) (json.RawMessage, error) {
 	path, err := pathFor(kind, name, "")
 	if err != nil {

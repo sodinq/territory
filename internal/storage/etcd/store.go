@@ -18,10 +18,8 @@ import (
 )
 
 type Config struct {
-	Endpoints []string
-	// DialTimeout bounds the initial connection; 5s is a good default.
-	DialTimeout time.Duration
-	// RequestTimeout bounds individual operations; 10s is a good default.
+	Endpoints      []string
+	DialTimeout    time.Duration
 	RequestTimeout time.Duration
 	Username       string
 	Password       string

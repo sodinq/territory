@@ -12,12 +12,9 @@ type AllocationList struct {
 	Items    []Allocation `json:"items"`
 }
 
-// AllocationSpec is immutable after creation, except Stop.
 type AllocationSpec struct {
-	WorkloadName string `json:"workloadName"`
-	NodeName     string `json:"nodeName"`
-	// Replica index; the allocation is named "<workload>-<ordinal>" so that
-	// identity, and therefore the data directory, survives restarts.
+	WorkloadName       string                          `json:"workloadName"`
+	NodeName           string                          `json:"nodeName"`
 	Ordinal            int32                           `json:"ordinal"`
 	WorkloadGeneration int64                           `json:"workloadGeneration,omitzero"`
 	Runtime            string                          `json:"runtime"`

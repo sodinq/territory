@@ -24,7 +24,6 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateObjectMeta checks the invariants every object must satisfy.
 func ValidateObjectMeta(meta *ObjectMeta) error {
 	if err := ValidateName(meta.Name); err != nil {
 		return err

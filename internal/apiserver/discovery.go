@@ -94,9 +94,6 @@ func (s *Server) handleAPIResourceList(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// serverVersion is the response of GET /version, matching the fields the
-// Kubernetes /version endpoint exposes so that generic tooling can parse
-// it while territory-specific build data rides along.
 type serverVersion struct {
 	Major      string `json:"major"`
 	Minor      string `json:"minor"`

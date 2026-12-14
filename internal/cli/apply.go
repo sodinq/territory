@@ -23,11 +23,6 @@ type manifestHeader struct {
 	} `json:"metadata"`
 }
 
-// applyFile applies every object in one manifest file.
-//
-// .hcl is the authoring format: workload blocks decode into Workload objects.
-// .json is accepted because it is what the API speaks, which makes captured
-// API responses replayable.
 func applyFile(ctx context.Context, api *client.Client, out io.Writer, filename string) error {
 	switch filepath.Ext(filename) {
 	case ".hcl":

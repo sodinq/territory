@@ -76,8 +76,6 @@ type listResponse struct {
 	Items      []json.RawMessage `json:"items"`
 }
 
-// watchEvent is one item of a watch stream, following the Kubernetes wire
-// shape so that client tooling is familiar.
 type watchEvent struct {
 	Type   string          `json:"type"`
 	Object json.RawMessage `json:"object"`
@@ -86,8 +84,6 @@ type watchEvent struct {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
-		// Encoding our own types should never fail; if it does, there is
-		// nothing better to send than a plain 500.
 		http.Error(w, `{"kind":"Status","status":"Failure","code":500,"message":"encode response"}`, http.StatusInternalServerError)
 		return
 	}
@@ -151,6 +147,4 @@ func flusherWriter(w http.ResponseWriter) http.Flusher {
 	return nil
 }
 
-// watchDeadline is how long a watch may stay silent before the server sends
-// a heartbeat comment so that proxies keep the connection open.
 const watchDeadline = 30 * time.Second
