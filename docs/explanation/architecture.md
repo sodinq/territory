@@ -7,12 +7,21 @@ endpoints — use the [reference](../reference/index.md).
 
 territory is a control plane, an agent per machine, and etcd between them.
 
-```
- trctl / API clients ──► API server ──► etcd
-                            ▲             │
-                            │ watch       │
-                     agents (per node) ◄──┘
-                        └── supervisor ──► Minecraft process
+```mermaid
+flowchart LR
+    clients["trctl · API clients"]
+    cp["API server<br/>scheduler · controllers"]
+    etcd[("etcd")]
+    agents["agents, one per node"]
+    sup["supervisor"]
+    mc["Minecraft process"]
+
+    clients -->|"HTTPS · mTLS"| cp
+    cp <-->|"spec · status · lease"| etcd
+    cp -->|"desired state"| agents
+    agents -->|"watch · heartbeat"| cp
+    agents -->|"owns"| sup
+    sup -->|"start · restart · stop"| mc
 ```
 
 Only the API server talks to clients. Only the control plane talks to etcd.

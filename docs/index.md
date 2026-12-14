@@ -7,16 +7,27 @@ and a control plane places it on a node, starts the process, restarts it when
 it crashes, and reports health. etcd holds the state; an agent on each machine
 does the work.
 
-```
-                    control plane
-        ┌───────────────────────────────────────┐
- trctl ►│  API server · scheduler · controllers │
-        └───────────────────┬───────────────────┘
-                            │ etcd (the only database)
-        ┌───────────────────┴───────────────────┐
-        │  node-01        node-02        node-03 │
-        │  agent + supervisor, one per server    │
-        └───────────────────────────────────────┘
+```mermaid
+flowchart TB
+    clients["trctl · API clients"]
+
+    subgraph cp["Control plane"]
+        api["API server<br/>scheduler · controllers"]
+    end
+
+    etcd[("etcd<br/>the only database")]
+
+    subgraph nodes["Every node"]
+        agent["agent"]
+        sup["supervisor"]
+        mc["Minecraft processes"]
+    end
+
+    clients -->|"HTTPS · mTLS"| api
+    api <-->|"spec · status · lease"| etcd
+    agent -->|"watch allocations · heartbeat"| api
+    agent --> sup
+    sup -->|"one process per server"| mc
 ```
 
 ## Status
