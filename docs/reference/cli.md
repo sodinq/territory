@@ -141,18 +141,47 @@ server: v0.1.0-dev (commit unknown, go1.27.4, windows/amd64)
 If the server is unreachable, the client line is still printed and the server
 line says why.
 
+## `trctl token`
+
+```
+trctl token create [--ttl <duration>] [--node-name <name>] [--labels k=v,...] [--usage join-agent]
+trctl token list
+trctl token revoke <name>
+```
+
+`create` prints the token to stdout, once. Only its SHA-256 is stored, so
+`token list` shows metadata but never the secret.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--ttl <duration>` | `24h` | How long the token stays valid. `0` never expires. |
+| `--node-name <name>` | — | Bind the token to one node, which also makes it single-use. |
+| `--labels k=v,...` | — | Labels to stamp on the joining node. |
+| `--usage <usage>` | `join-agent` | `join-agent` or `join-control-plane`. |
+
+A token without `--node-name` is multi-use until it expires, like a kubeadm
+bootstrap token. Pin one to a node when it should not be.
+
+## `trctl join`
+
+```
+trctl join <endpoint> --token <token> --data-dir <path> [--node-name <name>] [--labels k=v,...] [--region <r>] [--zone <z>]
+```
+
+Redeems the token at `<endpoint>/bootstrap/join`, writes `ca.crt`, `agent.crt`
+and `agent.key` under `<data-dir>/pki`, and prints the agent command to run.
+Installing a service unit is not part of this build.
+
+The join endpoint authenticates with the token only: a node has no certificate
+yet. Everything else on the API requires one.
+
 ## Cluster lifecycle commands
 
 | Command | Status |
 | --- | --- |
-| `trctl init [--config <file>] [--dev] [--cluster-name <name>]` | Not implemented (T05/T13). |
-| `trctl join <endpoint> [--token <token>] [--labels k=v,...] [--data-dir <path>]` | Not implemented (T05/T13). |
-| `trctl token <create\|list\|revoke>` | Not implemented (T05). |
+| `trctl init [--config <file>] [--dev] [--cluster-name <name>]` | Not implemented (T13). Generate the CA with `internal/pki` by hand for now; see `--pki-dir`. |
 | `trctl upgrade` | Planned for 0.3. |
 | `trctl reset` | Planned for 0.3. |
-
-Each fails with a message naming the milestone rather than half-configuring a
-machine.
 
 ## Exit codes
 

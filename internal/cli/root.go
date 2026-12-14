@@ -87,6 +87,8 @@ environment:
 		newDeleteCommand(&opts),
 		newLogsCommand(&opts),
 		newVersionCommand(&opts),
+		newJoinCommand(&opts),
+		newTokenCommand(&opts),
 		newLifecycleCommand(&opts),
 	)
 	return root

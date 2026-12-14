@@ -34,37 +34,6 @@ Planned behaviour (T05/T13):
 	cmd.Flags().Bool("dev", false, "initialise a single-machine dev cluster with plaintext HTTP on loopback")
 	cmd.Flags().String("cluster-name", "territory", "name of the cluster")
 
-	join := &cobra.Command{
-		Use:   "join <control-plane-endpoint>",
-		Short: "Join this machine to a cluster as a worker node",
-		Long: `Join this machine to an existing cluster as a node.
-
-Planned behaviour (T05/T13): exchange the token for a client certificate,
-write it to /etc/territory/pki, write the agent config, install the agent
-service and start it.`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(*cobra.Command, []string) error {
-			return errors.New("join: not implemented yet (T05/T13); see docs/explanation/roadmap.md")
-		},
-	}
-	join.Flags().String("token", "", "bootstrap token issued by `trctl token create`")
-	join.Flags().StringArray("labels", nil, "node labels, e.g. --labels region=cn,disk=ssd")
-	join.Flags().String("data-dir", "/var/lib/territory", "node data directory")
-
-	token := &cobra.Command{
-		Use:   "token <create|list|revoke>",
-		Short: "Manage node join tokens",
-		Long: `Manage bootstrap tokens.
-
-A token is shown once when created; only its hash is stored as a
-BootstrapToken object, so a leaked etcd snapshot does not leak cluster join
-credentials.`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(*cobra.Command, []string) error {
-			return errors.New("token: not implemented yet (T05); see docs/explanation/roadmap.md")
-		},
-	}
-
 	upgrade := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Upgrade the control plane or an agent (v0.3)",
@@ -83,7 +52,7 @@ credentials.`,
 		},
 	}
 
-	cmd.AddCommand(join, token, upgrade, reset)
+	cmd.AddCommand(upgrade, reset)
 	return cmd
 }
 

@@ -272,6 +272,41 @@ func (c *Client) Watch(ctx context.Context, kind, section string, afterRevision 
 	return events, nil
 }
 
+// JoinRequest redeems a bootstrap token for a client certificate.
+type JoinRequest struct {
+	Token    string            `json:"token"`
+	NodeName string            `json:"nodeName"`
+	Labels   map[string]string `json:"labels,omitempty"`
+	Region   string            `json:"region,omitempty"`
+	Zone     string            `json:"zone,omitempty"`
+}
+
+// JoinResponse is the credential a joined node keeps.
+type JoinResponse struct {
+	NodeName    string `json:"nodeName"`
+	CACert      string `json:"caCert"`
+	Certificate string `json:"certificate"`
+	Key         string `json:"key"`
+}
+
+// Join exchanges a token for a certificate. The caller has no identity yet, so
+// this is the only endpoint used before mTLS is configured.
+func (c *Client) Join(ctx context.Context, request JoinRequest) (*JoinResponse, error) {
+	body, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := c.do(ctx, http.MethodPost, "/bootstrap/join", body)
+	if err != nil {
+		return nil, err
+	}
+	var response JoinResponse
+	if err := json.Unmarshal(payload, &response); err != nil {
+		return nil, fmt.Errorf("client: decode join response: %w", err)
+	}
+	return &response, nil
+}
+
 func (c *Client) Version(ctx context.Context) (json.RawMessage, error) {
 	body, err := c.do(ctx, http.MethodGet, "/version", nil)
 	if err != nil {

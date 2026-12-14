@@ -15,6 +15,49 @@ Base path: `/apis/territory.io/v1alpha1`. Transport: HTTPS with JSON bodies,
 | `GET` | `/apis/territory.io` | One API group. |
 | `GET` | `/apis/territory.io/v1alpha1` | `APIResourceList`: every kind, plus `<plural>/status`. |
 
+## Bootstrap
+
+| Method | Path | Auth |
+| --- | --- | --- |
+| `POST` | `/bootstrap/join` | The bootstrap token in the body, nothing else. |
+
+Request:
+
+```json
+{"token": "lqo7b2.pkropasttmjqzy5h", "nodeName": "node-01", "labels": {"region": "cn"}, "region": "cn", "zone": "a"}
+```
+
+Response `201`:
+
+```json
+{"nodeName": "node-01", "caCert": "-----BEGIN CERTIFICATE-----", "certificate": "-----BEGIN CERTIFICATE-----", "key": "-----BEGIN EC PRIVATE KEY-----"}
+```
+
+The control plane creates or updates the `Node`, stamps the token's labels,
+increments `status.uses` on the `BootstrapToken`, and issues a client
+certificate with CN `system:node:<nodeName>` in group `system:nodes`.
+
+Failures: `401` for unknown, expired, revoked, wrong-usage or wrong-node tokens;
+`422` for a missing or invalid `nodeName`; `503` when the server has no cluster
+CA configured.
+
+## Authorisation
+
+Certificates carry the identity: the CN names the caller, the organizations name
+its groups.
+
+| Group | Role | May |
+| --- | --- | --- |
+| `system:masters` | cluster-admin | everything |
+| `territory:operators` | operator | read everything; write workloads, allocations, nodes (not tokens) |
+| `territory:viewers` | viewer | read everything |
+| `system:nodes` | agent | read its own node, read and status-write its own allocations, read its join token |
+
+Anything else is `403`. Requests without a certificate are `system:anonymous`
+and have no role, which is how the server refuses unauthenticated traffic
+without needing the TLS handshake to fail (the join endpoint has to stay
+reachable).
+
 ## Resource endpoints
 
 | Method | Path | Meaning |

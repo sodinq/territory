@@ -85,7 +85,7 @@ var kinds = map[string]KindInfo{
 		Singular:          "bootstraptoken",
 		ShortNames:        []string{"bt"},
 		Scope:             ScopeCluster,
-		StatusSubresource: false,
+		StatusSubresource: true,
 		NewObject:         func() Object { return &BootstrapToken{} },
 		NewList:           func() ListObject { return &BootstrapTokenList{} },
 	},

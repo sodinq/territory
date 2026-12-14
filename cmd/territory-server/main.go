@@ -5,7 +5,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/signal"
 	"syscall"
@@ -18,6 +20,7 @@ import (
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/logging"
+	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/storage"
@@ -41,6 +44,7 @@ type options struct {
 	tlsCert    string
 	tlsKey     string
 	clientCA   string
+	pkiDir     string
 	logLevel   string
 	logFormat  string
 	noAPI      bool
@@ -73,6 +77,7 @@ which is the fastest way to try territory and requires no etcd.`,
 	flags.StringVar(&opts.tlsCert, "tls-cert", "", "API server certificate")
 	flags.StringVar(&opts.tlsKey, "tls-key", "", "API server private key")
 	flags.StringVar(&opts.clientCA, "client-ca", "", "CA that must have signed client certificates")
+	flags.StringVar(&opts.pkiDir, "pki-dir", "/etc/territory/pki", "cluster CA directory (enables join and RBAC)")
 	flags.StringVar(&opts.logLevel, "log-level", "info", "log level: debug, info, warn, error")
 	flags.StringVar(&opts.logFormat, "log-format", "text", "log format: text or json")
 	flags.BoolVar(&opts.noAPI, "no-api", false, "run controllers only (no API server)")
@@ -131,12 +136,17 @@ func run(parent context.Context, opts *options) error {
 	}()
 
 	if !opts.noAPI {
+		ca, err := loadCA(opts, logger)
+		if err != nil {
+			return err
+		}
 		server, err := apiserver.New(apiserver.Options{
 			Addr:      listenAddr(cfg, opts),
 			Resources: resources,
 			Logger:    logger,
 			Insecure:  isPlaintext(cfg, opts),
 			TLS:       tlsOptions(cfg, opts),
+			PKI:       ca,
 		})
 		if err != nil {
 			return err
@@ -239,8 +249,35 @@ func listenAddr(cfg *config.Cluster, opts *options) string {
 	return apiserver.DefaultAddr
 }
 
-func isPlaintext(_ *config.Cluster, opts *options) bool {
-	return opts.dev || opts.insecure
+// isPlaintext decides the transport: explicit --insecure, or --dev without any
+// certificate configured. --dev alone still selects an in-memory store, so a
+// TLS dev cluster (needed to exercise join and RBAC) is one flag away.
+func isPlaintext(cfg *config.Cluster, opts *options) bool {
+	if opts.insecure {
+		return true
+	}
+	if !opts.dev {
+		return false
+	}
+	hasCerts := opts.tlsCert != "" && opts.tlsKey != ""
+	if server := cfg.Cluster.Server; server != nil && server.TLSCert != "" && server.TLSKey != "" {
+		hasCerts = true
+	}
+	return !hasCerts
+}
+
+// loadCA reads the cluster CA when one has been initialised. A missing CA is
+// not an error: a dev cluster has no identities and runs without join or RBAC.
+func loadCA(opts *options, logger *zap.Logger) (*pki.CA, error) {
+	ca, err := pki.LoadCAFromDir(opts.pkiDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			logger.Info("no cluster CA; join and RBAC are disabled", zap.String("pkiDir", opts.pkiDir))
+			return nil, nil
+		}
+		return nil, err
+	}
+	return ca, nil
 }
 
 func tlsOptions(cfg *config.Cluster, opts *options) *apiserver.TLSConfig {

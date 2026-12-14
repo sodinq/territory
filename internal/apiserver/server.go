@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
+	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/version"
 )
@@ -31,8 +32,15 @@ type Options struct {
 	Insecure            bool
 	AllowInsecureRemote bool
 	TLS                 *TLSConfig
-	ReadHeaderTimeout   time.Duration
-	ShutdownGrace       time.Duration
+	// PKI issues node certificates during join. Without it the join endpoint
+	// is disabled and RBAC cannot be enforced, so the server falls back to
+	// AllowAll - dev mode only.
+	PKI *pki.CA
+	// Now overrides the clock, for tests.
+	Now func() time.Time
+
+	ReadHeaderTimeout time.Duration
+	ShutdownGrace     time.Duration
 }
 
 type TLSConfig struct {
@@ -70,7 +78,13 @@ func New(opts Options) (*Server, error) {
 	}
 	authz := opts.Authorizer
 	if authz == nil {
-		authz = AllowAll{}
+		// With a CA the cluster has identities, so it also has roles. Without
+		// one there is nobody to name and no certificate to check.
+		if opts.PKI != nil {
+			authz = NewRBACAuthorizer()
+		} else {
+			authz = AllowAll{}
+		}
 	}
 	log := opts.Logger
 	if log == nil {
@@ -178,7 +192,11 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 			return nil, fmt.Errorf("apiserver: client CA %s contains no certificates", cfg.ClientCAFile)
 		}
 		out.ClientCAs = pool
-		out.ClientAuth = tls.RequireAndVerifyClientCert
+		// A joining node has no certificate yet, so the handshake cannot be
+		// what requires one: /bootstrap/join would be unreachable. A
+		// presented certificate is still verified here, and everything else
+		// is refused by the authoriser because anonymous has no role.
+		out.ClientAuth = tls.VerifyClientCertIfGiven
 	}
 	return out, nil
 }

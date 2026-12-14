@@ -38,6 +38,12 @@ func (in *Allocation) StatusJSON() ([]byte, error) { return json.Marshal(in.Stat
 
 func (in *Allocation) SetStatusJSON(data []byte) error { return unmarshalStatus(data, &in.Status) }
 
+func (in *BootstrapToken) StatusJSON() ([]byte, error) { return json.Marshal(in.Status) }
+
+func (in *BootstrapToken) SetStatusJSON(data []byte) error {
+	return unmarshalStatus(data, &in.Status)
+}
+
 func (in *Extension) StatusJSON() ([]byte, error) { return json.Marshal(in.Status) }
 
 func (in *Extension) SetStatusJSON(data []byte) error { return unmarshalStatus(data, &in.Status) }
