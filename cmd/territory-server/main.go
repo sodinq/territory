@@ -5,19 +5,19 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.uber.org/zap"
 
 	"github.com/sodinq/territory/internal/apiserver"
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
+	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/storage/etcd"
@@ -79,11 +79,14 @@ which is the fastest way to try territory and requires no etcd.`,
 }
 
 func run(parent context.Context, opts *options) error {
-	logger, err := newLogger(opts.logLevel, opts.logFormat)
+	logger, err := logging.New(logging.Options{
+		Level:  opts.logLevel,
+		Format: opts.logFormat,
+	})
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(logger)
+	defer func() { _ = logger.Sync() }()
 
 	cfg := config.Default()
 	if opts.configFile != "" {
@@ -150,9 +153,9 @@ func run(parent context.Context, opts *options) error {
 	}
 }
 
-func openStore(ctx context.Context, cfg *config.Cluster, opts *options, logger *slog.Logger) (storage.Store, func(), error) {
+func openStore(ctx context.Context, cfg *config.Cluster, opts *options, logger *zap.Logger) (storage.Store, func(), error) {
 	if opts.dev {
-		logger.Warn("using an in-memory store: cluster state is lost on restart", "reason", "--dev")
+		logger.Warn("using an in-memory store: cluster state is lost on restart", zap.String("reason", "--dev"))
 		store := storage.NewMemStore()
 		return store, func() { _ = store.Close() }, nil
 	}
@@ -186,7 +189,7 @@ func openStore(ctx context.Context, cfg *config.Cluster, opts *options, logger *
 		_ = store.Close()
 		return nil, nil, fmt.Errorf("connect to etcd at %v: %w", endpoints, err)
 	}
-	logger.Info("connected to etcd", "endpoints", endpoints)
+	logger.Info("connected to etcd", zap.Strings("endpoints", endpoints))
 	return store, func() { _ = store.Close() }, nil
 }
 
@@ -248,30 +251,5 @@ func tlsOptions(cfg *config.Cluster, opts *options) *apiserver.TLSConfig {
 		CertFile:     server.TLSCert,
 		KeyFile:      server.TLSKey,
 		ClientCAFile: server.ClientCA,
-	}
-}
-
-func newLogger(level, format string) (*slog.Logger, error) {
-	var parsedLevel slog.Level
-	switch level {
-	case "debug":
-		parsedLevel = slog.LevelDebug
-	case "info", "":
-		parsedLevel = slog.LevelInfo
-	case "warn":
-		parsedLevel = slog.LevelWarn
-	case "error":
-		parsedLevel = slog.LevelError
-	default:
-		return nil, errors.New("log-level must be debug, info, warn or error")
-	}
-	handlerOpts := &slog.HandlerOptions{Level: parsedLevel}
-	switch format {
-	case "text", "":
-		return slog.New(slog.NewTextHandler(os.Stderr, handlerOpts)), nil
-	case "json":
-		return slog.New(slog.NewJSONHandler(os.Stderr, handlerOpts)), nil
-	default:
-		return nil, errors.New("log-format must be text or json")
 	}
 }

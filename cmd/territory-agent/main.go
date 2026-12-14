@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	agentpkg "github.com/sodinq/territory/internal/agent"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/paper"
+	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/quantity"
 	"github.com/sodinq/territory/internal/version"
 )
@@ -89,11 +89,11 @@ running servers alive while the control plane is unreachable.`,
 }
 
 func run(parent context.Context, opts *options) error {
-	logger, err := newLogger(opts.logLevel)
+	logger, err := logging.New(logging.Options{Level: opts.logLevel, Format: "text"})
 	if err != nil {
 		return err
 	}
-	slog.SetDefault(logger)
+	defer func() { _ = logger.Sync() }()
 
 	cfg, err := buildConfig(opts)
 	if err != nil {
@@ -216,21 +216,4 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
-}
-
-func newLogger(level string) (*slog.Logger, error) {
-	var parsed slog.Level
-	switch level {
-	case "debug":
-		parsed = slog.LevelDebug
-	case "info", "":
-		parsed = slog.LevelInfo
-	case "warn":
-		parsed = slog.LevelWarn
-	case "error":
-		parsed = slog.LevelError
-	default:
-		return nil, errors.New("log-level must be debug, info, warn or error")
-	}
-	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parsed})), nil
 }

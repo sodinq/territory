@@ -8,9 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -56,7 +57,7 @@ type Reconciler interface {
 
 type Manager struct {
 	client      *resource.Client
-	log         *slog.Logger
+	log         *zap.Logger
 	workers     int
 	resync      time.Duration
 	retryDelay  time.Duration
@@ -79,7 +80,7 @@ type backoffState struct {
 
 type Options struct {
 	Resources *resource.Client
-	Logger    *slog.Logger
+	Logger    *zap.Logger
 	// Workers overrides DefaultWorkers.
 	Workers int
 	// Resync overrides DefaultResync.
@@ -92,7 +93,7 @@ func NewManager(opts Options) (*Manager, error) {
 	}
 	log := opts.Logger
 	if log == nil {
-		log = slog.Default()
+		log = zap.NewNop()
 	}
 	workers := opts.Workers
 	if workers <= 0 {
@@ -145,7 +146,7 @@ func (m *Manager) Run(ctx context.Context) error {
 			m.runReconciler(ctx, reconciler)
 		})
 	}
-	m.log.Info("controllers running", "count", len(reconcilers))
+	m.log.Info("controllers running", zap.Int("count", len(reconcilers)))
 
 	<-ctx.Done()
 	wg.Wait()
@@ -195,7 +196,7 @@ func (m *Manager) resyncLoop(ctx context.Context, queue chan<- reconcileItem, wa
 		case <-ticker.C:
 			snapshots, err := m.client.List(ctx, watch.Kind, resource.ListOptions{})
 			if err != nil {
-				m.log.Warn("resync list failed", "kind", watch.Kind, "error", err.Error())
+				m.log.Warn("resync list failed", zap.String("kind", watch.Kind), zap.Error(err))
 				continue
 			}
 			for _, snapshot := range snapshots {
@@ -289,11 +290,11 @@ func (m *Manager) scheduleRetry(ctx context.Context, queue chan<- reconcileItem,
 	m.mu.Unlock()
 
 	m.log.Warn("reconcile failed",
-		"reconciler", reconciler,
-		"request", item.request.String(),
-		"attempt", item.attempts,
-		"retryIn", delay.String(),
-		"error", cause.Error(),
+		zap.String("reconciler", reconciler),
+		zap.String("request", item.request.String()),
+		zap.Int32("attempt", item.attempts),
+		zap.Duration("retryIn", delay),
+		zap.Error(cause),
 	)
 	m.enqueueAfter(ctx, queue, item.request, delay)
 }

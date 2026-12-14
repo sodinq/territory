@@ -9,11 +9,12 @@ package supervisor
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/agent/runtime"
@@ -46,7 +47,7 @@ type Options struct {
 	Runtimes *runtime.Registry
 	DataDir  string
 	// Logger receives lifecycle events. Defaults to a text logger.
-	Logger *slog.Logger
+	Logger *zap.Logger
 	// StopGrace overrides DefaultStopGrace when non-zero.
 	StopGrace time.Duration
 	// RestartBackoff overrides DefaultRestartBackoff when non-zero.
@@ -71,7 +72,7 @@ type instance struct {
 type Supervisor struct {
 	opts      Options
 	runtimes  *runtime.Registry
-	log       *slog.Logger
+	log       *zap.Logger
 	stopGrace time.Duration
 	backoff   time.Duration
 	maxBacked time.Duration
@@ -89,7 +90,7 @@ func New(opts Options) (*Supervisor, error) {
 	}
 	log := opts.Logger
 	if log == nil {
-		log = slog.Default()
+		log = zap.NewNop()
 	}
 	stopGrace := opts.StopGrace
 	if stopGrace == 0 {
@@ -277,7 +278,7 @@ func (s *Supervisor) markFailed(allocation *v1alpha1.Allocation, reason string) 
 	inst.state = StateFailed
 	inst.lastError = reason
 	inst.exitedAt = time.Now()
-	s.log.Warn("allocation failed", "allocation", name, "reason", reason)
+	s.log.Warn("allocation failed", zap.String("allocation", name), zap.String("reason", reason))
 }
 
 func (s *Supervisor) setState(inst *instance, state State) {

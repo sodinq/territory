@@ -9,10 +9,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	goruntime "runtime"
 	"time"
+
+	"go.uber.org/zap"
 
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/agent/runtime"
@@ -22,7 +23,7 @@ import (
 
 var ErrTransportNotImplemented = errors.New(
 	"agent: the control-plane transport is not implemented in this milestone; " +
-		"see docs (T10)")
+		"see docs/explanation/roadmap.md (T10)")
 
 // Defaults for agent behaviour.
 const (
@@ -60,7 +61,7 @@ type Config struct {
 type Options struct {
 	Runtimes   *runtime.Registry
 	Supervisor *supervisor.Supervisor
-	Logger     *slog.Logger
+	Logger     *zap.Logger
 	Now        func() time.Time
 }
 
@@ -68,7 +69,7 @@ type Agent struct {
 	cfg      Config
 	runtimes *runtime.Registry
 	super    *supervisor.Supervisor
-	log      *slog.Logger
+	log      *zap.Logger
 	now      func() time.Time
 	started  time.Time
 }
@@ -106,7 +107,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	}
 	log := opts.Logger
 	if log == nil {
-		log = slog.Default()
+		log = zap.NewNop()
 	}
 	sup := opts.Supervisor
 	if sup == nil {
@@ -190,11 +191,11 @@ func (a *Agent) Capacity() v1alpha1.NodeCapacity {
 // exists Run reports the gap instead of pretending to work.
 func (a *Agent) Run(ctx context.Context) error {
 	a.log.Info("agent starting",
-		"node", a.cfg.NodeName,
-		"controlPlane", a.cfg.ControlPlane,
-		"dataDir", a.cfg.DataDir,
-		"runtimes", a.runtimes.Names(),
-		"version", version.Version,
+		zap.String("node", a.cfg.NodeName),
+		zap.String("controlPlane", a.cfg.ControlPlane),
+		zap.String("dataDir", a.cfg.DataDir),
+		zap.Strings("runtimes", a.runtimes.Names()),
+		zap.String("version", version.Version),
 	)
 	if err := ctx.Err(); err != nil {
 		return nil

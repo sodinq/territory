@@ -75,6 +75,9 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
   do not invent status codes in handlers.
 - Configuration a user writes is HCL: `cluster.hcl`, workload manifests,
   `extension.hcl`. JSON is the wire format, not the authoring format.
+- Logs are zap with typed fields (`zap.String`, `zap.Int`, `zap.Error`), never
+  formatted strings. Components take a `*zap.Logger` and fall back to
+  `zap.NewNop()`; binaries build theirs with `internal/logging`.
 
 ## Adding a resource kind
 

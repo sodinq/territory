@@ -173,7 +173,7 @@ func newLogsCommand(opts *Options) *cobra.Command {
 			// allocation through the API server. Until the agent log
 			// endpoint exists, read them on the node:
 			//   tail -f /var/lib/territory/workloads/<allocation>/logs/latest.log
-			return errors.New("logs: not implemented yet (T16); see docs")
+			return errors.New("logs: not implemented yet (T16); see docs/explanation/roadmap.md")
 		},
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -19,13 +18,14 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"go.uber.org/zap"
 
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/version"
 )
 
 // DefaultAddr is the API server's default listen address (port 9443, as
-// documented in docs/architecture.md).
+// documented in docs/explanation/architecture.md).
 const DefaultAddr = ":9443"
 
 type Options struct {
@@ -37,7 +37,7 @@ type Options struct {
 	Authorizer Authorizer
 	// Logger is the structured logger. Defaults to a text logger on
 	// stderr at info level.
-	Logger *slog.Logger
+	Logger *zap.Logger
 	// Insecure serves plaintext HTTP. It is intended for `--dev` only and
 	// is rejected on a non-loopback address unless AllowInsecureRemote.
 	Insecure bool
@@ -61,7 +61,7 @@ type TLSConfig struct {
 
 type Server struct {
 	opts     Options
-	log      *slog.Logger
+	log      *zap.Logger
 	authz    Authorizer
 	mux      *http.ServeMux
 	registry *prometheus.Registry
@@ -91,7 +91,7 @@ func New(opts Options) (*Server, error) {
 	}
 	log := opts.Logger
 	if log == nil {
-		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		log = zap.NewNop()
 	}
 	if opts.ReadHeaderTimeout == 0 {
 		opts.ReadHeaderTimeout = 10 * time.Second
@@ -137,7 +137,7 @@ func (s *Server) Run(ctx context.Context) error {
 	scheme := "https"
 	if s.opts.Insecure {
 		scheme = "http"
-		s.log.Warn("serving plaintext HTTP", "addr", listener.Addr().String(), "reason", "insecure mode")
+		s.log.Warn("serving plaintext HTTP", zap.String("addr", listener.Addr().String()), zap.String("reason", "insecure mode"))
 	} else {
 		tlsConfig, err := s.tlsConfig()
 		if err != nil {
@@ -146,7 +146,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		listener = tls.NewListener(listener, tlsConfig)
 	}
-	s.log.Info("api server listening", "addr", listener.Addr().String(), "scheme", scheme, "version", version.Version)
+	s.log.Info("api server listening", zap.String("addr", listener.Addr().String()), zap.String("scheme", scheme), zap.String("version", version.Version))
 
 	errCh := make(chan error, 1)
 	go func() {
