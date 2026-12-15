@@ -99,16 +99,9 @@ func agentAllows(attrs Attributes) bool {
 		}
 		return attrs.Subresource == "" && (attrs.Verb == VerbGet) ||
 			attrs.Subresource == "status" && attrs.Verb == VerbUpdate
-	case v1alpha1.KindAllocation:
-		switch attrs.Verb {
-		case VerbGet, VerbList, VerbWatch:
-			return true
-		case VerbUpdate:
-			return attrs.Subresource == "status"
-		}
-		return false
-	case v1alpha1.KindBootstrapToken:
-		return attrs.Verb == VerbGet && attrs.Name != ""
 	}
+	// Allocations reach an agent through the gRPC session, which filters by
+	// node. Over HTTP an agent may only read itself: a list cannot be
+	// filtered by owner here, and an unfiltered one leaks other nodes.
 	return false
 }

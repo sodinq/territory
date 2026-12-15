@@ -69,20 +69,22 @@ func TestRBACRoles(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:  "agent writes allocation status",
-			user:  UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
-			attrs: Attributes{Verb: VerbUpdate, Kind: "Allocation", Name: "survival-0", Subresource: "status"},
-		},
-		{
-			name:    "agent cannot write allocation spec",
+			name:    "agent cannot list allocations over HTTP",
 			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
-			attrs:   Attributes{Verb: VerbUpdate, Kind: "Allocation", Name: "survival-0"},
+			attrs:   Attributes{Verb: VerbList, Kind: "Allocation"},
 			wantErr: true,
 		},
 		{
-			name:  "agent reads its token",
-			user:  UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
-			attrs: Attributes{Verb: VerbGet, Kind: "BootstrapToken", Name: "abcdef"},
+			name:    "agent cannot read another node's allocation over HTTP",
+			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs:   Attributes{Verb: VerbGet, Kind: "Allocation", Name: "survival-1"},
+			wantErr: true,
+		},
+		{
+			name:    "agent cannot write allocation status over HTTP",
+			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs:   Attributes{Verb: VerbUpdate, Kind: "Allocation", Name: "survival-0", Subresource: "status"},
+			wantErr: true,
 		},
 		{
 			name:    "node group without a node identity is refused",

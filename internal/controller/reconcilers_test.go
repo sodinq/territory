@@ -7,49 +7,61 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 )
 
-func nodeWithHeartbeat(ago time.Duration, leaseSeconds int32) *v1alpha1.Node {
+// nodeWithLease builds a node and the lease that goes with it; ago < 0 means
+// there is no lease at all.
+func nodeWithLease(ago time.Duration, leaseSeconds int32) (*v1alpha1.Node, *v1alpha1.Lease) {
 	node := &v1alpha1.Node{}
 	node.ObjectMeta.Name = "node-01"
 	node.Spec.LeaseDurationSeconds = leaseSeconds
-	if ago >= 0 {
-		node.Status.LastHeartbeatTime = v1alpha1.NewTimestamp(time.Now().Add(-ago))
+	if ago < 0 {
+		return node, nil
 	}
-	return node
+	lease := &v1alpha1.Lease{
+		HolderIdentity:  "node-01",
+		RenewTime:       v1alpha1.NewTimestamp(time.Now().Add(-ago)),
+		DurationSeconds: leaseSeconds,
+	}
+	return node, lease
 }
 
 func TestEvaluateNodePhases(t *testing.T) {
 	tests := []struct {
-		name      string
-		node      *v1alpha1.Node
-		want      v1alpha1.NodePhase
-		wantReady v1alpha1.ConditionStatus
-		reason    string
+		name        string
+		make        func() (*v1alpha1.Node, *v1alpha1.Lease)
+		want        v1alpha1.NodePhase
+		wantReady   v1alpha1.ConditionStatus
+		wantReason  string
+		wantAgentUp v1alpha1.ConditionStatus
 	}{
 		{
-			name:      "never reported",
-			node:      nodeWithHeartbeat(-1, 40),
-			want:      v1alpha1.NodePhasePending,
-			wantReady: v1alpha1.ConditionFalse,
-			reason:    "NoHeartbeat",
+			name:        "no lease yet",
+			make:        func() (*v1alpha1.Node, *v1alpha1.Lease) { return nodeWithLease(-1, 40) },
+			want:        v1alpha1.NodePhasePending,
+			wantReady:   v1alpha1.ConditionFalse,
+			wantReason:  "NoHeartbeat",
+			wantAgentUp: v1alpha1.ConditionFalse,
 		},
 		{
-			name:      "fresh heartbeat",
-			node:      nodeWithHeartbeat(5*time.Second, 40),
-			want:      v1alpha1.NodePhaseReady,
-			wantReady: v1alpha1.ConditionTrue,
-			reason:    "HeartbeatFresh",
+			name:        "fresh lease",
+			make:        func() (*v1alpha1.Node, *v1alpha1.Lease) { return nodeWithLease(5*time.Second, 40) },
+			want:        v1alpha1.NodePhaseReady,
+			wantReady:   v1alpha1.ConditionTrue,
+			wantReason:  "HeartbeatFresh",
+			wantAgentUp: v1alpha1.ConditionTrue,
 		},
 		{
-			name:      "expired lease",
-			node:      nodeWithHeartbeat(2*time.Minute, 40),
-			want:      v1alpha1.NodePhaseNotReady,
-			wantReady: v1alpha1.ConditionFalse,
-			reason:    "LeaseExpired",
+			name:        "expired lease",
+			make:        func() (*v1alpha1.Node, *v1alpha1.Lease) { return nodeWithLease(2*time.Minute, 40) },
+			want:        v1alpha1.NodePhaseNotReady,
+			wantReady:   v1alpha1.ConditionFalse,
+			wantReason:  "LeaseExpired",
+			wantAgentUp: v1alpha1.ConditionFalse,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			phase, conditions := EvaluateNode(tc.node, time.Now())
+			node, lease := tc.make()
+			phase, conditions := EvaluateNode(node, lease, time.Now())
 			if phase != tc.want {
 				t.Errorf("phase = %q, want %q", phase, tc.want)
 			}
@@ -57,30 +69,31 @@ func TestEvaluateNodePhases(t *testing.T) {
 			if !ok {
 				t.Fatal("no Ready condition")
 			}
-			if ready.Status != tc.wantReady {
-				t.Errorf("Ready = %q, want %q", ready.Status, tc.wantReady)
+			if ready.Status != tc.wantReady || ready.Reason != tc.wantReason {
+				t.Errorf("Ready = %s/%s, want %s/%s", ready.Status, ready.Reason, tc.wantReady, tc.wantReason)
 			}
-			if ready.Reason != tc.reason {
-				t.Errorf("Ready reason = %q, want %q", ready.Reason, tc.reason)
+			connected, ok := v1alpha1.GetCondition(conditions, v1alpha1.ConditionAgentConnected)
+			if !ok || connected.Status != tc.wantAgentUp {
+				t.Errorf("AgentConnected = %+v, want %s", connected, tc.wantAgentUp)
 			}
 		})
 	}
 }
 
 func TestEvaluateNodeUsesDefaultLease(t *testing.T) {
-	node := nodeWithHeartbeat(50*time.Second, 0)
-	phase, _ := EvaluateNode(node, time.Now())
+	node, lease := nodeWithLease(50*time.Second, 0)
+	phase, _ := EvaluateNode(node, lease, time.Now())
 	if phase != v1alpha1.NodePhaseNotReady {
 		t.Errorf("phase = %q, want NotReady with a 40s default lease", phase)
 	}
 }
 
 func TestEvaluateNodeDeleting(t *testing.T) {
-	node := nodeWithHeartbeat(5*time.Second, 40)
+	node, lease := nodeWithLease(5*time.Second, 40)
 	node.Status.Phase = v1alpha1.NodePhaseReady
 	node.ObjectMeta.DeletionTimestamp = v1alpha1.Now()
 
-	phase, conditions := EvaluateNode(node, time.Now())
+	phase, conditions := EvaluateNode(node, lease, time.Now())
 	if phase != v1alpha1.NodePhaseReady {
 		t.Errorf("phase = %q, want the phase to be left alone while deleting", phase)
 	}
@@ -91,9 +104,36 @@ func TestEvaluateNodeDeleting(t *testing.T) {
 }
 
 func TestRequeueBeforeExpiry(t *testing.T) {
-	node := nodeWithHeartbeat(10*time.Second, 40)
-	delay := requeueBeforeExpiry(node, time.Now(), v1alpha1.NodePhaseReady)
+	node, lease := nodeWithLease(10*time.Second, 40)
+	delay := requeueBeforeExpiry(node, lease, time.Now(), v1alpha1.NodePhaseReady)
 	if delay != 15*time.Second {
 		t.Errorf("requeue = %s, want 15s (half the remaining lease)", delay)
+	}
+}
+
+// The session renews the lease without touching Node.status, so the controller
+// remains the only writer of that document.
+func TestLeaseRenewalDoesNotTouchStatus(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 8000, nil)
+	snapshot, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-a")
+	if err != nil {
+		t.Fatalf("get node: %v", err)
+	}
+	before := snapshot.StatusRevision
+
+	if _, err := f.client.PutLease(t.Context(), "node-a", &v1alpha1.Lease{
+		HolderIdentity:  "node-a/session",
+		RenewTime:       v1alpha1.Now(),
+		DurationSeconds: 40,
+	}); err != nil {
+		t.Fatalf("PutLease: %v", err)
+	}
+	after, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-a")
+	if err != nil {
+		t.Fatalf("get node: %v", err)
+	}
+	if after.StatusRevision != before {
+		t.Errorf("status revision moved on a lease renewal: %d -> %d", before, after.StatusRevision)
 	}
 }

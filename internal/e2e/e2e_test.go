@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -293,5 +292,4 @@ func TestAgentReachesOnlyItsOwnNode(t *testing.T) {
 	if phase == v1alpha1.NodePhaseReady {
 		t.Errorf("node-99 is Ready without an agent: %s", phase)
 	}
-	_ = fmt.Sprint
 }

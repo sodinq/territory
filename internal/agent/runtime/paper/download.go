@@ -18,6 +18,13 @@ import (
 // api.papermc.io/v2 answer 410 Gone.
 const DefaultPaperAPI = "https://fill.papermc.io/v3"
 
+const (
+	// downloadAttempts bounds the retry loop; each attempt resumes from the
+	// partial file when the server supports Range.
+	downloadAttempts   = 4
+	downloadRetryDelay = 2 * time.Second
+)
+
 type downloader struct {
 	apiURL string
 	client *http.Client
@@ -118,45 +125,102 @@ func newestStable(builds []build) (build, bool) {
 	return builds[0], true
 }
 
-// download streams to a temporary file, verifies the checksum, then renames.
+// download streams to a temporary file, retrying from where it stopped when
+// the connection drops (a 55 MB artifact over a flaky link does), verifies the
+// checksum, then renames into place.
 func (d *downloader) download(ctx context.Context, url, target, checksum string) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return fmt.Errorf("paper: download %s: %w", url, err)
+	temporary := target + ".part"
+	var lastErr error
+	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		if attempt > 1 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt-1) * downloadRetryDelay):
+			}
+		}
+		// Only resume a partial file the first time; a checksum mismatch
+		// removes it and starts clean.
+		lastErr = d.attempt(ctx, url, temporary)
+		if lastErr == nil {
+			break
+		}
 	}
-	request.Header.Set("User-Agent", "territory/"+Version)
-	response, err := d.client.Do(request)
-	if err != nil {
-		return fmt.Errorf("paper: download %s: %w", url, err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("paper: download %s: %s", url, response.Status)
+	if lastErr != nil {
+		return fmt.Errorf("paper: download %s: %w", url, lastErr)
 	}
 
-	temporary := target + ".part"
-	file, err := os.Create(temporary)
-	if err != nil {
-		return fmt.Errorf("paper: create %s: %w", temporary, err)
-	}
-	digest := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(file, digest), response.Body); err != nil {
-		_ = file.Close()
-		_ = os.Remove(temporary)
-		return fmt.Errorf("paper: download %s: %w", url, err)
-	}
-	if err := file.Close(); err != nil {
-		_ = os.Remove(temporary)
-		return fmt.Errorf("paper: close %s: %w", temporary, err)
-	}
 	if checksum != "" {
-		if got := hex.EncodeToString(digest.Sum(nil)); got != checksum {
+		got, err := fileSHA256(temporary)
+		if err != nil {
+			return fmt.Errorf("paper: hash %s: %w", temporary, err)
+		}
+		if got != checksum {
 			_ = os.Remove(temporary)
 			return fmt.Errorf("paper: checksum mismatch for %s: got %s, want %s", url, got, checksum)
 		}
 	}
 	if err := os.Rename(temporary, target); err != nil {
 		return fmt.Errorf("paper: move %s into place: %w", target, err)
+	}
+	return nil
+}
+
+// attempt fetches the file, resuming from an existing partial download when
+// the server honours a Range request.
+func (d *downloader) attempt(ctx context.Context, url, temporary string) error {
+	var offset int64
+	if info, err := os.Stat(temporary); err == nil {
+		offset = info.Size()
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	request.Header.Set("User-Agent", "territory/"+Version)
+	if offset > 0 {
+		request.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
+	response, err := d.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	// A server that ignores Range answers 200 with the whole file: start over
+	// rather than appending the beginning to the partial bytes.
+	resume := false
+	switch response.StatusCode {
+	case http.StatusPartialContent:
+		resume = offset > 0
+	case http.StatusOK:
+		offset = 0
+	default:
+		return fmt.Errorf("server answered %s", response.Status)
+	}
+
+	flags := os.O_CREATE | os.O_WRONLY
+	if resume {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+	}
+	file, err := os.OpenFile(temporary, flags, 0o644)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", temporary, err)
+	}
+	if _, err := io.Copy(file, response.Body); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", temporary, err)
+	}
+	if response.ContentLength >= 0 && !resume && response.ContentLength > 0 {
+		if info, err := os.Stat(temporary); err == nil && info.Size() != response.ContentLength {
+			return fmt.Errorf("short read: wrote %d of %d bytes", info.Size(), response.ContentLength)
+		}
 	}
 	return nil
 }

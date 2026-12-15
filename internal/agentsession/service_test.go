@@ -140,11 +140,17 @@ func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
 	if len(node.Status.Agent.Runtimes) != 1 || node.Status.Agent.Runtimes[0] != "minecraft.paper" {
 		t.Errorf("runtimes = %v, want minecraft.paper", node.Status.Agent.Runtimes)
 	}
-	if node.Status.Phase != v1alpha1.NodePhaseReady {
-		t.Errorf("phase = %q, want Ready", node.Status.Phase)
+	// Liveness is the lease, not status: the session writes one document and
+	// the node controller turns it into a phase.
+	lease, _, err := f.client.GetLease(t.Context(), "node-01")
+	if err != nil {
+		t.Fatalf("no lease written on register: %v", err)
 	}
-	if node.Status.LastHeartbeatTime == nil {
-		t.Error("no heartbeat recorded")
+	if lease.RenewTime == nil || lease.HolderIdentity == "" {
+		t.Errorf("lease = %+v, want a holder and a renewal time", lease)
+	}
+	if node.Status.LastHeartbeatTime != nil || node.Status.Phase != "" {
+		t.Errorf("register wrote status fields it does not own: phase=%q heartbeat=%v", node.Status.Phase, node.Status.LastHeartbeatTime)
 	}
 }
 

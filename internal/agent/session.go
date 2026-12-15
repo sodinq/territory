@@ -29,7 +29,7 @@ const (
 
 // runSession holds one connection to the control plane until it breaks.
 func (a *Agent) runSession(ctx context.Context) error {
-	connection, err := a.dial(ctx)
+	connection, err := a.dial()
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (a *Agent) runSession(ctx context.Context) error {
 }
 
 // dial opens the gRPC connection, with mTLS unless the agent runs insecure.
-func (a *Agent) dial(ctx context.Context) (*grpc.ClientConn, error) {
+func (a *Agent) dial() (*grpc.ClientConn, error) {
 	options := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:                30 * time.Second,
@@ -84,7 +84,6 @@ func (a *Agent) dial(ctx context.Context) (*grpc.ClientConn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent: dial %s: %w", a.cfg.ControlPlane, err)
 	}
-	_ = ctx
 	return connection, nil
 }
 

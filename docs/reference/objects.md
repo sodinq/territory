@@ -184,7 +184,7 @@ The record of a resource kind.
 
 | Object | `spec` writer | `status` writer |
 | --- | --- | --- |
-| Node | join flow, or an operator for labels and cordon | the node's own agent |
+| Node | join flow, or an operator for labels and cordon | the node controller, from the node's lease |
 | Workload | you (`trctl apply`) | workload controller |
 | Allocation | scheduler on create, workload controller for `stop` | the node's agent, plus the allocation controller for the initial `Pending` and for `Failed`/`Succeeded` once the node is gone |
 | Extension | installer | extension host |
@@ -198,3 +198,9 @@ state in that case.
 Nothing else may write those documents. That is why a status write carries no
 precondition against the spec document: there is exactly one writer per status,
 and the API server's authoriser enforces which principal that is.
+
+The node's liveness is the one thing that does not live in status: the agent
+session renews `/territory/nodes/<name>/lease` (holder, renew time, duration)
+on every heartbeat, and the node controller mirrors the result into
+`status.phase`, `status.conditions` and `status.lastHeartbeatTime`. Two writers
+sharing one document would only fight over its revision.

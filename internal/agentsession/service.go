@@ -75,6 +75,7 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 		return nil, status.Errorf(codes.InvalidArgument, "node name: %v", err)
 	}
 
+	s.renewLease(ctx, name, sessionHolder(name, request))
 	node, err := s.registerNode(ctx, request, name)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "register node: %v", err)
@@ -132,7 +133,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 // writeAgentStatus stores what the agent reports about itself. Spec carries the
 // operator's intent (labels, cordon); status carries the machine.
 func (s *Service) writeAgentStatus(ctx context.Context, node *v1alpha1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1alpha1.Node, error) {
-	applyAgentStatus(node, request, s.opts.Now())
+	applyAgentStatus(node, request)
 	updated, err := s.opts.Resources.UpdateStatus(ctx, node, statusRevision)
 	if errors.Is(err, storage.ErrNotFound) {
 		return node, nil
@@ -168,9 +169,10 @@ func applyRegistration(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
 	}
 }
 
-// applyAgentStatus fills the status half. It must run after the spec write:
-// Update blanks status by design, so capability would be lost otherwise.
-func applyAgentStatus(node *v1alpha1.Node, request *agentv1.RegisterRequest, now time.Time) {
+// applyAgentStatus records what the agent reports about its machine. Liveness
+// is the lease's job and belongs to the node controller, which is the only
+// writer of Node.status; touching it here would race that controller.
+func applyAgentStatus(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
 	node.Status.Agent = v1alpha1.AgentInfo{
 		Version:      request.AgentVersion,
 		OS:           request.Os,
@@ -179,8 +181,6 @@ func applyAgentStatus(node *v1alpha1.Node, request *agentv1.RegisterRequest, now
 		Runtimes:     request.Runtimes,
 	}
 	node.Status.Allocatable = node.Spec.Capacity
-	node.Status.Phase = v1alpha1.NodePhaseReady
-	node.Status.LastHeartbeatTime = v1alpha1.NewTimestamp(now)
 	node.Status.ObservedGeneration = node.ObjectMeta.Generation
 }
 
@@ -214,11 +214,19 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 		}
 	}
 
+	// Subscribe before listing: an allocation created between a list and a
+	// later watch would be missed until the next event. Duplicates are fine,
+	// because the agent applies desired state idempotently.
+	events, stopWatch, err := s.opts.Resources.Watch(ctx, v1alpha1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
+	if err != nil {
+		return status.Errorf(codes.Internal, "watch allocations: %v", err)
+	}
+	defer stopWatch()
 	if err := s.syncDesiredState(ctx, nodeName, enqueue); err != nil {
 		return status.Errorf(codes.Internal, "initial sync: %v", err)
 	}
-	go s.watchDesiredState(ctx, nodeName, enqueue)
-	s.markNodeReady(ctx, nodeName)
+	go s.pumpDesiredState(ctx, nodeName, events, enqueue)
+	s.renewLease(ctx, nodeName, nodeName)
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.receive(stream, nodeName) }()
@@ -245,7 +253,7 @@ func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName st
 		}
 		switch payload := message.Message.(type) {
 		case *agentv1.AgentMessage_Heartbeat:
-			s.markNodeReady(stream.Context(), nodeName)
+			s.renewLease(stream.Context(), nodeName, nodeName)
 		case *agentv1.AgentMessage_Status:
 			s.applyStatus(stream.Context(), nodeName, payload.Status)
 		case *agentv1.AgentMessage_AllocationEvent:
@@ -312,9 +320,7 @@ func allocationStatus(reported *agentv1.AllocationStatus) v1alpha1.AllocationSta
 
 // syncDesiredState sends every allocation currently bound to the node.
 func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) error {
-	snapshots, err := s.opts.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
-		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"territory.io/node": nodeName}},
-	})
+	snapshots, err := s.opts.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
@@ -333,14 +339,8 @@ func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue
 	return nil
 }
 
-// watchDesiredState pushes later changes: new allocations, stops, deletions.
-func (s *Service) watchDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) {
-	events, stop, err := s.opts.Resources.Watch(ctx, v1alpha1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
-	if err != nil {
-		s.log.Warn("watch allocations", zap.String("node", nodeName), zap.Error(err))
-		return
-	}
-	defer stop()
+// pumpDesiredState pushes later changes: new allocations, stops, deletions.
+func (s *Service) pumpDesiredState(ctx context.Context, nodeName string, events <-chan resource.Event, enqueue func(*agentv1.ControlPlaneMessage)) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -391,25 +391,26 @@ func allocationUpdate(allocation *v1alpha1.Allocation) (*agentv1.ControlPlaneMes
 	}}, nil
 }
 
-// markNodeReady records a heartbeat: the lease is the agent's liveness signal,
-// and the node controller turns it into a phase.
-func (s *Service) markNodeReady(ctx context.Context, nodeName string) {
-	snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindNode, nodeName)
-	if err != nil {
-		return
+// renewLease writes the node's heartbeat. It touches one small document, so
+// a renewal never contends with the controller writing Node.status.
+func (s *Service) renewLease(ctx context.Context, nodeName, holder string) {
+	lease := &v1alpha1.Lease{
+		HolderIdentity:  holder,
+		RenewTime:       v1alpha1.NewTimestamp(s.opts.Now()),
+		DurationSeconds: int32(s.opts.LeaseDuration.Seconds()),
 	}
-	node := snapshot.Object.(*v1alpha1.Node)
-	node.Status.LastHeartbeatTime = v1alpha1.NewTimestamp(s.opts.Now())
-	node.Status.Phase = v1alpha1.NodePhaseReady
-	node.Status.Conditions = v1alpha1.SetCondition(node.Status.Conditions, v1alpha1.Condition{
-		Type:    v1alpha1.ConditionAgentConnected,
-		Status:  v1alpha1.ConditionTrue,
-		Reason:  "SessionOpen",
-		Message: "the agent stream is open",
-	})
-	if _, err := s.opts.Resources.UpdateStatus(ctx, node, snapshot.StatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
+	if _, err := s.opts.Resources.PutLease(ctx, nodeName, lease); err != nil {
 		s.log.Warn("renew node lease", zap.String("node", nodeName), zap.Error(err))
 	}
+}
+
+// sessionHolder names the connection that owns a lease, so a stale session
+// from a previous connection is recognisable in the lease document.
+func sessionHolder(nodeName string, request *agentv1.RegisterRequest) string {
+	if id := request.GetInstanceId(); id != "" {
+		return nodeName + "/" + id
+	}
+	return nodeName
 }
 
 // identityNodeName is the node this connection is authenticated as.

@@ -436,9 +436,6 @@ func (a *AllocationReconciler) reconcileAllocation(ctx context.Context, snapshot
 		return a.finish(ctx, snapshot, v1alpha1.AllocationPhaseFailed, "NodeLost",
 			fmt.Sprintf("node %s is %s", allocation.Spec.NodeName, nodePhase(err)))
 	}
-	if !nodeReady {
-		return Result{RequeueAfter: 30 * time.Second}, nil
-	}
 	return Result{}, nil
 }
 

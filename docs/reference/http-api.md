@@ -51,7 +51,7 @@ its groups.
 | `system:masters` | cluster-admin | everything |
 | `territory:operators` | operator | read everything; write workloads, allocations, nodes (not tokens) |
 | `territory:viewers` | viewer | read everything |
-| `system:nodes` | agent | read its own node, read and status-write its own allocations, read its join token |
+| `system:nodes` | agent | read its own node, write its own node status. Allocations reach an agent over the gRPC session, not HTTP. |
 
 Anything else is `403`. Requests without a certificate are `system:anonymous`
 and have no role, which is how the server refuses unauthenticated traffic
@@ -175,7 +175,7 @@ mTLS and hold one bidirectional gRPC stream (`territory.agent.v1.AgentService`):
 
 | Direction | Message | Meaning |
 | --- | --- | --- |
-| agent → control plane | `Heartbeat` | Lease renewal; small and frequent so a failed status write cannot make the node look dead. |
+| agent → control plane | `Heartbeat` | Renews the node's lease document. Small and frequent; it never touches node status, so it cannot contend with the node controller. |
 | agent → control plane | `StatusReport` | Per-allocation phase, PID, restart count, last exit. |
 | agent → control plane | `AllocationEvent` | Refused an allocation, with a reason. |
 | control plane → agent | `AllocationUpdate` | The complete Allocation object as JSON. |

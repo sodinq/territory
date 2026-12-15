@@ -306,6 +306,9 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 	if err := c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject}, storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
 		return err
 	}
+	if err := c.deleteLease(ctx, name); err != nil {
+		return err
+	}
 	err = c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionStatus}, storage.DeleteOptions{})
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return err

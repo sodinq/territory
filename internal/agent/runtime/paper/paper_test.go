@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/sodinq/territory/api/v1alpha1"
@@ -235,6 +237,65 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 	server.Close()
 	if _, _, err := d.Fetch(t.Context(), "1.21.11", dest); err != nil {
 		t.Fatalf("cached Fetch: %v", err)
+	}
+}
+
+func TestDownloadResumesAfterInterruptedTransfer(t *testing.T) {
+	jar := make([]byte, 4096)
+	for i := range jar {
+		jar[i] = byte(i)
+	}
+	sum := sha256.Sum256(jar)
+	checksum := hex.EncodeToString(sum[:])
+
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempt := requests.Add(1)
+		start := 0
+		if header := r.Header.Get("Range"); strings.HasPrefix(header, "bytes=") {
+			start, _ = strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(header, "bytes="), "-"))
+		}
+		if attempt == 1 {
+			// Claim the full length, send half, then drop the connection.
+			w.Header().Set("Content-Length", strconv.Itoa(len(jar)))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(jar[:1000])
+			if hijacker, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hijacker.Hijack(); err == nil {
+					_ = conn.Close()
+				}
+			}
+			return
+		}
+		if start > 0 {
+			w.Header().Set("Content-Range", "bytes "+strconv.Itoa(start)+"-"+strconv.Itoa(len(jar)-1)+"/"+strconv.Itoa(len(jar)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(jar[start:])
+			return
+		}
+		_, _ = w.Write(jar)
+	}))
+	defer server.Close()
+
+	d := &downloader{apiURL: server.URL, client: server.Client()}
+	target := filepath.Join(t.TempDir(), "paper-1.21.11-1.jar")
+	if err := d.download(t.Context(), server.URL+"/jar", target, checksum); err != nil {
+		t.Fatalf("download: %v", err)
+	}
+	content, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read target: %v", err)
+	}
+	if len(content) != len(jar) {
+		t.Fatalf("downloaded %d bytes, want %d", len(content), len(jar))
+	}
+	for i := range jar {
+		if content[i] != jar[i] {
+			t.Fatalf("byte %d = %d, want %d", i, content[i], jar[i])
+		}
+	}
+	if got := requests.Load(); got != 2 {
+		t.Errorf("requests = %d, want 2 (one interrupted, one resumed)", got)
 	}
 }
 
