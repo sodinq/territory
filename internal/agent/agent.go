@@ -32,6 +32,7 @@ const (
 	DefaultDataDir           = "/var/lib/territory"
 	DefaultHeartbeatInterval = 10 * time.Second
 	DefaultLeaseDuration     = 40 * time.Second
+	DefaultStatusInterval    = 5 * time.Second
 )
 
 type Config struct {
@@ -44,6 +45,7 @@ type Config struct {
 	Capacity          v1alpha1.NodeCapacity
 	HeartbeatInterval time.Duration
 	LeaseDuration     time.Duration
+	StatusInterval    time.Duration
 	Insecure          bool
 	CACertFile        string
 	CertFile          string
@@ -86,6 +88,9 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	}
 	if cfg.LeaseDuration == 0 {
 		cfg.LeaseDuration = DefaultLeaseDuration
+	}
+	if cfg.StatusInterval == 0 {
+		cfg.StatusInterval = DefaultStatusInterval
 	}
 	if cfg.LeaseDuration < 3*cfg.HeartbeatInterval {
 		return nil, fmt.Errorf("agent: LeaseDuration (%s) must be at least 3x HeartbeatInterval (%s)", cfg.LeaseDuration, cfg.HeartbeatInterval)

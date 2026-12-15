@@ -25,7 +25,6 @@ import (
 const (
 	minReconnectDelay = time.Second
 	maxReconnectDelay = 60 * time.Second
-	statusInterval    = 5 * time.Second
 )
 
 // runSession holds one connection to the control plane until it breaks.
@@ -215,7 +214,7 @@ func (a *Agent) applyAllocation(ctx context.Context, update *agentv1.AllocationU
 // reportStatus sends the supervisor's view on a timer. Status is separate
 // from the heartbeat: a failed status write must not make the node look dead.
 func (a *Agent) reportStatus(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
-	ticker := time.NewTicker(statusInterval)
+	ticker := time.NewTicker(a.cfg.StatusInterval)
 	defer ticker.Stop()
 	for {
 		select {

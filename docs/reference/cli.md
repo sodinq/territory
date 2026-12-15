@@ -198,11 +198,29 @@ territory-agent --control-plane <endpoint> [--cert <path>] [--key <path>] [--ca 
 The agent reconnects with jittered backoff (1s doubling to 60s) and re-registers
 on every reconnect.
 
+## `trctl init`
+
+```
+trctl init [--pki-dir <dir>] [--cluster-name <name>] [--endpoint host:port]... [--force]
+```
+
+Writes the cluster's identity material into `--pki-dir`:
+
+| File | Mode | Contents |
+| --- | --- | --- |
+| `ca.crt`, `ca.key` | 0644, 0600 | Cluster CA, valid 10 years. |
+| `server.crt`, `server.key` | 0644, 0600 | Serving certificate for the API and agent endpoints, valid 1 year. SANs include `localhost`, `127.0.0.1` and every `--endpoint` host. |
+| `admin.crt`, `admin.key` | 0644, 0600 | Client certificate CN `system:admin`, group `system:masters`, valid 90 days. |
+
+Refuses to overwrite an existing CA unless `--force` is given. Prints the
+`territory-server` command to start the control plane and the `trctl token
+create` command to mint the first join token. It starts nothing: etcd,
+the server and the controllers are separate steps.
+
 ## Cluster lifecycle commands
 
 | Command | Status |
 | --- | --- |
-| `trctl init [--config <file>] [--dev] [--cluster-name <name>]` | Not implemented (T13). Generate the CA with `internal/pki` by hand for now; see `--pki-dir`. |
 | `trctl upgrade` | Planned for 0.3. |
 | `trctl reset` | Planned for 0.3. |
 

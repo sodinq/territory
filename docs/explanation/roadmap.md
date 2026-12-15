@@ -16,10 +16,11 @@ server running `1/1`, kill it and watch it restart.
 - Cluster CA, client certificates, join tokens.
 - `trctl init/join/token/apply/get/describe/logs`.
 
-Current state: the control plane is done and usable - applying a workload
-creates allocations as soon as a Ready node exists. The agent half is
-scaffolded behind documented errors, so allocations stay `Pending`. The
-[tutorial](../tutorial.md) covers what works.
+Current state: the loop runs end to end - `trctl init`, `trctl join`, a
+workload, a real Paper server started and restarted by the agent. What is
+still missing: log streaming and events (T16), the transactional scheduler
+bind (T06), and release packaging (T18). The [tutorial](../tutorial.md) covers
+the dev path.
 
 ## 0.1.x — Hardening
 

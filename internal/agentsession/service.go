@@ -349,13 +349,19 @@ func (s *Service) watchDesiredState(ctx context.Context, nodeName string, enqueu
 			if !ok {
 				return
 			}
-			if event.Snapshot == nil {
-				prev, isAllocation := event.Prev.(*v1alpha1.Allocation)
-				if !isAllocation || prev.Spec.NodeName != nodeName {
+			if event.Type == resource.EventDeleted {
+				var deleted *v1alpha1.Allocation
+				if event.Prev != nil {
+					deleted, _ = event.Prev.(*v1alpha1.Allocation)
+				}
+				if deleted == nil && event.Snapshot != nil {
+					deleted, _ = event.Snapshot.Object.(*v1alpha1.Allocation)
+				}
+				if deleted == nil || deleted.Spec.NodeName != nodeName {
 					continue
 				}
 				enqueue(&agentv1.ControlPlaneMessage{Message: &agentv1.ControlPlaneMessage_AllocationDelete{
-					AllocationDelete: &agentv1.AllocationDelete{AllocationName: prev.Name},
+					AllocationDelete: &agentv1.AllocationDelete{AllocationName: deleted.Name},
 				}})
 				continue
 			}

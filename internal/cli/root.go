@@ -87,6 +87,7 @@ environment:
 		newDeleteCommand(&opts),
 		newLogsCommand(&opts),
 		newVersionCommand(&opts),
+		newInitCommand(&opts),
 		newJoinCommand(&opts),
 		newTokenCommand(&opts),
 		newLifecycleCommand(&opts),
