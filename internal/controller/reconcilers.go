@@ -104,20 +104,19 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	for _, decision := range decisions {
-		allocation := scheduler.NewAllocation(workload, decision)
-		// Reconciling is idempotent: an ordinal that already exists is a
-		// no-op, not an error, so a re-run after a partial failure converges.
-		created, err := w.Resources.Create(ctx, allocation)
+	created, err := w.Scheduler.Bind(ctx, workload, decisions)
+	if err != nil {
+		// An ordinal appeared underneath us: the batch rolled back, and a
+		// re-run plans around the existing allocation.
 		if errors.Is(err, storage.ErrAlreadyExists) {
-			continue
+			return Result{Requeue: true}, nil
 		}
-		if err != nil {
-			return Result{}, fmt.Errorf("workload %s: bind ordinal %d to %s: %w", workload.GetObjectMeta().Name, decision.Ordinal, decision.Node.GetObjectMeta().Name, err)
-		}
+		return Result{}, err
+	}
+	for _, allocation := range created {
 		// The creator owns the first status write; from here the agent does.
 		allocation.Status.Phase = v1alpha1.AllocationPhasePending
-		if _, err := w.Resources.UpdateStatus(ctx, allocation, created.StatusRevision); err != nil {
+		if _, err := w.Resources.UpdateStatus(ctx, allocation, 0); err != nil {
 			return Result{}, err
 		}
 		kept = append(kept, allocation)

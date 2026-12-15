@@ -183,24 +183,37 @@ func (s *Scheduler) rejects(frame *Frame, node *NodeInfo) []string {
 	return failing
 }
 
-// TODO(T06): create the allocations inside a single storage transaction so
-// that two schedulers (or a scheduler and a controller) cannot over-commit
-// the same node, and so that a partially created replica set is impossible.
-// 0.1 creates them one at a time and relies on the single-writer election.
+// Bind creates the planned allocations atomically per batch, so a replica set
+// cannot exist half written and a duplicate ordinal fails the whole batch.
+// Over-commit between concurrent schedulers is prevented by single-writer
+// election, not by a node reservation document.
 func (s *Scheduler) Bind(ctx context.Context, workload *v1alpha1.Workload, decisions []Decision) ([]*v1alpha1.Allocation, error) {
 	if s.client == nil {
 		return nil, fmt.Errorf("scheduler: Bind requires a resource client")
 	}
+	if len(decisions) == 0 {
+		return nil, nil
+	}
 	created := make([]*v1alpha1.Allocation, 0, len(decisions))
-	for _, decision := range decisions {
-		allocation := NewAllocation(workload, decision)
-		if _, err := s.client.Create(ctx, allocation); err != nil {
-			return created, fmt.Errorf("scheduler: bind %s/%d to %s: %w", workload.GetObjectMeta().Name, decision.Ordinal, decision.Node.GetObjectMeta().Name, err)
+	for start := 0; start < len(decisions); start += bindBatchSize {
+		batch := decisions[start:min(start+bindBatchSize, len(decisions))]
+		allocations := make([]*v1alpha1.Allocation, 0, len(batch))
+		requests := make([]resource.BindRequest, 0, len(batch))
+		for _, decision := range batch {
+			allocation := NewAllocation(workload, decision)
+			allocations = append(allocations, allocation)
+			requests = append(requests, resource.BindRequest{Object: allocation})
 		}
-		created = append(created, allocation)
+		if err := s.client.CreateAll(ctx, requests); err != nil {
+			return created, fmt.Errorf("scheduler: bind %s: %w", workload.GetObjectMeta().Name, err)
+		}
+		created = append(created, allocations...)
 	}
 	return created, nil
 }
+
+// bindBatchSize keeps one storage transaction below etcd's operation limit.
+const bindBatchSize = 32
 
 // The allocation copies the parts of the workload spec the agent needs, so
 // that starting a replica never depends on reading the workload.

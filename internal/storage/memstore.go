@@ -121,6 +121,43 @@ func (s *MemStore) Delete(_ context.Context, ref Ref, opts DeleteOptions) error 
 	return nil
 }
 
+// CreateAll writes every record or none, and publishes the events only once
+// the whole batch is in place so a watcher never sees half a replica set.
+func (s *MemStore) CreateAll(_ context.Context, puts []TxnPut) ([]*Record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("storage: store is closed")
+	}
+	keys := make([]string, len(puts))
+	for i, put := range puts {
+		key, err := put.Ref.Key()
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := s.records[key]; exists {
+			return nil, fmt.Errorf("%w: %s", ErrAlreadyExists, key)
+		}
+		keys[i] = key
+	}
+	records := make([]*Record, 0, len(puts))
+	for i, put := range puts {
+		s.revision++
+		record := &Record{
+			Key:            keys[i],
+			Data:           append([]byte(nil), put.Data...),
+			Revision:       s.revision,
+			CreateRevision: s.revision,
+		}
+		s.records[keys[i]] = record
+		records = append(records, copyRecord(record))
+	}
+	for i := range puts {
+		s.publishLocked(keys[i], Event{Type: EventAdded, Record: records[i]})
+	}
+	return records, nil
+}
+
 func (s *MemStore) Watch(_ context.Context, list ListRef, afterRevision int64) (Watcher, error) {
 	prefix, err := list.Prefix()
 	if err != nil {

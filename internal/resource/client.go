@@ -141,35 +141,11 @@ func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Sn
 }
 
 func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, error) {
-	info, err := kindOf(obj)
+	info, data, err := c.prepareNew(obj)
 	if err != nil {
-		return nil, err
-	}
-	if err := validate(obj); err != nil {
 		return nil, err
 	}
 	meta := obj.GetObjectMeta()
-	if err := v1alpha1.ValidateObjectMeta(meta); err != nil {
-		return nil, invalid(err)
-	}
-	meta.UID = c.newUID()
-	meta.CreationTimestamp = v1alpha1.NewTimestamp(c.now())
-	meta.DeletionTimestamp = nil
-	meta.Generation = 1
-	obj.GetTypeMeta().APIVersion = v1alpha1.GroupVersion
-	obj.GetTypeMeta().Kind = info.Kind
-
-	// A new object starts with an empty status: status is only ever
-	// written through UpdateStatus.
-	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
-		if err := carrier.SetStatusJSON(nil); err != nil {
-			return nil, err
-		}
-	}
-	data, err := json.Marshal(obj)
-	if err != nil {
-		return nil, fmt.Errorf("resource: marshal %s/%s: %w", info.Kind, meta.Name, err)
-	}
 	rec, err := c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionObject}, data, storage.PutOptions{CreateOnly: true})
 	if err != nil {
 		return nil, err

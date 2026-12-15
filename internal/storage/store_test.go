@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -135,6 +136,50 @@ func TestMemStoreReportsMissingRecords(t *testing.T) {
 	}
 	if err := store.Delete(ctx, ref, DeleteOptions{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Delete error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestMemStoreCreateAllIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	store := NewMemStore()
+	defer store.Close()
+
+	first := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-0", Section: SectionObject}, Data: []byte(`{"n":0}`)}
+	second := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-1", Section: SectionObject}, Data: []byte(`{"n":1}`)}
+	records, err := store.CreateAll(ctx, []TxnPut{first, second})
+	if err != nil {
+		t.Fatalf("CreateAll: %v", err)
+	}
+	if len(records) != 2 || records[0].Revision == records[1].Revision {
+		t.Fatalf("records = %+v, want two with distinct revisions", records)
+	}
+
+	// One pre-existing key fails the whole batch: nothing new appears.
+	third := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-2", Section: SectionObject}, Data: []byte(`{"n":2}`)}
+	if _, err := store.CreateAll(ctx, []TxnPut{first, third}); !errors.Is(err, ErrAlreadyExists) {
+		t.Fatalf("colliding batch error = %v, want ErrAlreadyExists", err)
+	}
+	if _, err := store.Get(ctx, third.Ref); !errors.Is(err, ErrNotFound) {
+		t.Errorf("survival-2 was written by a failed batch: %v", err)
+	}
+
+	// A successful batch is visible to a watcher as individual ADDED events.
+	watcher, err := store.Watch(ctx, ListRef{Kind: "Allocation", Section: SectionObject}, 0)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	defer watcher.Stop()
+	fourth := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-3", Section: SectionObject}, Data: []byte(`{"n":3}`)}
+	if _, err := store.CreateAll(ctx, []TxnPut{fourth}); err != nil {
+		t.Fatalf("CreateAll: %v", err)
+	}
+	select {
+	case event := <-watcher.Events():
+		if event.Type != EventAdded || event.Record.Key != "/territory/allocations/survival-3" {
+			t.Errorf("event = %+v", event)
+		}
+	default:
+		t.Error("no watch event for a batch create")
 	}
 }
 

@@ -192,6 +192,47 @@ func (s *Store) Delete(ctx context.Context, ref storage.Ref, opts storage.Delete
 	return nil
 }
 
+// CreateAll writes a batch in one etcd transaction: every key must be absent
+// and every put applies, or nothing changes. The batch size is capped by the
+// caller to stay under etcd's operations-per-transaction limit.
+func (s *Store) CreateAll(ctx context.Context, puts []storage.TxnPut) ([]*storage.Record, error) {
+	if len(puts) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
+	defer cancel()
+
+	comparisons := make([]clientv3.Cmp, 0, len(puts))
+	operations := make([]clientv3.Op, 0, len(puts))
+	keys := make([]string, 0, len(puts))
+	for _, put := range puts {
+		key, err := put.Ref.Key()
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+		comparisons = append(comparisons, clientv3.Compare(clientv3.Version(key), "=", 0))
+		operations = append(operations, clientv3.OpPut(key, string(put.Data)))
+	}
+	txn, err := s.client.Txn(ctx).If(comparisons...).Then(operations...).Commit()
+	if err != nil {
+		return nil, fmt.Errorf("etcd: create batch: %w", err)
+	}
+	if !txn.Succeeded {
+		return nil, storage.ErrAlreadyExists
+	}
+	records := make([]*storage.Record, 0, len(puts))
+	for i := range puts {
+		records = append(records, &storage.Record{
+			Key:            keys[i],
+			Data:           append([]byte(nil), puts[i].Data...),
+			Revision:       txn.Header.Revision,
+			CreateRevision: txn.Header.Revision,
+		})
+	}
+	return records, nil
+}
+
 func (s *Store) Watch(ctx context.Context, list storage.ListRef, afterRevision int64) (storage.Watcher, error) {
 	prefix, err := list.Prefix()
 	if err != nil {

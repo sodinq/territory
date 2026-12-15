@@ -56,6 +56,15 @@ type Store interface {
 	List(ctx context.Context, list ListRef) ([]*Record, error)
 	Put(ctx context.Context, ref Ref, data []byte, opts PutOptions) (*Record, error)
 	Delete(ctx context.Context, ref Ref, opts DeleteOptions) error
+	// CreateAll writes every record or none: each must not exist yet. A failing
+	// batch returns ErrAlreadyExists and leaves storage untouched.
+	CreateAll(ctx context.Context, puts []TxnPut) ([]*Record, error)
 	Watch(ctx context.Context, list ListRef, afterRevision int64) (Watcher, error)
 	Close() error
+}
+
+// TxnPut is one record in an atomic batch create.
+type TxnPut struct {
+	Ref  Ref
+	Data []byte
 }
