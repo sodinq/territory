@@ -7,6 +7,8 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -56,12 +58,13 @@ type Options struct {
 }
 
 type Agent struct {
-	cfg      Config
-	runtimes *runtime.Registry
-	super    *supervisor.Supervisor
-	log      *zap.Logger
-	now      func() time.Time
-	started  time.Time
+	instanceID string
+	cfg        Config
+	runtimes   *runtime.Registry
+	super      *supervisor.Supervisor
+	log        *zap.Logger
+	now        func() time.Time
+	started    time.Time
 }
 
 func New(cfg Config, opts Options) (*Agent, error) {
@@ -116,13 +119,24 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		now = time.Now
 	}
 	return &Agent{
-		cfg:      cfg,
-		runtimes: runtimes,
-		super:    sup,
-		log:      log,
-		now:      now,
-		started:  now(),
+		instanceID: newInstanceID(),
+		cfg:        cfg,
+		runtimes:   runtimes,
+		super:      sup,
+		log:        log,
+		now:        now,
+		started:    now(),
 	}, nil
+}
+
+// newInstanceID identifies this agent process, so a restart is not mistaken
+// for a second node.
+func newInstanceID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf)
 }
 
 func (a *Agent) Info() v1alpha1.AgentInfo {
@@ -183,10 +197,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		zap.Strings("runtimes", a.runtimes.Names()),
 		zap.String("version", version.Version),
 	)
-	if err := ctx.Err(); err != nil {
-		return nil
-	}
-	return ErrTransportNotImplemented
+	return a.run(ctx)
 }
 
 // TODO(T11): support multiple installed JDKs and report the full list.

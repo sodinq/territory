@@ -1,0 +1,422 @@
+// Package agentsession serves AgentService: one long-lived stream per node,
+// carrying desired allocations down and heartbeats and status up.
+package agentsession
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"sort"
+	"strings"
+	"time"
+
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/resource"
+	"github.com/sodinq/territory/internal/storage"
+)
+
+type Options struct {
+	Resources *resource.Client
+	Logger    *zap.Logger
+	Now       func() time.Time
+	// HeartbeatInterval is what the control plane asks the agent to use.
+	HeartbeatInterval time.Duration
+	// LeaseDuration is what it tolerates before the node is NotReady.
+	LeaseDuration time.Duration
+}
+
+type Service struct {
+	agentv1.UnimplementedAgentServiceServer
+
+	opts Options
+	log  *zap.Logger
+}
+
+func New(opts Options) (*Service, error) {
+	if opts.Resources == nil {
+		return nil, errors.New("agentsession: Resources is required")
+	}
+	if opts.HeartbeatInterval <= 0 {
+		opts.HeartbeatInterval = 10 * time.Second
+	}
+	if opts.LeaseDuration <= 0 {
+		opts.LeaseDuration = 40 * time.Second
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	log := opts.Logger
+	if log == nil {
+		log = zap.NewNop()
+	}
+	return &Service{opts: opts, log: log}, nil
+}
+
+// Register creates or refreshes the Node behind the caller's certificate. The
+// certificate is the identity: a request for another node's name is refused
+// even though it arrives on a trusted connection.
+func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest) (*agentv1.RegisterResponse, error) {
+	name, err := identityNodeName(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.NodeName != name {
+		return nil, status.Errorf(codes.PermissionDenied, "certificate is for node %q, request is for %q", name, request.NodeName)
+	}
+	if err := v1alpha1.ValidateName(name); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "node name: %v", err)
+	}
+
+	node, err := s.registerNode(ctx, request, name)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "register node: %v", err)
+	}
+	s.log.Info("node registered",
+		zap.String("node", node.Name),
+		zap.String("version", request.AgentVersion),
+		zap.Strings("runtimes", request.Runtimes),
+		zap.Int64("cpuMillicores", request.GetCapacity().GetCpuMillicores()),
+	)
+	return &agentv1.RegisterResponse{
+		NodeUid:                 node.ObjectMeta.UID,
+		LeaseDurationSeconds:    int32(s.opts.LeaseDuration.Seconds()),
+		HeartbeatIntervalMillis: int32(s.opts.HeartbeatInterval.Milliseconds()),
+		AcceptedRuntimes:        request.Runtimes,
+	}, nil
+}
+
+func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterRequest, name string) (*v1alpha1.Node, error) {
+	existing, err := s.opts.Resources.Get(ctx, v1alpha1.KindNode, name)
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		return nil, err
+	}
+	if errors.Is(err, storage.ErrNotFound) {
+		node := &v1alpha1.Node{}
+		node.ObjectMeta.Name = name
+		applyRegistration(node, request)
+		created, err := s.opts.Resources.Create(ctx, node)
+		if err != nil {
+			return nil, err
+		}
+		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
+	}
+
+	node := existing.Object.(*v1alpha1.Node)
+	applyRegistration(node, request)
+	updated, err := s.opts.Resources.Update(ctx, node, existing.Revision)
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		return nil, err
+	}
+	if errors.Is(err, storage.ErrNotFound) {
+		// The node was deleted between read and write; recreate it.
+		node = &v1alpha1.Node{}
+		node.ObjectMeta.Name = name
+		applyRegistration(node, request)
+		created, err := s.opts.Resources.Create(ctx, node)
+		if err != nil {
+			return nil, err
+		}
+		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
+	}
+	return s.writeAgentStatus(ctx, updated.Object.(*v1alpha1.Node), request, updated.StatusRevision)
+}
+
+// writeAgentStatus stores what the agent reports about itself. Spec carries the
+// operator's intent (labels, cordon); status carries the machine.
+func (s *Service) writeAgentStatus(ctx context.Context, node *v1alpha1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1alpha1.Node, error) {
+	applyAgentStatus(node, request, s.opts.Now())
+	updated, err := s.opts.Resources.UpdateStatus(ctx, node, statusRevision)
+	if errors.Is(err, storage.ErrNotFound) {
+		return node, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return updated.Object.(*v1alpha1.Node), nil
+}
+
+// applyRegistration merges what an agent reports about its machine. Spec is
+// written by the join flow and the operator; the agent fills in what it knows
+// about itself.
+func applyRegistration(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
+	// Merge, never replace: the join flow stamped labels the scheduler reads,
+	// and the agent only adds to them.
+	if len(request.Labels) > 0 {
+		labels := node.ObjectMeta.Labels
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		maps.Copy(labels, request.Labels)
+		node.ObjectMeta.Labels = labels
+	}
+	node.Spec.Region = request.Region
+	node.Spec.Zone = request.Zone
+	node.Spec.LeaseDurationSeconds = 40
+	node.Spec.Capacity = v1alpha1.NodeCapacity{
+		CPUMillicores: request.GetCapacity().GetCpuMillicores(),
+		MemoryBytes:   request.GetCapacity().GetMemoryBytes(),
+		DiskBytes:     request.GetCapacity().GetDiskBytes(),
+		MaxWorkloads:  request.GetCapacity().GetMaxWorkloads(),
+	}
+}
+
+// applyAgentStatus fills the status half. It must run after the spec write:
+// Update blanks status by design, so capability would be lost otherwise.
+func applyAgentStatus(node *v1alpha1.Node, request *agentv1.RegisterRequest, now time.Time) {
+	node.Status.Agent = v1alpha1.AgentInfo{
+		Version:      request.AgentVersion,
+		OS:           request.Os,
+		Arch:         request.Arch,
+		JavaVersions: request.JavaVersions,
+		Runtimes:     request.Runtimes,
+	}
+	node.Status.Allocatable = node.Spec.Capacity
+	node.Status.Phase = v1alpha1.NodePhaseReady
+	node.Status.LastHeartbeatTime = v1alpha1.NewTimestamp(now)
+	node.Status.ObservedGeneration = node.ObjectMeta.Generation
+}
+
+// Connect runs one node's session until the stream ends.
+func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
+	nodeName, err := identityNodeName(stream.Context())
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	s.log.Info("agent session open", zap.String("node", nodeName))
+	defer s.log.Info("agent session closed", zap.String("node", nodeName))
+
+	// A single writer owns the stream: concurrent Send calls are not allowed.
+	out := make(chan *agentv1.ControlPlaneMessage, 64)
+	sendErr := make(chan error, 1)
+	go func() {
+		for message := range out {
+			if err := stream.Send(message); err != nil {
+				sendErr <- err
+				return
+			}
+		}
+		sendErr <- nil
+	}()
+	enqueue := func(message *agentv1.ControlPlaneMessage) {
+		select {
+		case out <- message:
+		case <-ctx.Done():
+		}
+	}
+
+	if err := s.syncDesiredState(ctx, nodeName, enqueue); err != nil {
+		return status.Errorf(codes.Internal, "initial sync: %v", err)
+	}
+	go s.watchDesiredState(ctx, nodeName, enqueue)
+	s.markNodeReady(ctx, nodeName)
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- s.receive(stream, nodeName) }()
+
+	select {
+	case err := <-errCh:
+		close(out)
+		return err
+	case err := <-sendErr:
+		cancel()
+		return err
+	case <-ctx.Done():
+		close(out)
+		return nil
+	}
+}
+
+// receive handles everything the agent sends.
+func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName string) error {
+	for {
+		message, err := stream.Recv()
+		if err != nil {
+			return err
+		}
+		switch payload := message.Message.(type) {
+		case *agentv1.AgentMessage_Heartbeat:
+			s.markNodeReady(stream.Context(), nodeName)
+		case *agentv1.AgentMessage_Status:
+			s.applyStatus(stream.Context(), nodeName, payload.Status)
+		case *agentv1.AgentMessage_AllocationEvent:
+			s.log.Warn("agent refused an allocation",
+				zap.String("node", nodeName),
+				zap.String("allocation", payload.AllocationEvent.GetAllocationName()),
+				zap.String("reason", payload.AllocationEvent.GetReason()),
+			)
+		case *agentv1.AgentMessage_LogChunk:
+			// Log streaming is T16; drop rather than fail the session.
+		}
+	}
+}
+
+// applyStatus writes the agent's view of its allocations. Only allocations
+// bound to this node are accepted, so a buggy or hostile agent cannot touch
+// another node's replicas.
+func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agentv1.StatusReport) {
+	for _, reported := range report.GetAllocations() {
+		snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindAllocation, reported.GetAllocationName())
+		if err != nil {
+			continue
+		}
+		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		if allocation.Spec.NodeName != nodeName {
+			s.log.Warn("agent reported an allocation from another node",
+				zap.String("node", nodeName),
+				zap.String("allocation", reported.GetAllocationName()),
+				zap.String("boundTo", allocation.Spec.NodeName),
+			)
+			continue
+		}
+		allocation.Status = allocationStatus(reported)
+		if _, err := s.opts.Resources.UpdateStatus(ctx, allocation, snapshot.StatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			s.log.Warn("write allocation status", zap.String("allocation", allocation.Name), zap.Error(err))
+		}
+	}
+}
+
+func allocationStatus(reported *agentv1.AllocationStatus) v1alpha1.AllocationStatus {
+	out := v1alpha1.AllocationStatus{
+		Phase:              v1alpha1.AllocationPhase(reported.GetPhase()),
+		ObservedGeneration: reported.GetObservedGeneration(),
+		PID:                reported.GetPid(),
+		WorkDir:            reported.GetWorkDir(),
+		RestartCount:       reported.GetRestartCount(),
+		LastExitCode:       reported.GetLastExitCode(),
+		LastExitReason:     reported.GetLastExitReason(),
+		AgentMessage:       reported.GetMessage(),
+	}
+	if reported.GetStartedAtUnixMillis() != 0 {
+		out.StartedAt = v1alpha1.NewTimestamp(time.UnixMilli(reported.GetStartedAtUnixMillis()))
+	}
+	if phase := out.Phase; phase != "" && phase != v1alpha1.AllocationPhaseRunning {
+		out.Conditions = v1alpha1.SetCondition(nil, v1alpha1.Condition{
+			Type:    v1alpha1.ConditionReady,
+			Status:  v1alpha1.ConditionFalse,
+			Reason:  string(phase),
+			Message: out.AgentMessage,
+		})
+	}
+	return out
+}
+
+// syncDesiredState sends every allocation currently bound to the node.
+func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) error {
+	snapshots, err := s.opts.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
+		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"territory.io/node": nodeName}},
+	})
+	if err != nil {
+		return err
+	}
+	sort.Slice(snapshots, func(i, j int) bool { return snapshots[i].Name() < snapshots[j].Name() })
+	for _, snapshot := range snapshots {
+		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		if allocation.Spec.NodeName != nodeName {
+			continue
+		}
+		message, err := allocationUpdate(allocation)
+		if err != nil {
+			return err
+		}
+		enqueue(message)
+	}
+	return nil
+}
+
+// watchDesiredState pushes later changes: new allocations, stops, deletions.
+func (s *Service) watchDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) {
+	events, stop, err := s.opts.Resources.Watch(ctx, v1alpha1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
+	if err != nil {
+		s.log.Warn("watch allocations", zap.String("node", nodeName), zap.Error(err))
+		return
+	}
+	defer stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			if event.Snapshot == nil {
+				prev, isAllocation := event.Prev.(*v1alpha1.Allocation)
+				if !isAllocation || prev.Spec.NodeName != nodeName {
+					continue
+				}
+				enqueue(&agentv1.ControlPlaneMessage{Message: &agentv1.ControlPlaneMessage_AllocationDelete{
+					AllocationDelete: &agentv1.AllocationDelete{AllocationName: prev.Name},
+				}})
+				continue
+			}
+			allocation, isAllocation := event.Snapshot.Object.(*v1alpha1.Allocation)
+			if !isAllocation || allocation.Spec.NodeName != nodeName {
+				continue
+			}
+			message, err := allocationUpdate(allocation)
+			if err != nil {
+				continue
+			}
+			enqueue(message)
+		}
+	}
+}
+
+func allocationUpdate(allocation *v1alpha1.Allocation) (*agentv1.ControlPlaneMessage, error) {
+	document, err := json.Marshal(allocation)
+	if err != nil {
+		return nil, err
+	}
+	return &agentv1.ControlPlaneMessage{Message: &agentv1.ControlPlaneMessage_AllocationUpdate{
+		AllocationUpdate: &agentv1.AllocationUpdate{
+			AllocationJson: document,
+			Generation:     allocation.ObjectMeta.Generation,
+		},
+	}}, nil
+}
+
+// markNodeReady records a heartbeat: the lease is the agent's liveness signal,
+// and the node controller turns it into a phase.
+func (s *Service) markNodeReady(ctx context.Context, nodeName string) {
+	snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindNode, nodeName)
+	if err != nil {
+		return
+	}
+	node := snapshot.Object.(*v1alpha1.Node)
+	node.Status.LastHeartbeatTime = v1alpha1.NewTimestamp(s.opts.Now())
+	node.Status.Phase = v1alpha1.NodePhaseReady
+	node.Status.Conditions = v1alpha1.SetCondition(node.Status.Conditions, v1alpha1.Condition{
+		Type:    v1alpha1.ConditionAgentConnected,
+		Status:  v1alpha1.ConditionTrue,
+		Reason:  "SessionOpen",
+		Message: "the agent stream is open",
+	})
+	if _, err := s.opts.Resources.UpdateStatus(ctx, node, snapshot.StatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		s.log.Warn("renew node lease", zap.String("node", nodeName), zap.Error(err))
+	}
+}
+
+// identityNodeName is the node this connection is authenticated as.
+func identityNodeName(ctx context.Context) (string, error) {
+	peerInfo, ok := peer.FromContext(ctx)
+	if ok && peerInfo.AuthInfo != nil {
+		if tlsInfo, isTLS := peerInfo.AuthInfo.(credentials.TLSInfo); isTLS {
+			for _, cert := range tlsInfo.State.PeerCertificates {
+				if name, found := strings.CutPrefix(cert.Subject.CommonName, "system:node:"); found {
+					return name, nil
+				}
+			}
+		}
+	}
+	return "", status.Error(codes.Unauthenticated, "agent connections must present a system:node:<name> certificate")
+}

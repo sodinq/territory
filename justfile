@@ -48,9 +48,19 @@ fmt:
 # Everything CI runs.
 verify: fmt-check vet test
 
-# Regenerate protobuf code (needs buf; see proto/README.md).
+# Install the proto toolchain into GOBIN (buf, protoc-gen-go, protoc-gen-go-grpc).
+tools:
+    go install github.com/bufbuild/buf/cmd/buf@latest
+    go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+
+# Regenerate protobuf code. gen/ is generated, never edited.
 proto:
     buf generate
+
+# Check the proto definitions and that generated code is current.
+proto-check:
+    buf lint
 
 # Fail when generated proto code is stale.
 verify-proto:

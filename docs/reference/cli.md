@@ -175,6 +175,29 @@ Installing a service unit is not part of this build.
 The join endpoint authenticates with the token only: a node has no certificate
 yet. Everything else on the API requires one.
 
+## `territory-agent`
+
+Not part of `trctl`; shipped as its own binary.
+
+```
+territory-agent --control-plane <endpoint> [--cert <path>] [--key <path>] [--ca <path>] [--data-dir <path>]
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--control-plane` | — (required) | gRPC endpoint of the agent service, e.g. `cp1:9444`. |
+| `--cert`, `--key` | `/etc/territory/pki/agent.crt`, `.key` | Node certificate from `trctl join`. |
+| `--ca` | `/etc/territory/pki/ca.crt` | CA bundle used to verify the control plane. |
+| `--data-dir` | `/var/lib/territory` | Workload directories, artifacts, runtimes. |
+| `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
+| `--labels k=v,...` | — | Node labels; the scheduler uses them. |
+| `--cpu`, `--memory` | detected / unknown | Advertised capacity. |
+| `--heartbeat-interval`, `--lease-duration` | `10s`, `40s` | Lease renewal and expiry. |
+| `--insecure` | `false` | Plaintext gRPC to the control plane. Dev only. |
+
+The agent reconnects with jittered backoff (1s doubling to 60s) and re-registers
+on every reconnect.
+
 ## Cluster lifecycle commands
 
 | Command | Status |

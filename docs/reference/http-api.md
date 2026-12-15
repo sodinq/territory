@@ -168,6 +168,24 @@ Exposed on `/metrics`, labelled by route pattern (never by object name):
 | `territory_apiserver_request_duration_seconds` | histogram | `method`, `pattern` |
 | `territory_apiserver_active_watches` | gauge | — |
 
+## Agent session
+
+Agents do not use the HTTP API for the control loop. They dial `:9444` with
+mTLS and hold one bidirectional gRPC stream (`territory.agent.v1.AgentService`):
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| agent → control plane | `Heartbeat` | Lease renewal; small and frequent so a failed status write cannot make the node look dead. |
+| agent → control plane | `StatusReport` | Per-allocation phase, PID, restart count, last exit. |
+| agent → control plane | `AllocationEvent` | Refused an allocation, with a reason. |
+| control plane → agent | `AllocationUpdate` | The complete Allocation object as JSON. |
+| control plane → agent | `AllocationDelete` | Stop and release the replica. |
+
+A session starts with a full sync of the node's allocations, then a watch.
+The certificate's CN must be `system:node:<name>`; the control plane refuses a
+session that presents another node's identity, and refuses status writes for
+allocations bound to a different node.
+
 ## Object shapes
 
 See [Objects](objects.md) for every kind, its status fields and phases, and

@@ -5,9 +5,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,6 +17,11 @@ import (
 
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/agentsession"
 
 	"github.com/sodinq/territory/internal/apiserver"
 	"github.com/sodinq/territory/internal/config"
@@ -36,18 +43,19 @@ func main() {
 }
 
 type options struct {
-	configFile string
-	listen     string
-	etcdAddrs  []string
-	dev        bool
-	insecure   bool
-	tlsCert    string
-	tlsKey     string
-	clientCA   string
-	pkiDir     string
-	logLevel   string
-	logFormat  string
-	noAPI      bool
+	configFile  string
+	listen      string
+	etcdAddrs   []string
+	dev         bool
+	insecure    bool
+	tlsCert     string
+	tlsKey      string
+	clientCA    string
+	pkiDir      string
+	agentListen string
+	logLevel    string
+	logFormat   string
+	noAPI       bool
 }
 
 func newRootCommand() *cobra.Command {
@@ -78,6 +86,7 @@ which is the fastest way to try territory and requires no etcd.`,
 	flags.StringVar(&opts.tlsKey, "tls-key", "", "API server private key")
 	flags.StringVar(&opts.clientCA, "client-ca", "", "CA that must have signed client certificates")
 	flags.StringVar(&opts.pkiDir, "pki-dir", "/etc/territory/pki", "cluster CA directory (enables join and RBAC)")
+	flags.StringVar(&opts.agentListen, "agent-listen", ":9444", "gRPC listen address for node agents (empty disables the agent service)")
 	flags.StringVar(&opts.logLevel, "log-level", "info", "log level: debug, info, warn, error")
 	flags.StringVar(&opts.logFormat, "log-format", "text", "log format: text or json")
 	flags.BoolVar(&opts.noAPI, "no-api", false, "run controllers only (no API server)")
@@ -156,6 +165,22 @@ func run(parent context.Context, opts *options) error {
 				errCh <- fmt.Errorf("api server: %w", err)
 			}
 		}()
+	}
+
+	if opts.agentListen != "" {
+		grpcServer, listener, err := startAgentService(cfg, opts, resources, logger)
+		if err != nil {
+			return err
+		}
+		if listener != nil {
+			go func() {
+				logger.Info("agent service listening", zap.String("addr", listener.Addr().String()))
+				if err := grpcServer.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+					errCh <- fmt.Errorf("agent service: %w", err)
+				}
+			}()
+			defer grpcServer.Stop()
+		}
 	}
 
 	select {
@@ -266,6 +291,45 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 	return !hasCerts
 }
 
+// startAgentService serves the gRPC session node agents connect to. It needs
+// the cluster CA: an agent authenticates with the certificate `trctl join`
+// issued, so there is nothing to verify without one.
+func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, error) {
+	ca, err := pki.LoadCAFromDir(opts.pkiDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			logger.Info("no cluster CA; agent service disabled", zap.String("pkiDir", opts.pkiDir))
+			return nil, nil, nil
+		}
+		return nil, nil, err
+	}
+	serverCert, serverKey := tlsFiles(cfg, opts)
+	if serverCert == "" || serverKey == "" {
+		logger.Info("no serving certificate; agent service disabled")
+		return nil, nil, nil
+	}
+	certificate, err := tls.LoadX509KeyPair(serverCert, serverKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
+	}
+	service, err := agentsession.New(agentsession.Options{Resources: resources, Logger: logger})
+	if err != nil {
+		return nil, nil, err
+	}
+	grpcServer := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{certificate},
+		ClientCAs:    ca.Pool(),
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		MinVersion:   tls.VersionTLS13,
+	})))
+	agentv1.RegisterAgentServiceServer(grpcServer, service)
+	listener, err := net.Listen("tcp", opts.agentListen)
+	if err != nil {
+		return nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
+	}
+	return grpcServer, listener, nil
+}
+
 // loadCA reads the cluster CA when one has been initialised. A missing CA is
 // not an error: a dev cluster has no identities and runs without join or RBAC.
 func loadCA(opts *options, logger *zap.Logger) (*pki.CA, error) {
@@ -278,6 +342,17 @@ func loadCA(opts *options, logger *zap.Logger) (*pki.CA, error) {
 		return nil, err
 	}
 	return ca, nil
+}
+
+// tlsFiles resolves the serving certificate from flags, then config.
+func tlsFiles(cfg *config.Cluster, opts *options) (cert, key string) {
+	if opts.tlsCert != "" && opts.tlsKey != "" {
+		return opts.tlsCert, opts.tlsKey
+	}
+	if server := cfg.Cluster.Server; server != nil {
+		return server.TLSCert, server.TLSKey
+	}
+	return "", ""
 }
 
 func tlsOptions(cfg *config.Cluster, opts *options) *apiserver.TLSConfig {

@@ -1,0 +1,246 @@
+package agentsession
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"net"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/test/bufconn"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/pki"
+	"github.com/sodinq/territory/internal/resource"
+	"github.com/sodinq/territory/internal/storage"
+)
+
+type sessionFixture struct {
+	ca     *pki.CA
+	client *resource.Client
+	server *grpc.Server
+	dial   func(t *testing.T, nodeName string) agentv1.AgentServiceClient
+}
+
+// newSessionFixture wires the real service over an in-memory connection with
+// real certificates, so the identity check is exercised rather than mocked.
+func newSessionFixture(t *testing.T) *sessionFixture {
+	t.Helper()
+	store := storage.NewMemStore()
+	t.Cleanup(func() { _ = store.Close() })
+	client := resource.NewClient(store)
+
+	ca, err := pki.NewCA("territory-test")
+	if err != nil {
+		t.Fatalf("NewCA: %v", err)
+	}
+	serverCert, err := ca.Issue(pki.IssueOptions{
+		CommonName:  "cp1",
+		Usage:       x509.ExtKeyUsageServerAuth,
+		DNSNames:    []string{"cp1"},
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+	})
+	if err != nil {
+		t.Fatalf("Issue server: %v", err)
+	}
+	service, err := New(Options{Resources: client, HeartbeatInterval: time.Second, LeaseDuration: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	serverTLS := &tls.Config{
+		Certificates: []tls.Certificate{mustKeyPair(t, serverCert)},
+		ClientCAs:    ca.Pool(),
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		MinVersion:   tls.VersionTLS13,
+	}
+	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(serverTLS)))
+	agentv1.RegisterAgentServiceServer(server, service)
+
+	listener := bufconn.Listen(1 << 20)
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(server.Stop)
+
+	f := &sessionFixture{ca: ca, client: client, server: server}
+	f.dial = func(t *testing.T, nodeName string) agentv1.AgentServiceClient {
+		t.Helper()
+		nodeCert, err := ca.Issue(pki.IssueOptions{
+			CommonName:    "system:node:" + nodeName,
+			Organizations: []string{"system:nodes"},
+			Usage:         x509.ExtKeyUsageClientAuth,
+		})
+		if err != nil {
+			t.Fatalf("Issue node: %v", err)
+		}
+		connection, err := grpc.NewClient("passthrough:///bufconn",
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+				return listener.DialContext(ctx)
+			}),
+			grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+				Certificates: []tls.Certificate{mustKeyPair(t, nodeCert)},
+				RootCAs:      ca.Pool(),
+				ServerName:   "cp1",
+				MinVersion:   tls.VersionTLS13,
+			})),
+		)
+		if err != nil {
+			t.Fatalf("NewClient: %v", err)
+		}
+		t.Cleanup(func() { _ = connection.Close() })
+		return agentv1.NewAgentServiceClient(connection)
+	}
+	return f
+}
+
+func mustKeyPair(t *testing.T, certificate *pki.Certificate) tls.Certificate {
+	t.Helper()
+	pair, err := tls.X509KeyPair(certificate.CertPEM, certificate.KeyPEM)
+	if err != nil {
+		t.Fatalf("X509KeyPair: %v", err)
+	}
+	return pair
+}
+
+func registerRequest(nodeName string) *agentv1.RegisterRequest {
+	return &agentv1.RegisterRequest{
+		NodeName:     nodeName,
+		AgentVersion: "test",
+		Os:           "linux",
+		Arch:         "amd64",
+		Region:       "cn",
+		Capacity:     &agentv1.Capacity{CpuMillicores: 8000, MemoryBytes: 16 << 30},
+		Runtimes:     []string{"minecraft.paper"},
+	}
+}
+
+func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+
+	response, err := client.Register(t.Context(), registerRequest("node-01"))
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if response.GetLeaseDurationSeconds() != 5 || response.GetHeartbeatIntervalMillis() != 1000 {
+		t.Errorf("intervals = %ds/%dms", response.GetLeaseDurationSeconds(), response.GetHeartbeatIntervalMillis())
+	}
+
+	snapshot, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-01")
+	if err != nil {
+		t.Fatalf("node not registered: %v", err)
+	}
+	node := snapshot.Object.(*v1alpha1.Node)
+	if node.Spec.Capacity.CPUMillicores != 8000 {
+		t.Errorf("capacity = %+v", node.Spec.Capacity)
+	}
+	if len(node.Status.Agent.Runtimes) != 1 || node.Status.Agent.Runtimes[0] != "minecraft.paper" {
+		t.Errorf("runtimes = %v, want minecraft.paper", node.Status.Agent.Runtimes)
+	}
+	if node.Status.Phase != v1alpha1.NodePhaseReady {
+		t.Errorf("phase = %q, want Ready", node.Status.Phase)
+	}
+	if node.Status.LastHeartbeatTime == nil {
+		t.Error("no heartbeat recorded")
+	}
+}
+
+func TestRegisterRefusesAnotherNode(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	if _, err := client.Register(t.Context(), registerRequest("node-02")); err == nil {
+		t.Fatal("a node-01 certificate registered node-02")
+	}
+}
+
+func TestConnectPushesBoundAllocations(t *testing.T) {
+	f := newSessionFixture(t)
+	if _, err := f.dial(t, "node-01").Register(t.Context(), registerRequest("node-01")); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	allocation := testAllocation(t, "survival-0", "node-01")
+	if _, err := f.client.Create(t.Context(), allocation); err != nil {
+		t.Fatalf("create allocation: %v", err)
+	}
+
+	stream, err := f.dial(t, "node-01").Connect(t.Context())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	update, err := stream.Recv()
+	if err != nil {
+		t.Fatalf("Recv: %v", err)
+	}
+	payload := update.GetAllocationUpdate()
+	if payload == nil {
+		t.Fatalf("first message = %T, want an allocation update", update.Message)
+	}
+	if payload.GetAllocationJson() == nil {
+		t.Fatal("allocation update is empty")
+	}
+}
+
+func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
+	f := newSessionFixture(t)
+	if _, err := f.dial(t, "node-01").Register(t.Context(), registerRequest("node-01")); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	own := testAllocation(t, "survival-0", "node-01")
+	foreign := testAllocation(t, "survival-1", "node-02")
+	for _, allocation := range []*v1alpha1.Allocation{own, foreign} {
+		if _, err := f.client.Create(t.Context(), allocation); err != nil {
+			t.Fatalf("create allocation: %v", err)
+		}
+	}
+
+	stream, err := f.dial(t, "node-01").Connect(t.Context())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if _, err := stream.Recv(); err != nil {
+		t.Fatalf("initial sync: %v", err)
+	}
+	err = stream.Send(&agentv1.AgentMessage{Message: &agentv1.AgentMessage_Status{Status: &agentv1.StatusReport{
+		Allocations: []*agentv1.AllocationStatus{
+			{AllocationName: "survival-0", Phase: "Running", Pid: 42},
+			{AllocationName: "survival-1", Phase: "Failed", Message: "should be refused"},
+		},
+	}}})
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		snapshot, err := f.client.Get(t.Context(), v1alpha1.KindAllocation, "survival-0")
+		if err == nil && snapshot.Object.(*v1alpha1.Allocation).Status.PID == 42 {
+			foreignSnapshot, err := f.client.Get(t.Context(), v1alpha1.KindAllocation, "survival-1")
+			if err != nil {
+				t.Fatalf("get foreign allocation: %v", err)
+			}
+			if phase := foreignSnapshot.Object.(*v1alpha1.Allocation).Status.Phase; phase != "" {
+				t.Errorf("foreign allocation was written by this agent: phase %q", phase)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("allocation status was never written")
+}
+
+func testAllocation(t *testing.T, name, nodeName string) *v1alpha1.Allocation {
+	t.Helper()
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = name
+	allocation.ObjectMeta.Labels = map[string]string{
+		"territory.io/node":     nodeName,
+		"territory.io/workload": "survival",
+	}
+	allocation.Spec.WorkloadName = "survival"
+	allocation.Spec.NodeName = nodeName
+	allocation.Spec.Runtime = "minecraft.paper"
+	return allocation
+}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -245,6 +246,18 @@ type AllocationStatus struct {
 	StartedAt    time.Time
 	ExitCode     int32
 	Message      string
+}
+
+// Names lists the allocations the supervisor is tracking.
+func (s *Supervisor) Names() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := make([]string, 0, len(s.instances))
+	for name := range s.instances {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 func (s *Supervisor) WorkDir(allocationName string) string {
