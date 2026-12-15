@@ -144,6 +144,14 @@ func run(parent context.Context, opts *options) error {
 		}
 	}()
 
+	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, logger)
+	if err != nil {
+		return err
+	}
+	if agentListener != nil {
+		defer grpcServer.Stop()
+	}
+
 	if !opts.noAPI {
 		ca, err := loadCA(opts, logger)
 		if err != nil {
@@ -156,6 +164,7 @@ func run(parent context.Context, opts *options) error {
 			Insecure:  isPlaintext(cfg, opts),
 			TLS:       tlsOptions(cfg, opts),
 			PKI:       ca,
+			Logs:      agentLogs,
 		})
 		if err != nil {
 			return err
@@ -167,20 +176,13 @@ func run(parent context.Context, opts *options) error {
 		}()
 	}
 
-	if opts.agentListen != "" {
-		grpcServer, listener, err := startAgentService(cfg, opts, resources, logger)
-		if err != nil {
-			return err
-		}
-		if listener != nil {
-			go func() {
-				logger.Info("agent service listening", zap.String("addr", listener.Addr().String()))
-				if err := grpcServer.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-					errCh <- fmt.Errorf("agent service: %w", err)
-				}
-			}()
-			defer grpcServer.Stop()
-		}
+	if agentListener != nil {
+		go func() {
+			logger.Info("agent service listening", zap.String("addr", agentListener.Addr().String()))
+			if err := grpcServer.Serve(agentListener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+				errCh <- fmt.Errorf("agent service: %w", err)
+			}
+		}()
 	}
 
 	select {
@@ -294,27 +296,32 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 // startAgentService serves the gRPC session node agents connect to. It needs
 // the cluster CA: an agent authenticates with the certificate `trctl join`
 // issued, so there is nothing to verify without one.
-func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, error) {
+// startAgentService builds the gRPC service node agents connect to. The
+// returned LogSource backs the HTTP logs endpoint, so both read one buffer.
+func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, apiserver.LogSource, error) {
+	if opts.agentListen == "" {
+		return nil, nil, nil, nil
+	}
 	ca, err := pki.LoadCAFromDir(opts.pkiDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			logger.Info("no cluster CA; agent service disabled", zap.String("pkiDir", opts.pkiDir))
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	serverCert, serverKey := tlsFiles(cfg, opts)
 	if serverCert == "" || serverKey == "" {
 		logger.Info("no serving certificate; agent service disabled")
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	certificate, err := tls.LoadX509KeyPair(serverCert, serverKey)
 	if err != nil {
-		return nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
+		return nil, nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
 	}
 	service, err := agentsession.New(agentsession.Options{Resources: resources, Logger: logger})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	grpcServer := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{
 		Certificates: []tls.Certificate{certificate},
@@ -325,9 +332,9 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	agentv1.RegisterAgentServiceServer(grpcServer, service)
 	listener, err := net.Listen("tcp", opts.agentListen)
 	if err != nil {
-		return nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
+		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
-	return grpcServer, listener, nil
+	return grpcServer, listener, service.Logs(), nil
 }
 
 // loadCA reads the cluster CA when one has been initialised. A missing CA is

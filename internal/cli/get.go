@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -159,21 +158,6 @@ func newDeleteCommand(opts *Options) *cobra.Command {
 			}
 			fmt.Fprintf(opts.Out, "%s %q deleted\n", strings.ToLower(info.Kind), args[1])
 			return nil
-		},
-	}
-}
-
-func newLogsCommand(opts *Options) *cobra.Command {
-	return &cobra.Command{
-		Use:   "logs <workload>",
-		Short: "Stream a workload's server logs",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(*cobra.Command, []string) error {
-			// TODO(T16): stream logs from the agent that owns the
-			// allocation through the API server. Until the agent log
-			// endpoint exists, read them on the node:
-			//   tail -f /var/lib/territory/workloads/<allocation>/logs/latest.log
-			return errors.New("logs: not implemented yet (T16); see docs/explanation/roadmap.md")
 		},
 	}
 }

@@ -38,6 +38,7 @@ type Service struct {
 
 	opts Options
 	log  *zap.Logger
+	logs *LogStore
 }
 
 func New(opts Options) (*Service, error) {
@@ -57,7 +58,7 @@ func New(opts Options) (*Service, error) {
 	if log == nil {
 		log = zap.NewNop()
 	}
-	return &Service{opts: opts, log: log}, nil
+	return &Service{opts: opts, log: log, logs: newLogStore()}, nil
 }
 
 // Register creates or refreshes the Node behind the caller's certificate. The
@@ -263,7 +264,7 @@ func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName st
 				zap.String("reason", payload.AllocationEvent.GetReason()),
 			)
 		case *agentv1.AgentMessage_LogChunk:
-			// Log streaming is T16; drop rather than fail the session.
+			s.logs.Append(payload.LogChunk.GetAllocationName(), payload.LogChunk.GetData())
 		}
 	}
 }
@@ -390,6 +391,9 @@ func allocationUpdate(allocation *v1alpha1.Allocation) (*agentv1.ControlPlaneMes
 		},
 	}}, nil
 }
+
+// Logs is the recent output of every allocation, for `trctl logs`.
+func (s *Service) Logs() *LogStore { return s.logs }
 
 // renewLease writes the node's heartbeat. It touches one small document, so
 // a renewal never contends with the controller writing Node.status.

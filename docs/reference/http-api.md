@@ -70,6 +70,7 @@ reachable).
 | `DELETE` | `/{plural}/{name}` | Delete. |
 | `GET` | `/{plural}/{name}/status` | Read the status subresource (same body as the full object). |
 | `PUT` | `/{plural}/{name}/status` | Write the status subresource. |
+| `GET` | `/allocations/{name}/logs` | Server output as plain text (`?tail=N`, `&follow=true`). |
 
 `{plural}` is one of `nodes`, `workloads`, `allocations`, `extensions`,
 `bootstraptokens`, `resourcedefinitions`.

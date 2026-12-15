@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	goruntime "runtime"
 	"time"
@@ -66,6 +67,7 @@ type Agent struct {
 	super      *supervisor.Supervisor
 	log        *zap.Logger
 	now        func() time.Time
+	logs       chan logChunk
 	started    time.Time
 }
 
@@ -107,12 +109,14 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	if log == nil {
 		log = zap.NewNop()
 	}
+	logs := make(chan logChunk, 256)
 	sup := opts.Supervisor
 	if sup == nil {
 		built, err := supervisor.New(supervisor.Options{
-			Runtimes: runtimes,
-			DataDir:  cfg.DataDir,
-			Logger:   log,
+			Runtimes:  runtimes,
+			DataDir:   cfg.DataDir,
+			Logger:    log,
+			LogWriter: func(allocationName string) io.Writer { return logSink{chunks: logs, allocation: allocationName} },
 		})
 		if err != nil {
 			return nil, err
@@ -130,8 +134,32 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		super:      sup,
 		log:        log,
 		now:        now,
+		logs:       logs,
 		started:    now(),
 	}, nil
+}
+
+// logChunk is one piece of an allocation's output on its way to the control
+// plane.
+type logChunk struct {
+	allocation string
+	data       []byte
+}
+
+// logSink turns process output into logChunks. It never blocks the server
+// process: when the session cannot keep up, chunks are dropped rather than
+// stalling the game server.
+type logSink struct {
+	chunks     chan logChunk
+	allocation string
+}
+
+func (s logSink) Write(p []byte) (int, error) {
+	select {
+	case s.chunks <- logChunk{allocation: s.allocation, data: append([]byte(nil), p...)}:
+	default:
+	}
+	return len(p), nil
 }
 
 // newInstanceID identifies this agent process, so a restart is not mistaken

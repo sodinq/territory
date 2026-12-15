@@ -56,6 +56,7 @@ func (a *Agent) runSession(ctx context.Context) error {
 	defer cancel()
 	go a.heartbeat(sessionCtx, stream, time.Duration(response.GetHeartbeatIntervalMillis())*time.Millisecond)
 	go a.reportStatus(sessionCtx, stream)
+	go a.forwardLogs(sessionCtx, stream)
 	go a.consume(sessionCtx, stream)
 
 	<-sessionCtx.Done()
@@ -183,6 +184,26 @@ func (a *Agent) consume(ctx context.Context, stream agentv1.AgentService_Connect
 			_ = stream.Send(&agentv1.AgentMessage{Message: &agentv1.AgentMessage_Heartbeat{
 				Heartbeat: &agentv1.Heartbeat{NodeName: a.cfg.NodeName, SentAtUnixMillis: a.now().UnixMilli()},
 			}})
+		}
+	}
+}
+
+// forwardLogs ships process output to the control plane as it is written.
+func (a *Agent) forwardLogs(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case chunk := <-a.logs:
+			err := stream.Send(&agentv1.AgentMessage{Message: &agentv1.AgentMessage_LogChunk{LogChunk: &agentv1.LogChunk{
+				AllocationName:      chunk.allocation,
+				Stream:              "server",
+				Data:                chunk.data,
+				TimestampUnixMillis: a.now().UnixMilli(),
+			}}})
+			if err != nil {
+				return
+			}
 		}
 	}
 }

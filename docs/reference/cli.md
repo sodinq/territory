@@ -118,11 +118,23 @@ concurrent change is reported instead of overwritten. Prints
 ## `trctl logs`
 
 ```
-trctl logs <workload> [-f] [--tail <n>]
+trctl logs <workload> [-f] [--tail <n>] [--allocation <name>]
 ```
 
-Not implemented. Fails with a pointer to the task; until then, read
-`/var/lib/territory/workloads/<allocation>/logs/` on the node.
+Prints a workload's server output, resolving its lowest-ordinal allocation
+unless `--allocation` names one.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-f, --follow` | `false` | Keep streaming new output. |
+| `--tail <n>` | `200` | Lines of history to print first. `0` means the whole buffer. |
+| `--allocation <name>` | — | Read this allocation instead of resolving the workload. |
+
+The history is the control plane's buffer (256 KiB per allocation, the newest
+lines kept), fed by the agent as the server writes. A server that has produced
+no output yet, or an allocation that has never reached an agent, prints
+nothing. Output stops if the follower falls more than 64 chunks behind; run the
+command again to catch up.
 
 ## `trctl version`
 

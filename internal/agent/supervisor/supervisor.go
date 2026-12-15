@@ -47,6 +47,9 @@ type Options struct {
 	MaxBackoff     time.Duration
 	// Now overrides the clock, for tests.
 	Now func() time.Time
+	// LogWriter, when set, returns an extra destination for an allocation's
+	// output. Returning nil means "file only".
+	LogWriter func(allocationName string) io.Writer
 }
 
 type instance struct {
@@ -198,8 +201,15 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	cmd := exec.Command(inst.launch.Command[0], inst.launch.Command[1:]...) //nolint:gosec // the command comes from the runtime, not from user input
 	cmd.Dir = inst.launch.Dir
 	cmd.Env = inst.launch.Env
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
+	writers := []io.Writer{logFile}
+	if s.opts.LogWriter != nil {
+		if extra := s.opts.LogWriter(name); extra != nil {
+			writers = append(writers, extra)
+		}
+	}
+	output := io.MultiWriter(writers...)
+	cmd.Stdout = output
+	cmd.Stderr = output
 	cmd.SysProcAttr = processGroupAttr()
 	cmd.WaitDelay = s.stopGrace
 	if err := cmd.Start(); err != nil {

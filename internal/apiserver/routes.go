@@ -26,6 +26,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT "+apiPrefix+"/{plural}/{name}", s.handleUpdate)
 	s.mux.HandleFunc("DELETE "+apiPrefix+"/{plural}/{name}", s.handleDelete)
 	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}/{name}/status", s.handleGet)
+	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}/{name}/logs", s.handleLogs)
 	s.mux.HandleFunc("PUT "+apiPrefix+"/{plural}/{name}/status", s.handlePutStatus)
 
 	s.mux.HandleFunc("/", s.handleNotFound)

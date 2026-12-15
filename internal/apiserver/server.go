@@ -32,6 +32,9 @@ type Options struct {
 	Insecure            bool
 	AllowInsecureRemote bool
 	TLS                 *TLSConfig
+	// Logs is the agents' log buffer, served on the allocation logs endpoint.
+	// Nil disables that endpoint.
+	Logs LogSource
 	// PKI issues node certificates during join. Without it the join endpoint
 	// is disabled and RBAC cannot be enforced, so the server falls back to
 	// AllowAll - dev mode only.

@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,11 +33,13 @@ import (
 // helperModeEnv tells the test binary to act as a Minecraft server.
 const helperModeEnv = "TERRITORY_E2E_HELPER"
 
-// TestHelperServer is the child process: it lingers until it is stopped.
+// TestHelperServer is the child process: it prints one line, then lingers
+// until it is stopped.
 func TestHelperServer(t *testing.T) {
 	if os.Getenv(helperModeEnv) == "" {
 		return
 	}
+	fmt.Println("helper server started")
 	for {
 		time.Sleep(time.Second)
 	}
@@ -61,6 +65,7 @@ func (fakeRuntime) Cleanup(context.Context, runtime.CleanupRequest) error { retu
 
 type cluster struct {
 	resources *resource.Client
+	logs      *agentsession.LogStore
 }
 
 // startCluster brings up the control plane in-process: controllers, scheduler
@@ -170,7 +175,7 @@ func startCluster(t *testing.T) *cluster {
 	}
 	go func() { _ = nodeAgent.Run(ctx) }()
 
-	return &cluster{resources: resources}
+	return &cluster{resources: resources, logs: service.Logs()}
 }
 
 // workload builds a one-replica workload on the fake runtime.
@@ -242,6 +247,9 @@ func TestApplyRunRestartDelete(t *testing.T) {
 		t.Fatalf("restart count before any crash = %d", first.Status.RestartCount)
 	}
 	t.Logf("server running: pid=%d workDir=%s", first.Status.PID, first.Status.WorkDir)
+	waitFor(t, "the server output to reach the control plane", func() bool {
+		return strings.Contains(string(c.logs.Tail("survival-0", 50)), "helper server started")
+	})
 
 	// Kill the server the way a crash would; the supervisor must bring it back.
 	process, err := os.FindProcess(int(first.Status.PID))

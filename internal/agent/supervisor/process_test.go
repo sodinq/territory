@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -203,6 +204,48 @@ func TestRestartPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestLogWriterSeesTheSameOutputAsTheFile(t *testing.T) {
+	registry := runtime.NewRegistry()
+	if err := registry.Register(&fakeRuntime{spec: helperSpec("print")}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	seen := make(chan string, 4)
+	supervisor, err := New(Options{
+		Runtimes: registry,
+		DataDir:  t.TempDir(),
+		Logger:   zap.NewNop(),
+		LogWriter: func(string) io.Writer {
+			return writerFunc(func(p []byte) (int, error) {
+				seen <- string(p)
+				return len(p), nil
+			})
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := supervisor.Ensure(t.Context(), testAllocation("survival-0", v1alpha1.RestartNever)); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	deadline := time.After(3 * time.Second)
+	var collected strings.Builder
+	for {
+		select {
+		case output := <-seen:
+			collected.WriteString(output)
+			if strings.Contains(collected.String(), "hello from the fake server") {
+				return
+			}
+		case <-deadline:
+			t.Fatalf("log writer saw %q, want the server's output", collected.String())
+		}
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func TestForgetStopsAndCleansUp(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("sleep"))
