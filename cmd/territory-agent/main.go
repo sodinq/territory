@@ -101,7 +101,11 @@ func run(parent context.Context, opts *options) error {
 	}
 
 	runtimes := runtime.NewRegistry()
-	if err := runtimes.Register(&paper.Runtime{}); err != nil {
+	paperRuntime := &paper.Runtime{
+		Downloader:  paper.NewDownloader(),
+		JavaLocator: paper.NewJavaLocator(),
+	}
+	if err := runtimes.Register(paperRuntime); err != nil {
 		return err
 	}
 

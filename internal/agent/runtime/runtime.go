@@ -33,7 +33,10 @@ type LaunchSpec struct {
 	// Env is the complete environment; it replaces the agent's
 	// environment rather than extending it, so a runtime cannot leak agent
 	// credentials into a game server.
-	Env          []string
+	Env []string
+	// ReadyAddress, when set (host:port), is dialled until it accepts: the
+	// process counts as serving once the port is open, not once it forked.
+	ReadyAddress string
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
 	Artifacts    []Artifact

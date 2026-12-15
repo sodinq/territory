@@ -23,6 +23,7 @@ type AllocationSpec struct {
 	Server             ServerSpec                      `json:"server,omitempty"`
 	Resources          ResourceRequirements            `json:"resources,omitempty"`
 	Network            NetworkSpec                     `json:"network,omitempty"`
+	Restart            RestartPolicy                   `json:"restart,omitempty"`
 	Extensions         map[string]ExtensionRequirement `json:"extensions,omitempty"`
 	Stop               bool                            `json:"stop,omitzero"`
 }

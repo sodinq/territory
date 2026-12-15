@@ -235,6 +235,7 @@ func NewAllocation(workload *v1alpha1.Workload, decision Decision) *v1alpha1.All
 		Server:             workload.Spec.Server,
 		Resources:          workload.Spec.Resources,
 		Network:            workload.Spec.Network,
+		Restart:            workload.Spec.Restart,
 		Extensions:         workload.Spec.Extensions,
 	}
 	allocation.Status.Phase = v1alpha1.AllocationPhasePending
