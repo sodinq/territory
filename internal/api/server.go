@@ -1,7 +1,7 @@
-// Package apiserver serves the territory API: JSON over HTTP for users and the
+// Package api serves the territory API: JSON over HTTP for users and the
 // CLI, backed by internal/resource. Handlers are uniform over the kind
 // registry, so a new kind needs no handler changes.
-package apiserver
+package api
 
 import (
 	"context"
@@ -69,19 +69,19 @@ type Server struct {
 
 func New(opts Options) (*Server, error) {
 	if opts.Resources == nil {
-		return nil, errors.New("apiserver: Resources is required")
+		return nil, errors.New("api: Resources is required")
 	}
 	if opts.Addr == "" {
 		opts.Addr = DefaultAddr
 	}
 	if opts.Insecure && opts.TLS != nil {
-		return nil, errors.New("apiserver: Insecure and TLS are mutually exclusive")
+		return nil, errors.New("api: Insecure and TLS are mutually exclusive")
 	}
 	if !opts.Insecure && opts.TLS == nil {
-		return nil, errors.New("apiserver: TLS is required unless Insecure is set")
+		return nil, errors.New("api: TLS is required unless Insecure is set")
 	}
 	if opts.Insecure && !opts.AllowInsecureRemote && !isLoopbackAddr(opts.Addr) {
-		return nil, fmt.Errorf("apiserver: refusing plaintext HTTP on %q: loopback only, or set AllowInsecureRemote", opts.Addr)
+		return nil, fmt.Errorf("api: refusing plaintext HTTP on %q: loopback only, or set AllowInsecureRemote", opts.Addr)
 	}
 	authz := opts.Authorizer
 	if authz == nil {
@@ -137,7 +137,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	listener, err := net.Listen("tcp", s.opts.Addr)
 	if err != nil {
-		return fmt.Errorf("apiserver: listen %s: %w", s.opts.Addr, err)
+		return fmt.Errorf("api: listen %s: %w", s.opts.Addr, err)
 	}
 	scheme := "https"
 	if s.opts.Insecure {
@@ -173,7 +173,7 @@ func (s *Server) Run(ctx context.Context) error {
 	defer cancel()
 	s.log.Info("api server shutting down")
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("apiserver: shutdown: %w", err)
+		return fmt.Errorf("api: shutdown: %w", err)
 	}
 	return <-errCh
 }
@@ -182,7 +182,7 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 	cfg := s.opts.TLS
 	cert, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile)
 	if err != nil {
-		return nil, fmt.Errorf("apiserver: load serving certificate: %w", err)
+		return nil, fmt.Errorf("api: load serving certificate: %w", err)
 	}
 	minVersion := cfg.MinVersion
 	if minVersion == 0 {
@@ -195,11 +195,11 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 	if cfg.ClientCAFile != "" {
 		pem, err := os.ReadFile(cfg.ClientCAFile)
 		if err != nil {
-			return nil, fmt.Errorf("apiserver: read client CA: %w", err)
+			return nil, fmt.Errorf("api: read client CA: %w", err)
 		}
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("apiserver: client CA %s contains no certificates", cfg.ClientCAFile)
+			return nil, fmt.Errorf("api: client CA %s contains no certificates", cfg.ClientCAFile)
 		}
 		out.ClientCAs = pool
 		// A joining node has no certificate yet, so the handshake cannot be

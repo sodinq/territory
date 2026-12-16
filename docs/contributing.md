@@ -26,7 +26,7 @@ enough to read.
 | --- | --- |
 | `cmd/` | The three binaries. Argument parsing and wiring only. |
 | `api/v1alpha1/` | Resource types. Separate Go module. |
-| `internal/apiserver/` | HTTP surface: routing, encoding, auth, metrics. |
+| `internal/api/` | HTTP surface: routing, encoding, auth, metrics. |
 | `internal/resource/` | Typed access to storage; merges spec and status. |
 | `internal/storage/` | Key layout, `Store` contract, etcd and in-memory implementations. |
 | `internal/scheduler/` | Filters, scores, placement planning. |
@@ -40,7 +40,7 @@ enough to read.
 Dependencies point one way:
 
 ```
-api  →  internal/storage  →  internal/resource  →  {apiserver, scheduler, controller, agent}
+api  →  internal/storage  →  internal/resource  →  {api, scheduler, controller, agent}
                                                  →  {client, cli}
 ```
 
@@ -56,7 +56,7 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
 1. `api/v1alpha1/<kind>.go`: types with `ObjectMeta`, `Spec`, `Status`.
 2. Implement `Object`, `DeepCopy`/`DeepCopyObject` and `StatusCarrier`.
 3. Register it in `api/v1alpha1/register.go` (`kinds` and `kindOrder`).
-4. Add `Validate()`, discovery entries (`internal/apiserver/discovery.go`) and
+4. Add `Validate()`, discovery entries (`internal/api/discovery.go`) and
    CLI columns (`internal/cli/get.go`).
 5. Document it in the reference: `docs/reference/objects.md`.
 

@@ -49,7 +49,7 @@ The repo is a monorepo:
 ## Dependency direction
 
 ```
-api  →  internal/storage  →  internal/resource  →  {apiserver, scheduler, controller, agent}
+api  →  internal/storage  →  internal/resource  →  {api, scheduler, controller, agent}
                                                  →  {client, cli}
 ```
 
@@ -71,7 +71,7 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
 - `TODO(T10): ...` comments carry a task ID from the release plan. When you
   finish a task, update the plan in the same change.
 - Sentinels live next to their package and callers use `errors.Is`. The API
-  server maps them to HTTP codes in one place (`internal/apiserver/response.go`);
+  server maps them to HTTP codes in one place (`internal/api/response.go`);
   do not invent status codes in handlers.
 - Configuration a user writes is HCL: `cluster.hcl`, workload manifests,
   `extension.hcl`. JSON is the wire format, not the authoring format.
@@ -85,7 +85,7 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
 2. Implement `Object`, `DeepCopy`/`DeepCopyObject` and `StatusCarrier`
    (`api/v1alpha1/status.go`).
 3. Register it in `api/v1alpha1/register.go` (`kinds` and `kindOrder`).
-4. Add `Validate()`, discovery entries (`internal/apiserver/discovery.go`) and
+4. Add `Validate()`, discovery entries (`internal/api/discovery.go`) and
    CLI columns (`internal/cli/get.go`).
 5. Document it in `docs/reference/objects.md`.
 

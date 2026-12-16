@@ -23,7 +23,7 @@ import (
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/session"
 
-	"github.com/sodinq/territory/internal/apiserver"
+	"github.com/sodinq/territory/internal/api"
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/events"
@@ -168,7 +168,7 @@ func run(parent context.Context, opts *options) error {
 		if err != nil {
 			return err
 		}
-		server, err := apiserver.New(apiserver.Options{
+		server, err := api.New(api.Options{
 			Addr:      listenAddr(cfg, opts),
 			Resources: resources,
 			Logger:    logger,
@@ -285,7 +285,7 @@ func listenAddr(cfg *config.Cluster, opts *options) string {
 	if cfg.Cluster.Server != nil && cfg.Cluster.Server.Listen != "" {
 		return cfg.Cluster.Server.Listen
 	}
-	return apiserver.DefaultAddr
+	return api.DefaultAddr
 }
 
 // isPlaintext decides the transport: explicit --insecure, or --dev without any
@@ -310,7 +310,7 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 // issued, so there is nothing to verify without one.
 // startAgentService builds the gRPC service node agents connect to. The
 // returned LogSource backs the HTTP logs endpoint, so both read one buffer.
-func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, apiserver.LogSource, error) {
+func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
 	if opts.agentListen == "" {
 		return nil, nil, nil, nil
 	}
@@ -374,7 +374,7 @@ func tlsFiles(cfg *config.Cluster, opts *options) (cert, key string) {
 	return "", ""
 }
 
-func tlsOptions(cfg *config.Cluster, opts *options) *apiserver.TLSConfig {
+func tlsOptions(cfg *config.Cluster, opts *options) *api.TLSConfig {
 	if isPlaintext(cfg, opts) {
 		return nil
 	}
@@ -382,7 +382,7 @@ func tlsOptions(cfg *config.Cluster, opts *options) *apiserver.TLSConfig {
 	if server == nil {
 		return nil
 	}
-	return &apiserver.TLSConfig{
+	return &api.TLSConfig{
 		CertFile:     server.TLSCert,
 		KeyFile:      server.TLSKey,
 		ClientCAFile: server.ClientCA,

@@ -18,7 +18,7 @@ proto/
 | `runtime.v1.RuntimeService` | yes | no — task **T11** (0.2 for the process boundary) |
 
 Until T10, the agent and control plane speak JSON over HTTP
-(`internal/apiserver`), and runtimes are compiled into the agent behind the
+(`internal/api`), and runtimes are compiled into the agent behind the
 `internal/agent/runtime.Runtime` interface. The proto files are the
 agreement those implementations are written against, so the transport swap
 does not change any business logic.
