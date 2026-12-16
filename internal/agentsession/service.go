@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"sort"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/sodinq/territory/api/v1alpha1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -31,6 +33,8 @@ type Options struct {
 	HeartbeatInterval time.Duration
 	// LeaseDuration is what it tolerates before the node is NotReady.
 	LeaseDuration time.Duration
+	// Events, when set, records registration and allocation phase changes.
+	Events *events.Recorder
 }
 
 type Service struct {
@@ -80,6 +84,10 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 	node, err := s.registerNode(ctx, request, name)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "register node: %v", err)
+	}
+	if s.opts.Events != nil {
+		s.opts.Events.Normal(ctx, "agent-session", node, "Registered",
+			fmt.Sprintf("agent %s registered with runtimes %s", request.AgentVersion, strings.Join(request.Runtimes, ", ")))
 	}
 	s.log.Info("node registered",
 		zap.String("node", node.Name),
@@ -287,7 +295,15 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 			)
 			continue
 		}
+		previous := allocation.Status.Phase
 		allocation.Status = allocationStatus(reported)
+		if s.opts.Events != nil && allocation.Status.Phase != "" && allocation.Status.Phase != previous {
+			if allocation.Status.Phase == v1alpha1.AllocationPhaseFailed {
+				s.opts.Events.Warning(ctx, "agent-session", allocation, "Failed", allocation.Status.AgentMessage)
+			} else {
+				s.opts.Events.Normal(ctx, "agent-session", allocation, string(allocation.Status.Phase), allocation.Status.AgentMessage)
+			}
+		}
 		if _, err := s.opts.Resources.UpdateStatus(ctx, allocation, snapshot.StatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			s.log.Warn("write allocation status", zap.String("allocation", allocation.Name), zap.Error(err))
 		}

@@ -97,3 +97,37 @@ func TestValidateAllowsLoopbackCleartext(t *testing.T) {
 }
 
 func intPtr(v int) *int { return new(v) }
+
+func TestShippedExamplesLoad(t *testing.T) {
+	configs, err := filepath.Glob(filepath.Join("..", "..", "configs", "*.hcl"))
+	if err != nil || len(configs) == 0 {
+		t.Fatalf("no config examples found: %v", err)
+	}
+	for _, path := range configs {
+		cfg, err := Load(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		if cfg.Cluster.Name == "" {
+			t.Errorf("%s: cluster has no name", path)
+		}
+	}
+
+	workloads, err := filepath.Glob(filepath.Join("..", "..", "examples", "workload-*.hcl"))
+	if err != nil || len(workloads) < 2 {
+		t.Fatalf("expected at least two workload examples, found %v (%v)", workloads, err)
+	}
+	for _, path := range workloads {
+		parsed, err := LoadWorkloads(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, workload := range parsed {
+			if err := workload.Validate(); err != nil {
+				t.Errorf("%s: %v", path, err)
+			}
+		}
+	}
+}

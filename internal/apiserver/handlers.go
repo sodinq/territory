@@ -66,12 +66,17 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	involvedObject := r.URL.Query().Get("involvedObject")
+	reason := r.URL.Query().Get("reason")
 	out := listResponse{
 		Kind:       info.Kind + "List",
 		APIVersion: v1alpha1.GroupVersion,
 		Items:      make([]json.RawMessage, 0, len(snapshots)),
 	}
 	for _, snap := range snapshots {
+		if !matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
+			continue
+		}
 		raw, err := json.Marshal(snap.Object)
 		if err != nil {
 			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "encode list item", err))
@@ -85,6 +90,24 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// matchesEventFilter applies the events-only query filters: involvedObject
+// ("Workload/survival") and reason. Other kinds ignore them.
+func matchesEventFilter(kind string, object v1alpha1.Object, involvedObject, reason string) bool {
+	if kind != v1alpha1.KindEvent || (involvedObject == "" && reason == "") {
+		return true
+	}
+	event, ok := object.(*v1alpha1.Event)
+	if !ok {
+		return false
+	}
+	if involvedObject != "" && event.InvolvedObject.Kind+"/"+event.InvolvedObject.Name != involvedObject {
+		return false
+	}
+	if reason != "" && event.Reason != reason {
+		return false
+	}
+	return true
+}
 func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info v1alpha1.KindInfo) {
 	query := r.URL.Query()
 	afterRevision, err := parseRevision(query.Get("resourceVersion"))

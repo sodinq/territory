@@ -26,6 +26,7 @@ import (
 	"github.com/sodinq/territory/internal/apiserver"
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
+	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
@@ -125,10 +126,15 @@ func run(parent context.Context, opts *options) error {
 	resources := resource.NewClient(store)
 
 	placement := scheduler.New(scheduler.Options{Resources: resources})
+	recorder := events.NewRecorder(resources, logger)
+	workloadReconciler := controller.NewWorkloadReconciler(resources, placement)
+	workloadReconciler.Events = recorder
+	allocationReconciler := controller.NewAllocationReconciler(resources)
+	allocationReconciler.Events = recorder
 	reconcilerList := []controller.Reconciler{
 		controller.NewNodeReconciler(resources),
-		controller.NewWorkloadReconciler(resources, placement),
-		controller.NewAllocationReconciler(resources),
+		workloadReconciler,
+		allocationReconciler,
 	}
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger})
 	if err != nil {
@@ -319,7 +325,7 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
 	}
-	service, err := agentsession.New(agentsession.Options{Resources: resources, Logger: logger})
+	service, err := agentsession.New(agentsession.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger)})
 	if err != nil {
 		return nil, nil, nil, err
 	}

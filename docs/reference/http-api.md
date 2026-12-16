@@ -84,6 +84,8 @@ Query parameters:
 | Parameter | Applies to | Meaning |
 | --- | --- | --- |
 | `labelSelector` | list | `key=value` pairs separated by commas. All must match. |
+| `involvedObject` | list events | `Kind/Name`, e.g. `Workload/survival`. |
+| `reason` | list events | Event reason, e.g. `Unschedulable`. |
 | `watch` | list | `true` streams instead of listing. |
 | `resourceVersion` | watch | Resume after this revision. `0` or absent means "from now". |
 | `section` | watch | `object` (default), `status`, or `lease`. |

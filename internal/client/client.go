@@ -161,12 +161,22 @@ func (c *Client) Get(ctx context.Context, kind, name string) (json.RawMessage, e
 }
 
 func (c *Client) List(ctx context.Context, kind, selector string) (*List, error) {
+	query := url.Values{}
+	if selector != "" {
+		query.Set("labelSelector", selector)
+	}
+	return c.ListQuery(ctx, kind, query)
+}
+
+// ListQuery lists a kind with raw query parameters, e.g. events filtered by
+// involvedObject.
+func (c *Client) ListQuery(ctx context.Context, kind string, query url.Values) (*List, error) {
 	path, err := pathFor(kind, "", "")
 	if err != nil {
 		return nil, err
 	}
-	if selector != "" {
-		path += "?labelSelector=" + url.QueryEscape(selector)
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	body, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/pki"
 )
 
@@ -23,7 +24,10 @@ func newInitCommand(opts *Options) *cobra.Command {
 		clusterName string
 		endpoints   []string
 		unitDir     string
+		configFile  string
 		force       bool
+		pkiSet      bool
+		nameSet     bool
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -36,6 +40,25 @@ endpoints) and admin.crt/admin.key (a cluster-admin client certificate) into
 first join token.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			pkiSet = cmd.Flags().Changed("pki-dir")
+			nameSet = cmd.Flags().Changed("cluster-name")
+			// A config file supplies the cluster name and endpoints; explicit
+			// flags still win over it.
+			if configFile != "" {
+				cfg, err := config.Load(configFile)
+				if err != nil {
+					return err
+				}
+				if !nameSet {
+					clusterName = cfg.Cluster.Name
+				}
+				if len(endpoints) == 0 && cfg.Cluster.ControlPlane != nil {
+					endpoints = cfg.Cluster.ControlPlane.Endpoints
+				}
+				if !pkiSet && cfg.Cluster.Server != nil && cfg.Cluster.Server.TLSCert != "" {
+					pkiDir = filepath.Dir(cfg.Cluster.Server.TLSCert)
+				}
+			}
 			if clusterName == "" {
 				return usagef("--cluster-name is required")
 			}
@@ -117,6 +140,7 @@ first join token.`,
 	cmd.Flags().StringArrayVar(&endpoints, "endpoint", nil, "endpoints clients use, e.g. --endpoint cp1:9443 (repeatable)")
 	cmd.Flags().BoolVar(&force, "force", false, "replace an existing cluster CA in --pki-dir")
 	cmd.Flags().StringVar(&unitDir, "unit-dir", "", "write a systemd unit here, e.g. /etc/systemd/system")
+	cmd.Flags().StringVar(&configFile, "config", "", "cluster.hcl to take the cluster name, endpoints and PKI directory from")
 	return cmd
 }
 

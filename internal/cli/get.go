@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -17,7 +18,10 @@ import (
 )
 
 func newGetCommand(opts *Options) *cobra.Command {
-	var selector string
+	var (
+		selector string
+		involved string
+	)
 	cmd := &cobra.Command{
 		Use:     "get <kind> [name]",
 		Aliases: []string{"list"},
@@ -46,7 +50,14 @@ func newGetCommand(opts *Options) *cobra.Command {
 				}
 				return printSingle(opts.Out, info, raw, opts.Output)
 			}
-			list, err := api.List(ctx, info.Kind, selector)
+			query := url.Values{}
+			if selector != "" {
+				query.Set("labelSelector", selector)
+			}
+			if involved != "" {
+				query.Set("involvedObject", involved)
+			}
+			list, err := api.ListQuery(ctx, info.Kind, query)
 			if err != nil {
 				return err
 			}
@@ -54,6 +65,7 @@ func newGetCommand(opts *Options) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. territory.io/node=node-01")
+	cmd.Flags().StringVar(&involved, "for", "", "only events about this object, e.g. Workload/survival")
 	return cmd
 }
 
@@ -231,6 +243,11 @@ func printList(out io.Writer, info v1alpha1.KindInfo, list *client.List, format 
 		}
 		objects = append(objects, obj)
 	}
+	if info.Kind == v1alpha1.KindEvent {
+		slices.SortStableFunc(objects, func(a, b v1alpha1.Object) int {
+			return strings.Compare(eventTime(b), eventTime(a))
+		})
+	}
 	switch format {
 	case "json":
 		encoder := json.NewEncoder(out)
@@ -340,6 +357,8 @@ func columns(kind string) []string {
 		return []string{"NAME", "USES", "EXPIRES", "REVOKED", "AGE"}
 	case v1alpha1.KindResourceDefinition:
 		return []string{"NAME", "KIND", "GROUP", "SCOPE", "PHASE"}
+	case v1alpha1.KindEvent:
+		return []string{"LAST SEEN", "TYPE", "REASON", "OBJECT", "MESSAGE", "COUNT"}
 	default:
 		return []string{"NAME", "AGE"}
 	}
@@ -409,9 +428,31 @@ func row(kind string, obj v1alpha1.Object) []string {
 			string(typed.Spec.Scope),
 			statusOr(typed.Status.Phase),
 		}
+	case *v1alpha1.Event:
+		seen := "-"
+		if typed.LastTimestamp != nil {
+			seen = humanAge(typed.LastTimestamp.Time)
+		}
+		return []string{
+			seen,
+			string(typed.Type),
+			typed.Reason,
+			typed.InvolvedObject.Kind + "/" + typed.InvolvedObject.Name,
+			typed.Message,
+			fmt.Sprint(typed.Count),
+		}
 	default:
 		return []string{meta.Name, age}
 	}
+}
+
+// eventTime orders events newest first.
+func eventTime(object v1alpha1.Object) string {
+	event, ok := object.(*v1alpha1.Event)
+	if !ok || event.LastTimestamp == nil {
+		return ""
+	}
+	return event.LastTimestamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
 func decodeObject(info v1alpha1.KindInfo, raw json.RawMessage) (v1alpha1.Object, error) {

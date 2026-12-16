@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/sodinq/territory/api/v1alpha1"
@@ -203,6 +204,42 @@ func TestStatusSubresource(t *testing.T) {
 	}
 	if got.Spec.Replicas != 1 {
 		t.Errorf("status write clobbered the spec: replicas = %d", got.Spec.Replicas)
+	}
+}
+
+func TestEventsFilterByInvolvedObject(t *testing.T) {
+	server, client := testServer(t)
+	handler := server.Handler()
+
+	for _, event := range []*v1alpha1.Event{
+		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1alpha1.EventNormal, Reason: "Scheduled", Message: "bound"},
+		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1alpha1.EventWarning, Reason: "Unschedulable", Message: "no node"},
+		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Allocation", Name: "other-0"}, Type: v1alpha1.EventWarning, Reason: "Failed", Message: "boom"},
+	} {
+		event.ObjectMeta.Name = "event-" + strings.ToLower(event.Reason)
+		if _, err := client.Create(t.Context(), event); err != nil {
+			t.Fatalf("create event: %v", err)
+		}
+	}
+
+	recorder := do(t, handler, http.MethodGet, apiPrefix+"/events?involvedObject=Workload/survival", nil)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var list listResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(list.Items) != 2 {
+		t.Fatalf("filtered to %d events, want 2", len(list.Items))
+	}
+
+	recorder = do(t, handler, http.MethodGet, apiPrefix+"/events?involvedObject=Workload/survival&reason=Unschedulable", nil)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("filtered to %d events, want 1", len(list.Items))
 	}
 }
 

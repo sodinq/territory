@@ -47,6 +47,10 @@ Lists a kind, or prints one object.
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `-l, --selector <expr>` | — | Label filter, `key=value` pairs separated by commas. List only. |
+| `--for <Kind/Name>` | — | Events about this object, e.g. `--for Workload/survival`. Events only. |
+
+Events come back newest first; repeats of the same cause on the same object are
+one row with a count.
 
 Output formats:
 
@@ -67,6 +71,7 @@ Table columns by kind:
 | Extension | `NAME VERSION PLATFORM PHASE AGE` |
 | BootstrapToken | `NAME USES EXPIRES REVOKED AGE` |
 | ResourceDefinition | `NAME KIND GROUP SCOPE PHASE` |
+| Event | `LAST SEEN TYPE REASON OBJECT MESSAGE COUNT` |
 
 `READY` is `readyReplicas/replicas`. `CPU` and `MEMORY` are the node's
 allocated total, in cores and GiB. A missing value prints `-`.

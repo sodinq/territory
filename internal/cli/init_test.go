@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,6 +37,39 @@ func TestWriteUnitCreatesDirectory(t *testing.T) {
 	}
 	if !strings.Contains(string(content), "ExecStart=territory-agent") {
 		t.Errorf("unit content = %q", content)
+	}
+}
+
+func TestInitReadsClusterConfig(t *testing.T) {
+	pkiDir := filepath.Join(t.TempDir(), "pki")
+	configPath := filepath.Join(t.TempDir(), "cluster.hcl")
+	content := fmt.Sprintf(`cluster "from-config" {
+  control_plane {
+    endpoints = ["cp1:9443"]
+  }
+  server {
+    listen   = ":9443"
+    tls_cert = %q
+    tls_key  = %q
+  }
+}
+`, filepath.Join(pkiDir, "server.crt"), filepath.Join(pkiDir, "server.key"))
+	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	var out strings.Builder
+	root := New(Options{Out: &out, ErrOut: &out})
+	root.SetArgs([]string{"init", "--config", configPath})
+	if err := root.ExecuteContext(t.Context()); err != nil {
+		t.Fatalf("init --config: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(pkiDir, "ca.crt")); err != nil {
+		t.Errorf("CA was not written to the directory named by the config: %v", err)
+	}
+	// The printed commands use the config's cluster name and endpoint.
+	if !strings.Contains(out.String(), `cluster "from-config"`) || !strings.Contains(out.String(), "https://cp1:9443") {
+		t.Errorf("output does not reflect the config:\n%s", out.String())
 	}
 }
 

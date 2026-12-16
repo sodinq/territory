@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/storage"
@@ -19,6 +20,8 @@ import (
 type WorkloadReconciler struct {
 	Resources *resource.Client
 	Scheduler *scheduler.Scheduler
+	// Events, when set, records Scheduled and Unschedulable.
+	Events *events.Recorder
 }
 
 func NewWorkloadReconciler(client *resource.Client, sched *scheduler.Scheduler) *WorkloadReconciler {
@@ -125,12 +128,36 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 
 	status := EvaluateWorkload(workload, kept, rejected, candidates)
 	if !statusEqual(workload.Status, status) {
+		w.recordStatusEvents(ctx, workload, status, created, rejected, candidates)
 		workload.Status = status
 		if _, err := w.Resources.UpdateStatus(ctx, workload, snapshot.StatusRevision); err != nil {
 			return Result{}, err
 		}
 	}
 	return Result{RequeueAfter: requeueWorkload(workload, status)}, nil
+}
+
+// recordStatusEvents writes one event per status transition: one per
+// schedule, one per becoming unschedulable, not one per reconcile.
+func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v1alpha1.Workload, status v1alpha1.WorkloadStatus, created []*v1alpha1.Allocation, rejected []scheduler.Rejection, candidates int) {
+	if w.Events == nil {
+		return
+	}
+	if len(created) > 0 {
+		w.Events.Normal(ctx, "workload-controller", workload, "Scheduled",
+			fmt.Sprintf("bound %d replica(s) as %s", len(created), strings.Join(allocationNames(created), ", ")))
+	}
+	if condition, ok := v1alpha1.GetCondition(status.Conditions, v1alpha1.ConditionScheduled); ok && condition.Status == v1alpha1.ConditionFalse {
+		w.Events.Warning(ctx, "workload-controller", workload, "Unschedulable", describeRejections(rejected, candidates))
+	}
+}
+
+func allocationNames(allocations []*v1alpha1.Allocation) []string {
+	names := make([]string, 0, len(allocations))
+	for _, allocation := range allocations {
+		names = append(names, allocation.GetObjectMeta().Name)
+	}
+	return names
 }
 
 // finalize deletes the workload's allocations before releasing the finalizer.
@@ -352,6 +379,8 @@ func requeueWorkload(workload *v1alpha1.Workload, status v1alpha1.WorkloadStatus
 // state itself.
 type AllocationReconciler struct {
 	Resources *resource.Client
+	// Events, when set, records NodeLost and Stopped.
+	Events *events.Recorder
 }
 
 func NewAllocationReconciler(client *resource.Client) *AllocationReconciler {
@@ -440,6 +469,13 @@ func (a *AllocationReconciler) reconcileAllocation(ctx context.Context, snapshot
 
 func (a *AllocationReconciler) finish(ctx context.Context, snapshot *resource.Snapshot, phase v1alpha1.AllocationPhase, reason, message string) (Result, error) {
 	allocation := snapshot.Object.(*v1alpha1.Allocation)
+	if a.Events != nil {
+		if phase == v1alpha1.AllocationPhaseFailed {
+			a.Events.Warning(ctx, "allocation-controller", allocation, reason, message)
+		} else {
+			a.Events.Normal(ctx, "allocation-controller", allocation, reason, message)
+		}
+	}
 	allocation.Status.Phase = phase
 	allocation.Status.AgentMessage = message
 	allocation.Status.Conditions = v1alpha1.SetCondition(allocation.Status.Conditions, v1alpha1.Condition{

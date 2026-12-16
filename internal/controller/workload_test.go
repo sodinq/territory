@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/storage"
@@ -275,6 +276,46 @@ func TestWorkloadReconcileDeletionRemovesAllocations(t *testing.T) {
 	}
 	if _, err := f.client.Get(t.Context(), v1alpha1.KindWorkload, "survival"); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("workload survived its finalizer: %v", err)
+	}
+}
+
+func TestControllerRecordsEvents(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 8000, map[string]string{"region": "eu"})
+	f.workload(t, 1, v1alpha1.ResourceRequirements{CPU: "1"})
+
+	reconciler := f.workloadReconciler()
+	reconciler.Events = events.NewRecorder(f.client, nil)
+	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1alpha1.KindWorkload, Name: "survival"}); err != nil {
+		t.Fatalf("reconcile unschedulable: %v", err)
+	}
+	snapshot, err := f.client.Get(t.Context(), v1alpha1.KindEvent, "survival.scheduled")
+	if err != nil {
+		t.Fatalf("no Scheduled event: %v", err)
+	}
+	if event := snapshot.Object.(*v1alpha1.Event); event.Count != 1 || event.InvolvedObject.Name != "survival" {
+		t.Errorf("scheduled event = %+v", event)
+	}
+
+	// Drop the selector: a second reconcile schedules and records that too.
+	snapshot, err = f.client.Get(t.Context(), v1alpha1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatalf("get workload: %v", err)
+	}
+	workload := snapshot.Object.(*v1alpha1.Workload)
+	workload.Spec.Scheduling.NodeSelector = nil
+	if _, err := f.client.Update(t.Context(), workload, snapshot.Revision); err != nil {
+		t.Fatalf("clear selector: %v", err)
+	}
+	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1alpha1.KindWorkload, Name: "survival"}); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	snapshot, err = f.client.Get(t.Context(), v1alpha1.KindEvent, "survival.scheduled")
+	if err != nil {
+		t.Fatalf("no Scheduled event after scheduling: %v", err)
+	}
+	if event := snapshot.Object.(*v1alpha1.Event); event.Reason != "Scheduled" || event.Type != v1alpha1.EventNormal {
+		t.Errorf("event = %+v, want a normal Scheduled event", event)
 	}
 }
 

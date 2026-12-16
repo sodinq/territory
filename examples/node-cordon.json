@@ -1,0 +1,9 @@
+{
+  "apiVersion": "territory.io/v1alpha1",
+  "kind": "Node",
+  "metadata": { "name": "node-01" },
+  "spec": {
+    "capacity": { "cpuMillicores": 16000, "memoryBytes": 34359738368, "diskBytes": 107374182400 },
+    "unschedulable": true
+  }
+}

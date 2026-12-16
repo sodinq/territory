@@ -117,3 +117,15 @@ func TestRoundTripThroughAPIType(t *testing.T) {
 		t.Errorf("round-tripped manifest does not validate: %v", err)
 	}
 }
+
+func TestAllExampleManifestsParse(t *testing.T) {
+	manifests, err := filepath.Glob(filepath.Join("..", "..", "examples", "extension-*.hcl"))
+	if err != nil || len(manifests) < 2 {
+		t.Fatalf("expected at least two extension examples, found %v (%v)", manifests, err)
+	}
+	for _, path := range manifests {
+		if _, err := Load(path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

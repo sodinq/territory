@@ -180,6 +180,28 @@ The record of a resource kind.
 | `instanceCount` | int32 | Live instances of the kind. |
 | `conditions` | list | `Ready`. |
 
+## Event
+
+Something a controller or the control plane noticed about an object:
+scheduled, unschedulable, phase changed, node lost. Best-effort history, not
+state — nothing reconciles from events. Cluster-scoped.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `involvedObject` | object | `kind` and `name` of what the event is about. |
+| `type` | string | `Normal` or `Warning`. |
+| `reason` | string | Short machine-readable cause, e.g. `Scheduled`, `Unschedulable`, `NodeLost`, `Failed`, `Running`. |
+| `message` | string | Human-readable detail. |
+| `source` | string | Component that reported it, e.g. `workload-controller`. |
+| `count` | int32 | Repeats of the same cause are coalesced into one event; this is how many times it happened. |
+| `firstTimestamp`, `lastTimestamp` | RFC 3339 | First and most recent occurrence. |
+
+The event name is derived from the object and reason (`survival.unschedulable`),
+which is what makes coalescing work: one event per cause per object, with a
+count. Sources that report events: `workload-controller` (`Scheduled`,
+`Unschedulable`), `allocation-controller` (`NodeLost`, `Stopped`),
+`agent-session` (`Registered`, allocation phase names, `Failed`).
+
 ## Who writes status
 
 | Object | `spec` writer | `status` writer |
@@ -190,6 +212,9 @@ The record of a resource kind.
 | Extension | installer | extension host |
 | BootstrapToken | operator or join flow | join flow |
 | ResourceDefinition | installer | extension host |
+
+Events are written by controllers and the agent session through the in-process
+recorder; they are read through the API like any other kind.
 
 Allocation status is the one document with two writers, because the agent
 cannot report after its node disappears; the control plane writes the final
