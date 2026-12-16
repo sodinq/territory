@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: build, test, docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: extractions/setup-just@v2
+
+      # buf and the plugins come from go install, pinned to the versions that
+      # produced the committed gen/: a newer plugin rewrites its own version
+      # header and the drift check would fail.
+      - name: Install protobuf toolchain
+        run: |
+          go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Verify
+        run: just verify
+
+      - name: Protobuf definitions and drift
+        run: |
+          buf lint
+          just verify-proto
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Docs (strict)
+        run: just docs-build
+
+  etcd:
+    name: etcd integration
+    runs-on: ubuntu-latest
+    services:
+      etcd:
+        image: quay.io/coreos/etcd:v3.5.17
+        env:
+          ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+          ETCD_ADVERTISE_CLIENT_URLS: http://etcd:2379
+        ports:
+          - 2379:2379
+        options: >-
+          --health-cmd "ETCDCTL_API=3 etcdctl endpoint health"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Integration tests
+        env:
+          ETCD_ENDPOINT: 127.0.0.1:2379
+        run: go test -tags etcdtest -count=1 -timeout 3m ./internal/storage/etcd/

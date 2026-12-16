@@ -49,10 +49,11 @@ fmt:
 verify: fmt-check vet test
 
 # Install the proto toolchain into GOBIN (buf, protoc-gen-go, protoc-gen-go-grpc).
+# Versions match the headers in gen/ so regenerating produces no diff.
 tools:
-    go install github.com/bufbuild/buf/cmd/buf@latest
-    go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+    go install github.com/bufbuild/buf/cmd/buf@v1.76.0
+    go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 
 # Regenerate protobuf code. gen/ is generated, never edited.
 proto:

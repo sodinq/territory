@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0 — not yet tagged
+## v0.1.0 — 2026-12-16
 
 The first end-to-end version: one node, one real Minecraft server, driven from
 the CLI.
