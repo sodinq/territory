@@ -18,10 +18,10 @@ The etcd integration tests live behind the `etcdtest` build tag; `just
 test-etcd` starts a container for them, or point `ETCD_ENDPOINT` at any etcd.
 
 CI (`.github/workflows/ci.yml`) runs `just verify`, `buf lint`, the proto drift
-check, `just docs-build`, and the etcd integration tests against an etcd
-service container. Pushing a `v*` tag runs `.github/workflows/release.yml`,
-which builds the archives with `just dist <tag>` and publishes them with
-`SHA256SUMS` to the GitHub release.
+check and `just docs-build` (strict). The etcd integration tests are not run in
+CI; run `just test-etcd` locally before touching the etcd store. Pushing a `v*`
+tag runs `.github/workflows/release.yml`, which builds the archives with
+`just dist <tag>` and publishes them with `SHA256SUMS` to the GitHub release.
 
 Without `just`, every recipe is a plain `go` command; the `justfile` is short
 enough to read.
