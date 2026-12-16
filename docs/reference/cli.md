@@ -182,7 +182,9 @@ trctl join <endpoint> --token <token> --data-dir <path> [--node-name <name>] [--
 
 Redeems the token at `<endpoint>/bootstrap/join`, writes `ca.crt`, `agent.crt`
 and `agent.key` under `<data-dir>/pki`, and prints the agent command to run.
-Installing a service unit is not part of this build.
+With `--unit-dir` (e.g. `/etc/systemd/system`) it writes
+`territory-agent.service` instead and prints the two `systemctl` commands to
+enable it.
 
 The join endpoint authenticates with the token only: a node has no certificate
 yet. Everything else on the API requires one.
@@ -226,8 +228,9 @@ Writes the cluster's identity material into `--pki-dir`:
 
 Refuses to overwrite an existing CA unless `--force` is given. Prints the
 `territory-server` command to start the control plane and the `trctl token
-create` command to mint the first join token. It starts nothing: etcd,
-the server and the controllers are separate steps.
+create` command to mint the first join token. With `--unit-dir` it also writes
+`territory-server.service` pointing at the generated certificates. It starts
+nothing: etcd, the server and the controllers are separate steps.
 
 ## Cluster lifecycle commands
 

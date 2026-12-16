@@ -7,10 +7,15 @@ change.
 ## Build and verify
 
 ```console
-$ just build     # bin/territory-server, bin/territory-agent, bin/trctl
-$ just test      # unit tests: no etcd, no network, no JVM
-$ just verify    # gofmt check, go vet, tests — the same set CI runs
+$ just build       # bin/territory-server, bin/territory-agent, bin/trctl
+$ just test        # unit tests: no etcd, no network, no JVM
+$ just verify      # gofmt check, go vet, tests - the same set CI runs
+$ just test-etcd   # integration tests against a throwaway etcd container
+$ just dist v0.1.0 # release archives and SHA256SUMS into ./dist
 ```
+
+The etcd integration tests live behind the `etcdtest` build tag; `just
+test-etcd` starts a container for them, or point `ETCD_ENDPOINT` at any etcd.
 
 Without `just`, every recipe is a plain `go` command; the `justfile` is short
 enough to read.

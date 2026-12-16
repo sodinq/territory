@@ -58,9 +58,13 @@ tools:
 proto:
     buf generate
 
-# Check the proto definitions and that generated code is current.
-proto-check:
-    buf lint
+# Run the etcd integration tests against a throwaway etcd container.
+test-etcd:
+    sh scripts/test-etcd.sh
+
+# Build release archives and checksums into ./dist.
+dist version="v0.1.0-dev":
+    sh scripts/dist.sh {{version}} {{module}} {{commit}} {{build_date}}
 
 # Fail when generated proto code is stale.
 verify-proto:

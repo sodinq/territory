@@ -259,6 +259,17 @@ func (s *Store) Close() error {
 	return s.client.Close()
 }
 
+// Compact discards etcd history up to revision. Watches started from an older
+// revision then close, which callers treat as "re-list and watch again".
+func (s *Store) Compact(ctx context.Context, revision int64) error {
+	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
+	defer cancel()
+	if _, err := s.client.Compact(ctx, revision); err != nil {
+		return fmt.Errorf("etcd: compact to %d: %w", revision, err)
+	}
+	return nil
+}
+
 func (s *Store) KeyCount(ctx context.Context) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()

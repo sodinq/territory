@@ -22,6 +22,7 @@ func newInitCommand(opts *Options) *cobra.Command {
 		pkiDir      string
 		clusterName string
 		endpoints   []string
+		unitDir     string
 		force       bool
 	)
 	cmd := &cobra.Command{
@@ -98,6 +99,16 @@ first join token.`,
 				pkiDir, filepath.Join(pkiDir, "server.crt"), filepath.Join(pkiDir, "server.key"), caPath, listen)
 			fmt.Fprintf(opts.Out, "then create a join token:\n  trctl --server https://%s --ca %s --cert %s --key %s token create\n",
 				endpoint, caPath, filepath.Join(pkiDir, "admin.crt"), filepath.Join(pkiDir, "admin.key"))
+
+			if unitDir != "" {
+				execStart := fmt.Sprintf("territory-server --pki-dir %s --tls-cert %s --tls-key %s --client-ca %s --listen %s --agent-listen :9444",
+					pkiDir, filepath.Join(pkiDir, "server.crt"), filepath.Join(pkiDir, "server.key"), caPath, listen)
+				path, err := writeUnit(unitDir, "territory-server.service", unitFile("territory control plane", execStart))
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(opts.Out, "\nwrote %s\n  systemctl daemon-reload && systemctl enable --now territory-server\n", path)
+			}
 			return nil
 		},
 	}
@@ -105,6 +116,7 @@ first join token.`,
 	cmd.Flags().StringVar(&clusterName, "cluster-name", "territory", "cluster name; also the API server certificate's common name")
 	cmd.Flags().StringArrayVar(&endpoints, "endpoint", nil, "endpoints clients use, e.g. --endpoint cp1:9443 (repeatable)")
 	cmd.Flags().BoolVar(&force, "force", false, "replace an existing cluster CA in --pki-dir")
+	cmd.Flags().StringVar(&unitDir, "unit-dir", "", "write a systemd unit here, e.g. /etc/systemd/system")
 	return cmd
 }
 

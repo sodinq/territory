@@ -169,6 +169,7 @@ func newJoinCommand(opts *Options) *cobra.Command {
 		labels   []string
 		region   string
 		zone     string
+		unitDir  string
 	)
 	cmd := &cobra.Command{
 		Use:   "join <control-plane-endpoint>",
@@ -216,8 +217,17 @@ the printed command is what to run.`,
 			}
 			fmt.Fprintf(opts.Out, "node %q joined\n", response.NodeName)
 			fmt.Fprintf(opts.Out, "  CA:   %s\n  cert: %s\n  key:  %s\n\n", paths.ca, paths.cert, paths.key)
-			fmt.Fprintf(opts.Out, "start the agent with:\n  territory-agent --control-plane %s --cert %s --key %s --ca %s --data-dir %s\n",
-				args[0], paths.cert, paths.key, paths.ca, dataDir)
+			execStart := fmt.Sprintf("territory-agent --control-plane %s --cert %s --key %s --ca %s --data-dir %s --node-name %s",
+				args[0], paths.cert, paths.key, paths.ca, dataDir, response.NodeName)
+			if unitDir != "" {
+				path, err := writeUnit(unitDir, "territory-agent.service", unitFile("territory node agent", execStart))
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(opts.Out, "\nwrote %s\n  systemctl daemon-reload && systemctl enable --now territory-agent\n", path)
+				return nil
+			}
+			fmt.Fprintf(opts.Out, "start the agent with:\n  %s\n", execStart)
 			return nil
 		},
 	}
@@ -227,6 +237,7 @@ the printed command is what to run.`,
 	cmd.Flags().StringArrayVar(&labels, "labels", nil, "node labels, key=value")
 	cmd.Flags().StringVar(&region, "region", "", "topology region")
 	cmd.Flags().StringVar(&zone, "zone", "", "topology zone")
+	cmd.Flags().StringVar(&unitDir, "unit-dir", "", "write a systemd unit here, e.g. /etc/systemd/system")
 	return cmd
 }
 
