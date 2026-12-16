@@ -94,7 +94,7 @@ func (s *Store) Get(ctx context.Context, ref storage.Ref) (*storage.Record, erro
 }
 
 func (s *Store) List(ctx context.Context, list storage.ListRef) ([]*storage.Record, error) {
-	prefix, err := list.Prefix()
+	prefix, err := list.Path()
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +234,7 @@ func (s *Store) CreateAll(ctx context.Context, puts []storage.TxnPut) ([]*storag
 }
 
 func (s *Store) Watch(ctx context.Context, list storage.ListRef, afterRevision int64) (storage.Watcher, error) {
-	prefix, err := list.Prefix()
+	prefix, err := list.Path()
 	if err != nil {
 		return nil, err
 	}

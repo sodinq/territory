@@ -1,7 +1,10 @@
 # HTTP API reference
 
-Base path: `/apis/territory.io/v1alpha1`. Transport: HTTPS with JSON bodies,
-`Content-Type: application/json`. Request bodies are capped at 4 MiB.
+Base path: `/apis/<group>/<version>`. Built-in kinds are served under
+`/apis/territory.io/v1alpha1`; a kind a `ResourceDefinition` established is
+served under its own group and version ([Kinds defined at runtime](kinds.md)).
+Transport: HTTPS with JSON bodies, `Content-Type: application/json`. Request
+bodies are capped at 4 MiB.
 
 ## Service endpoints
 
@@ -11,9 +14,9 @@ Base path: `/apis/territory.io/v1alpha1`. Transport: HTTPS with JSON bodies,
 | `GET` | `/readyz` | `{"status":"ok"}`, or `503 StorageUnavailable` when etcd is unreachable. |
 | `GET` | `/version` | Build identity: `major`, `minor`, `gitVersion`, `gitCommit`, `buildDate`, `goVersion`, `platform`. |
 | `GET` | `/metrics` | Prometheus text format. |
-| `GET` | `/apis` | API group list. |
-| `GET` | `/apis/territory.io` | One API group. |
-| `GET` | `/apis/territory.io/v1alpha1` | `APIResourceList`: every kind, plus `<plural>/status`. |
+| `GET` | `/apis` | API group list, including groups from `ResourceDefinition` objects. |
+| `GET` | `/apis/<group>` | One API group. |
+| `GET` | `/apis/<group>/<version>` | `APIResourceList`: every kind in that group and version, plus `<plural>/status`. |
 
 ## Bootstrap
 
@@ -60,6 +63,8 @@ reachable).
 
 ## Resource endpoints
 
+Paths below are relative to `/apis/<group>/<version>`.
+
 | Method | Path | Meaning |
 | --- | --- | --- |
 | `GET` | `/{plural}` | List. |
@@ -73,9 +78,12 @@ reachable).
 | `GET` | `/allocations/{name}/logs` | Server output as plain text (`?tail=N`, `&follow=true`). |
 
 `{plural}` is one of `nodes`, `workloads`, `allocations`, `extensions`,
-`bootstraptokens`, `resourcedefinitions`.
+`bootstraptokens`, `resourcedefinitions`, `events`, or a kind a
+`ResourceDefinition` established in that group and version.
 
-Unrecognised fields in a request body are rejected with `422`.
+Unrecognised fields in a request body are rejected with `422`. An instance
+whose spec violates its kind's JSON Schema is rejected with `422 Invalid` and a
+message naming the failing field, e.g. `spec.members: got string, want array`.
 
 ## List
 
@@ -104,8 +112,8 @@ Response:
 ```
 
 `metadata.resourceVersion` is the highest revision in the page, so a client can
-watch from there without missing updates. Lists are not paginated: there is no
-`limit` or `continue`.
+watch from there without missing updates. With `limit` omitted the whole list
+is returned in one page.
 
 ## Watch
 
@@ -153,9 +161,9 @@ Every error is a `Status` object:
 
 | Code | Reason | Cause |
 | --- | --- | --- |
-| 404 | `NotFound` | Unknown kind or object. |
+| 404 | `NotFound` | Unknown kind, group/version or object. |
 | 409 | `AlreadyExists` | Create over an existing name. |
-| 409 | `Conflict` | Stale revision, missing revision, or revision assertion failed. |
+| 409 | `Conflict` | Stale revision, missing revision, revision assertion failed, or deleting a `ResourceDefinition` whose instances still exist. |
 | 422 | `Invalid` | Schema violation or failed validation. |
 | 403 | `Forbidden` | Authorisation rejected. |
 | 401 | `Unauthorized` | Authentication missing or invalid. |

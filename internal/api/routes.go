@@ -6,6 +6,8 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 )
 
+// apiPrefix is the built-in group/version. Routes are generic over group and
+// version, so a kind from a ResourceDefinition is served by the same handlers.
 const apiPrefix = "/apis/" + v1alpha1.GroupName + "/" + v1alpha1.Version
 
 func (s *Server) routes() {
@@ -17,17 +19,17 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /bootstrap/join", s.handleJoin)
 
 	s.mux.HandleFunc("GET /apis", s.handleAPIGroupList)
-	s.mux.HandleFunc("GET /apis/"+v1alpha1.GroupName, s.handleAPIGroup)
-	s.mux.HandleFunc("GET "+apiPrefix, s.handleAPIResourceList)
+	s.mux.HandleFunc("GET /apis/{group}", s.handleAPIGroup)
+	s.mux.HandleFunc("GET /apis/{group}/{version}", s.handleAPIResourceList)
 
-	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}", s.handleList)
-	s.mux.HandleFunc("POST "+apiPrefix+"/{plural}", s.handleCreate)
-	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}/{name}", s.handleGet)
-	s.mux.HandleFunc("PUT "+apiPrefix+"/{plural}/{name}", s.handleUpdate)
-	s.mux.HandleFunc("DELETE "+apiPrefix+"/{plural}/{name}", s.handleDelete)
-	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}/{name}/status", s.handleGet)
-	s.mux.HandleFunc("GET "+apiPrefix+"/{plural}/{name}/logs", s.handleLogs)
-	s.mux.HandleFunc("PUT "+apiPrefix+"/{plural}/{name}/status", s.handlePutStatus)
+	s.mux.HandleFunc("GET /apis/{group}/{version}/{plural}", s.handleList)
+	s.mux.HandleFunc("POST /apis/{group}/{version}/{plural}", s.handleCreate)
+	s.mux.HandleFunc("GET /apis/{group}/{version}/{plural}/{name}", s.handleGet)
+	s.mux.HandleFunc("PUT /apis/{group}/{version}/{plural}/{name}", s.handleUpdate)
+	s.mux.HandleFunc("DELETE /apis/{group}/{version}/{plural}/{name}", s.handleDelete)
+	s.mux.HandleFunc("GET /apis/{group}/{version}/{plural}/{name}/status", s.handleGet)
+	s.mux.HandleFunc("PUT /apis/{group}/{version}/{plural}/{name}/status", s.handlePutStatus)
+	s.mux.HandleFunc("GET /apis/{group}/{version}/{plural}/{name}/logs", s.handleLogs)
 
 	s.mux.HandleFunc("/", s.handleNotFound)
 }

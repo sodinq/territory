@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -89,7 +90,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 
 	out := listResponse{
 		Kind:       info.Kind + "List",
-		APIVersion: v1alpha1.GroupVersion,
+		APIVersion: info.GroupVersion(),
 		Items:      make([]json.RawMessage, 0, len(filtered)),
 	}
 	out.Metadata.Continue = next
@@ -173,7 +174,7 @@ func matchesEventFilter(kind string, object v1alpha1.Object, involvedObject, rea
 	}
 	return true
 }
-func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info v1alpha1.KindInfo) {
+func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info registry.Kind) {
 	query := r.URL.Query()
 	afterRevision, err := parseRevision(query.Get("resourceVersion"))
 	if err != nil {
@@ -288,6 +289,9 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if !s.afterObjectWrite(w, r, info) {
+		return
+	}
 	writeJSON(w, http.StatusCreated, snap.Object)
 }
 
@@ -325,6 +329,9 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			err = notFound(info.Kind, name)
 		}
 		writeError(w, err)
+		return
+	}
+	if !s.afterObjectWrite(w, r, info) {
 		return
 	}
 	writeJSON(w, http.StatusOK, snap.Object)
@@ -373,11 +380,20 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if info.Builtin && info.Kind == v1alpha1.KindResourceDefinition {
+		if err := s.refuseDefinitionDelete(r.Context(), name); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if err := s.opts.Resources.Delete(r.Context(), info.Kind, name, expected); err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			err = notFound(info.Kind, name)
 		}
 		writeError(w, err)
+		return
+	}
+	if !s.afterObjectWrite(w, r, info) {
 		return
 	}
 	writeJSON(w, http.StatusOK, statusResponse{
@@ -389,17 +405,35 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) resolveKind(w http.ResponseWriter, r *http.Request) (v1alpha1.KindInfo, bool) {
-	plural := r.PathValue("plural")
-	info, err := v1alpha1.LookupKind(plural)
-	if err != nil || info.Plural != plural {
+func (s *Server) resolveKind(w http.ResponseWriter, r *http.Request) (registry.Kind, bool) {
+	group, version, plural := r.PathValue("group"), r.PathValue("version"), r.PathValue("plural")
+	kind, err := s.opts.Resources.Registry().ByResource(group, version, plural)
+	if err != nil {
 		writeError(w, newError(http.StatusNotFound, reasonNotFound, fmt.Sprintf("unknown resource %q", plural), nil))
-		return v1alpha1.KindInfo{}, false
+		return registry.Kind{}, false
 	}
-	return info, true
+	return kind, true
 }
 
-func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info v1alpha1.KindInfo) (v1alpha1.Object, bool) {
+// afterObjectWrite keeps the served kinds and definition statuses in step
+// with the objects that just changed. It reports whether the response may
+// still be written.
+func (s *Server) afterObjectWrite(w http.ResponseWriter, r *http.Request, info registry.Kind) bool {
+	var err error
+	switch {
+	case info.Builtin && info.Kind == v1alpha1.KindResourceDefinition:
+		err = s.syncDefinitions(r.Context())
+	case !info.Builtin:
+		err = s.refreshDefinitionsFor(r.Context(), info)
+	}
+	if err != nil {
+		writeError(w, newError(http.StatusInternalServerError, reasonInternal, "update resource definitions", err))
+		return false
+	}
+	return true
+}
+
+func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info registry.Kind) (v1alpha1.Object, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	obj := info.NewObject()
 	decoder := json.NewDecoder(r.Body)
@@ -409,7 +443,7 @@ func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info v1alpha
 		return nil, false
 	}
 	obj.GetTypeMeta().Kind = info.Kind
-	obj.GetTypeMeta().APIVersion = v1alpha1.GroupVersion
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	return obj, true
 }
 

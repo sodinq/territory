@@ -26,14 +26,17 @@ type manifestHeader struct {
 func applyFile(ctx context.Context, api *client.Client, out io.Writer, filename string) error {
 	switch filepath.Ext(filename) {
 	case ".hcl":
-		workloads, err := config.LoadWorkloads(filename)
+		resources, err := config.LoadResources(filename)
 		if err != nil {
 			return err
 		}
-		for _, workload := range workloads {
-			document, err := json.Marshal(workload)
-			if err != nil {
-				return err
+		for _, resource := range resources {
+			document := resource.Document
+			if resource.Kind == "" {
+				document, err = dynamicDocument(ctx, api, resource)
+				if err != nil {
+					return err
+				}
 			}
 			if err := applyDocument(ctx, api, out, document); err != nil {
 				return err
@@ -54,6 +57,19 @@ func applyFile(ctx context.Context, api *client.Client, out io.Writer, filename 
 	}
 }
 
+// dynamicDocument wraps a block for a kind the cluster defines into the
+// object the API takes: block attributes are the spec.
+func dynamicDocument(ctx context.Context, api *client.Client, resource config.Resource) (json.RawMessage, error) {
+	kind, err := resolveKind(ctx, api, resource.BlockType)
+	if err != nil {
+		return nil, err
+	}
+	object := v1alpha1.NewUnstructured(kind.GroupVersion(), kind.Kind)
+	object.ObjectMeta.Name = resource.Name
+	object.Spec = resource.Spec
+	return json.Marshal(object)
+}
+
 func applyDocument(ctx context.Context, api *client.Client, out io.Writer, document json.RawMessage) error {
 	var header manifestHeader
 	if err := json.Unmarshal(document, &header); err != nil {
@@ -65,15 +81,15 @@ func applyDocument(ctx context.Context, api *client.Client, out io.Writer, docum
 	if header.Metadata.Name == "" {
 		return errors.New("manifest has no metadata.name")
 	}
-	info, err := v1alpha1.LookupKind(header.Kind)
+	kind, err := resolveKind(ctx, api, header.Kind)
 	if err != nil {
 		return err
 	}
-	if header.APIVersion != "" && header.APIVersion != v1alpha1.GroupVersion {
-		return fmt.Errorf("apiVersion %q is not served by this cluster (want %s)", header.APIVersion, v1alpha1.GroupVersion)
+	if header.APIVersion != "" && header.APIVersion != kind.GroupVersion() {
+		return fmt.Errorf("apiVersion %q is not the served version of %s (want %s)", header.APIVersion, kind.Kind, kind.GroupVersion())
 	}
 
-	existing, err := api.Get(ctx, info.Kind, header.Metadata.Name)
+	existing, err := api.Get(ctx, kind.Plural, header.Metadata.Name)
 	verb := "created"
 	switch {
 	case err == nil:
@@ -92,17 +108,17 @@ func applyDocument(ctx context.Context, api *client.Client, out io.Writer, docum
 			}
 			document = patched
 		}
-		if _, err := api.Update(ctx, info.Kind, header.Metadata.Name, document); err != nil {
+		if _, err := api.Update(ctx, kind.Plural, header.Metadata.Name, document); err != nil {
 			return err
 		}
 	case client.IsNotFound(err):
-		if _, err := api.Create(ctx, info.Kind, document); err != nil {
+		if _, err := api.Create(ctx, kind.Plural, document); err != nil {
 			return err
 		}
 	default:
 		return err
 	}
-	fmt.Fprintf(out, "%s/%s %s\n", info.Plural, header.Metadata.Name, verb)
+	fmt.Fprintf(out, "%s/%s %s\n", kind.Plural, header.Metadata.Name, verb)
 	return nil
 }
 

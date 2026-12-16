@@ -32,6 +32,7 @@ type ResourceDefinitionPhase string
 
 const (
 	DefinitionPhaseEstablished ResourceDefinitionPhase = "Established"
+	DefinitionPhaseInvalid     ResourceDefinitionPhase = "Invalid"
 	DefinitionPhaseTerminating ResourceDefinitionPhase = "Terminating"
 )
 

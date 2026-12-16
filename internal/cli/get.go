@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -32,19 +34,19 @@ func newGetCommand(opts *Options) *cobra.Command {
   trctl get nodes -o json`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			info, err := v1alpha1.LookupKind(args[0])
-			if err != nil {
-				return usagef("%v (try one of: %s)", err, kindNames())
-			}
 			api, err := clientFor(opts)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
+			info, err := resolveKind(ctx, api, args[0])
+			if err != nil {
+				return err
+			}
 
 			if len(args) == 2 {
-				raw, err := api.Get(ctx, info.Kind, args[1])
+				raw, err := api.Get(ctx, info.Plural, args[1])
 				if err != nil {
 					return err
 				}
@@ -57,7 +59,7 @@ func newGetCommand(opts *Options) *cobra.Command {
 			if involved != "" {
 				query.Set("involvedObject", involved)
 			}
-			list, err := api.ListQuery(ctx, info.Kind, query)
+			list, err := api.ListQuery(ctx, info.Plural, query)
 			if err != nil {
 				return err
 			}
@@ -75,17 +77,17 @@ func newDescribeCommand(opts *Options) *cobra.Command {
 		Short: "Show a resource's metadata, spec and status in detail",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			info, err := v1alpha1.LookupKind(args[0])
-			if err != nil {
-				return usagef("%v (try one of: %s)", err, kindNames())
-			}
 			api, err := clientFor(opts)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-			raw, err := api.Get(ctx, info.Kind, args[1])
+			info, err := resolveKind(ctx, api, args[0])
+			if err != nil {
+				return err
+			}
+			raw, err := api.Get(ctx, info.Plural, args[1])
 			if err != nil {
 				return err
 			}
@@ -144,19 +146,19 @@ func newDeleteCommand(opts *Options) *cobra.Command {
 		Short: "Delete a resource",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			info, err := v1alpha1.LookupKind(args[0])
-			if err != nil {
-				return usagef("%v (try one of: %s)", err, kindNames())
-			}
 			api, err := clientFor(opts)
 			if err != nil {
 				return err
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
+			info, err := resolveKind(ctx, api, args[0])
+			if err != nil {
+				return err
+			}
 
 			revision := int64(0)
-			if raw, err := api.Get(ctx, info.Kind, args[1]); err == nil {
+			if raw, err := api.Get(ctx, info.Plural, args[1]); err == nil {
 				if meta, err := decodeMeta(raw); err == nil {
 					revision = meta.ResourceVersion
 				}
@@ -165,7 +167,7 @@ func newDeleteCommand(opts *Options) *cobra.Command {
 			} else {
 				return err
 			}
-			if err := api.Delete(ctx, info.Kind, args[1], revision); err != nil {
+			if err := api.Delete(ctx, info.Plural, args[1], revision); err != nil {
 				return err
 			}
 			fmt.Fprintf(opts.Out, "%s %q deleted\n", strings.ToLower(info.Kind), args[1])
@@ -208,7 +210,7 @@ func newVersionCommand(opts *Options) *cobra.Command {
 	}
 }
 
-func printSingle(out io.Writer, info v1alpha1.KindInfo, raw json.RawMessage, format string) error {
+func printSingle(out io.Writer, info client.Kind, raw json.RawMessage, format string) error {
 	switch format {
 	case "json":
 		var pretty any
@@ -234,7 +236,7 @@ func printSingle(out io.Writer, info v1alpha1.KindInfo, raw json.RawMessage, for
 	}
 }
 
-func printList(out io.Writer, info v1alpha1.KindInfo, list *client.List, format string) error {
+func printList(out io.Writer, info client.Kind, list *client.List, format string) error {
 	objects := make([]v1alpha1.Object, 0, len(list.Items))
 	for _, raw := range list.Items {
 		obj, err := decodeObject(info, raw)
@@ -267,7 +269,7 @@ func printList(out io.Writer, info v1alpha1.KindInfo, list *client.List, format 
 	}
 }
 
-func writeDescribe(out io.Writer, info v1alpha1.KindInfo, obj v1alpha1.Object) {
+func writeDescribe(out io.Writer, info client.Kind, obj v1alpha1.Object) {
 	meta := obj.GetObjectMeta()
 	fmt.Fprintf(out, "Name:         %s\n", meta.Name)
 	fmt.Fprintf(out, "Kind:         %s\n", info.Kind)
@@ -324,13 +326,13 @@ type table interface {
 	Write(objects []v1alpha1.Object) error
 }
 
-func tableFor(out io.Writer, info v1alpha1.KindInfo) table {
+func tableFor(out io.Writer, info client.Kind) table {
 	return &kindTable{out: out, info: info}
 }
 
 type kindTable struct {
 	out  io.Writer
-	info v1alpha1.KindInfo
+	info client.Kind
 }
 
 func (t *kindTable) Write(objects []v1alpha1.Object) error {
@@ -455,13 +457,22 @@ func eventTime(object v1alpha1.Object) string {
 	return event.LastTimestamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
-func decodeObject(info v1alpha1.KindInfo, raw json.RawMessage) (v1alpha1.Object, error) {
-	obj := info.NewObject()
+func decodeObject(info client.Kind, raw json.RawMessage) (v1alpha1.Object, error) {
+	obj := newObjectFor(info.Kind)
 	if err := json.Unmarshal(raw, obj); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", info.Kind, err)
 	}
 	obj.GetTypeMeta().Kind = info.Kind
 	return obj, nil
+}
+
+// newObjectFor returns the typed object of a built-in kind, and the generic
+// object for anything a ResourceDefinition added.
+func newObjectFor(kind string) v1alpha1.Object {
+	if info, err := v1alpha1.LookupKind(kind); err == nil {
+		return info.NewObject()
+	}
+	return &v1alpha1.Unstructured{}
 }
 
 type metaEnvelope struct {
@@ -476,12 +487,25 @@ func decodeMeta(raw json.RawMessage) (*v1alpha1.ObjectMeta, error) {
 	return &envelope.Metadata, nil
 }
 
-func kindNames() string {
-	names := make([]string, 0, len(v1alpha1.Kinds()))
-	for _, info := range v1alpha1.Kinds() {
-		names = append(names, info.Plural)
+// resolveKind looks a kind up on the server, so kinds registered at runtime
+// work without the CLI knowing them.
+func resolveKind(ctx context.Context, api *client.Client, name string) (client.Kind, error) {
+	kind, err := api.ResolveKind(ctx, name)
+	if err == nil {
+		return kind, nil
 	}
-	return strings.Join(names, ", ")
+	if !errors.Is(err, client.ErrUnknownKind) {
+		return client.Kind{}, err
+	}
+	hint := ""
+	if kinds, listErr := api.ListKinds(ctx); listErr == nil && len(kinds) > 0 {
+		plurals := make([]string, 0, len(kinds))
+		for _, kind := range kinds {
+			plurals = append(plurals, kind.Plural)
+		}
+		hint = " (try one of: " + strings.Join(plurals, ", ") + ")"
+	}
+	return client.Kind{}, usagef("%v%s", err, hint)
 }
 
 func humanAge(t time.Time) string {
@@ -577,6 +601,11 @@ func specOf(obj v1alpha1.Object) any {
 		return typed.Spec
 	case *v1alpha1.ResourceDefinition:
 		return typed.Spec
+	case *v1alpha1.Unstructured:
+		if len(typed.Spec) == 0 {
+			return nil
+		}
+		return typed.Spec
 	default:
 		return nil
 	}
@@ -595,6 +624,11 @@ func statusOf(obj v1alpha1.Object) any {
 	case *v1alpha1.BootstrapToken:
 		return typed.Status
 	case *v1alpha1.ResourceDefinition:
+		return typed.Status
+	case *v1alpha1.Unstructured:
+		if len(typed.Status) == 0 {
+			return nil
+		}
 		return typed.Status
 	default:
 		return nil

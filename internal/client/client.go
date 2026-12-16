@@ -16,9 +16,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
-
-	"github.com/sodinq/territory/api/v1alpha1"
 )
 
 const DefaultEndpoint = "https://127.0.0.1:9443"
@@ -36,6 +35,10 @@ type Config struct {
 type Client struct {
 	base string
 	http *http.Client
+
+	discoveryMu sync.Mutex
+	kinds       map[string]Kind
+	kindList    []Kind
 }
 
 func New(cfg Config) (*Client, error) {
@@ -133,12 +136,12 @@ type Event struct {
 	Object json.RawMessage `json:"object"`
 }
 
-func pathFor(kind, name, subresource string) (string, error) {
-	info, err := v1alpha1.LookupKind(kind)
+func (c *Client) pathFor(ctx context.Context, kind, name, subresource string) (string, error) {
+	info, err := c.ResolveKind(ctx, kind)
 	if err != nil {
 		return "", err
 	}
-	path := "/apis/" + v1alpha1.GroupName + "/" + v1alpha1.Version + "/" + info.Plural
+	path := info.Path()
 	if name != "" {
 		path += "/" + url.PathEscape(name)
 	}
@@ -149,7 +152,7 @@ func pathFor(kind, name, subresource string) (string, error) {
 }
 
 func (c *Client) Get(ctx context.Context, kind, name string) (json.RawMessage, error) {
-	path, err := pathFor(kind, name, "")
+	path, err := c.pathFor(ctx, kind, name, "")
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +174,7 @@ func (c *Client) List(ctx context.Context, kind, selector string) (*List, error)
 // ListQuery lists a kind with raw query parameters, e.g. events filtered by
 // involvedObject.
 func (c *Client) ListQuery(ctx context.Context, kind string, query url.Values) (*List, error) {
-	path, err := pathFor(kind, "", "")
+	path, err := c.pathFor(ctx, kind, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +193,7 @@ func (c *Client) ListQuery(ctx context.Context, kind string, query url.Values) (
 }
 
 func (c *Client) Create(ctx context.Context, kind string, body []byte) (json.RawMessage, error) {
-	path, err := pathFor(kind, "", "")
+	path, err := c.pathFor(ctx, kind, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +205,7 @@ func (c *Client) Create(ctx context.Context, kind string, body []byte) (json.Raw
 }
 
 func (c *Client) Update(ctx context.Context, kind, name string, body []byte) (json.RawMessage, error) {
-	path, err := pathFor(kind, name, "")
+	path, err := c.pathFor(ctx, kind, name, "")
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +217,7 @@ func (c *Client) Update(ctx context.Context, kind, name string, body []byte) (js
 }
 
 func (c *Client) Delete(ctx context.Context, kind, name string, revision int64) error {
-	path, err := pathFor(kind, name, "")
+	path, err := c.pathFor(ctx, kind, name, "")
 	if err != nil {
 		return err
 	}
@@ -226,7 +229,7 @@ func (c *Client) Delete(ctx context.Context, kind, name string, revision int64) 
 }
 
 func (c *Client) Watch(ctx context.Context, kind, section string, afterRevision int64) (<-chan Event, error) {
-	path, err := pathFor(kind, "", "")
+	path, err := c.pathFor(ctx, kind, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -327,14 +330,6 @@ func (c *Client) Version(ctx context.Context) (json.RawMessage, error) {
 
 func (c *Client) Ready(ctx context.Context) (json.RawMessage, error) {
 	body, err := c.do(ctx, http.MethodGet, "/readyz", nil)
-	if err != nil {
-		return nil, err
-	}
-	return json.RawMessage(body), nil
-}
-
-func (c *Client) Discovery(ctx context.Context) (json.RawMessage, error) {
-	body, err := c.do(ctx, http.MethodGet, "/apis/"+v1alpha1.GroupName+"/"+v1alpha1.Version, nil)
 	if err != nil {
 		return nil, err
 	}

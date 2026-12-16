@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 )
 
@@ -43,7 +42,7 @@ func (s *MemStore) Get(_ context.Context, ref Ref) (*Record, error) {
 }
 
 func (s *MemStore) List(_ context.Context, list ListRef) ([]*Record, error) {
-	prefix, err := list.Prefix()
+	prefix, err := list.Path()
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +158,7 @@ func (s *MemStore) CreateAll(_ context.Context, puts []TxnPut) ([]*Record, error
 }
 
 func (s *MemStore) Watch(_ context.Context, list ListRef, afterRevision int64) (Watcher, error) {
-	prefix, err := list.Prefix()
+	prefix, err := list.Path()
 	if err != nil {
 		return nil, err
 	}
@@ -215,10 +214,8 @@ func (s *MemStore) Close() error {
 // dropped: consumers must treat a closed channel as "re-list from the last
 // observed revision".
 func (s *MemStore) publishLocked(key string, ev Event) {
-	prefix := kindPrefixOf(key)
-	section := sectionOfKey(prefix, key)
 	for w := range s.watchers {
-		if w.prefix != prefix || w.section != section {
+		if !w.matches(key) {
 			continue
 		}
 		if !w.send(ev) {
@@ -275,19 +272,10 @@ func copyRecord(rec *Record) *Record {
 	return &out
 }
 
-func kindPrefixOf(key string) string {
-	const settleSegments = 4 // "", "territory", "<plural>", "<name>"
-	parts := strings.SplitN(key, "/", settleSegments)
-	if len(parts) < settleSegments {
-		return key
-	}
-	return strings.Join(parts[:3], "/") + "/"
-}
-
-func sectionOfKey(prefix, key string) Section {
-	_, section, ok := ParseKey(prefix, key)
-	if !ok {
-		return Section("unknown")
-	}
-	return section
+// matches asks whether the key belongs to the watcher's collection. It goes
+// through ParseKey rather than comparing key prefixes so runtime kinds, whose
+// records sit one group and version deeper, are matched too.
+func (w *memWatcher) matches(key string) bool {
+	_, section, ok := ParseKey(w.prefix, key)
+	return ok && section == w.section
 }

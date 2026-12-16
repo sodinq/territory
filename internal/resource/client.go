@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/storage"
 )
 
@@ -40,17 +41,17 @@ type Validatable interface {
 
 // kindOf resolves an object's kind from its TypeMeta, falling back to the
 // concrete type so callers can pass plain structs.
-func kindOf(obj v1alpha1.Object) (v1alpha1.KindInfo, error) {
+func (c *Client) kindOf(obj v1alpha1.Object) (registry.Kind, error) {
 	if name := obj.GetTypeMeta().Kind; name != "" {
-		return v1alpha1.LookupKind(name)
+		return c.kinds.Resolve(name)
 	}
 	objectType := reflect.TypeOf(obj)
-	for _, info := range v1alpha1.Kinds() {
-		if reflect.TypeOf(info.NewObject()) == objectType {
-			return info, nil
+	for _, kind := range c.kinds.Kinds() {
+		if reflect.TypeOf(kind.NewObject()) == objectType {
+			return kind, nil
 		}
 	}
-	return v1alpha1.KindInfo{}, fmt.Errorf("resource: %T is not a registered kind", obj)
+	return registry.Kind{}, fmt.Errorf("resource: %T is not a registered kind", obj)
 }
 
 type Snapshot struct {
@@ -89,12 +90,13 @@ type WatchOptions struct {
 
 type Client struct {
 	store  storage.Store
+	kinds  *registry.Registry
 	now    func() time.Time
 	newUID func() string
 }
 
 func NewClient(store storage.Store) *Client {
-	return &Client{store: store, now: time.Now, newUID: generateUID}
+	return &Client{store: store, kinds: registry.New(), now: time.Now, newUID: generateUID}
 }
 
 func (c *Client) WithClock(now func() time.Time) *Client {
@@ -103,10 +105,34 @@ func (c *Client) WithClock(now func() time.Time) *Client {
 	return &clone
 }
 
+// WithRegistry makes the client serve the kinds in kinds, including those
+// defined at runtime by ResourceDefinitions.
+func (c *Client) WithRegistry(kinds *registry.Registry) *Client {
+	clone := *c
+	clone.kinds = kinds
+	return &clone
+}
+
+func (c *Client) Registry() *registry.Registry { return c.kinds }
+
+// ref and listRef carry the kind's prefix explicitly so storage serves
+// runtime kinds next to built-ins without knowing any kind names.
+func (c *Client) ref(kind registry.Kind, name string, section storage.Section) storage.Ref {
+	return storage.Ref{Kind: kind.Kind, Name: name, Section: section, Prefix: kind.Prefix()}
+}
+
+func (c *Client) listRef(kind registry.Kind, section storage.Section) storage.ListRef {
+	return storage.ListRef{Kind: kind.Kind, Section: section, Prefix: kind.Prefix()}
+}
+
+func (c *Client) nodeKind() (registry.Kind, error) {
+	return c.kinds.Resolve(v1alpha1.KindNode)
+}
+
 func (c *Client) Store() storage.Store { return c.store }
 
 func (c *Client) Get(ctx context.Context, kind, name string) (*Snapshot, error) {
-	info, err := v1alpha1.LookupKind(kind)
+	info, err := c.kinds.Resolve(kind)
 	if err != nil {
 		return nil, err
 	}
@@ -117,11 +143,11 @@ func (c *Client) Get(ctx context.Context, kind, name string) (*Snapshot, error) 
 }
 
 func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Snapshot, error) {
-	info, err := v1alpha1.LookupKind(kind)
+	info, err := c.kinds.Resolve(kind)
 	if err != nil {
 		return nil, err
 	}
-	records, err := c.store.List(ctx, storage.ListRef{Kind: info.Kind, Section: storage.SectionObject})
+	records, err := c.store.List(ctx, c.listRef(info, storage.SectionObject))
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +172,7 @@ func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, er
 		return nil, err
 	}
 	meta := obj.GetObjectMeta()
-	rec, err := c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionObject}, data, storage.PutOptions{CreateOnly: true})
+	rec, err := c.store.Put(ctx, c.ref(info, meta.Name, storage.SectionObject), data, storage.PutOptions{CreateOnly: true})
 	if err != nil {
 		return nil, err
 	}
@@ -155,11 +181,11 @@ func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, er
 }
 
 func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision int64) (*Snapshot, error) {
-	info, err := kindOf(obj)
+	info, err := c.kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
-	if err := validate(obj); err != nil {
+	if err := c.validate(info, obj); err != nil {
 		return nil, err
 	}
 	current, err := c.read(ctx, info, obj.GetObjectMeta().Name)
@@ -188,7 +214,7 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 	if err != nil {
 		return nil, fmt.Errorf("resource: marshal %s/%s: %w", info.Kind, meta.Name, err)
 	}
-	rec, err := c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionObject}, data, storage.PutOptions{ExpectRevision: expectRevision})
+	rec, err := c.store.Put(ctx, c.ref(info, meta.Name, storage.SectionObject), data, storage.PutOptions{ExpectRevision: expectRevision})
 	if err != nil {
 		return nil, err
 	}
@@ -201,17 +227,17 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 	}
 	meta.ResourceVersion = rec.Revision
 	if meta.DeletionTimestamp != nil && len(meta.Finalizers) == 0 {
-		if err := c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionObject}, storage.DeleteOptions{}); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		if err := c.store.Delete(ctx, c.ref(info, meta.Name, storage.SectionObject), storage.DeleteOptions{}); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return nil, err
 		}
-		_ = c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: meta.Name, Section: storage.SectionStatus}, storage.DeleteOptions{})
+		_ = c.store.Delete(ctx, c.ref(info, meta.Name, storage.SectionStatus), storage.DeleteOptions{})
 		return nil, storage.ErrNotFound
 	}
 	return snap, nil
 }
 
 func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectStatusRevision int64) (*Snapshot, error) {
-	info, err := kindOf(obj)
+	info, err := c.kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +261,7 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectSt
 		return nil, fmt.Errorf("resource: marshal status %s/%s: %w", info.Kind, obj.GetObjectMeta().Name, err)
 	}
 	doc := statusDocument{
-		APIVersion: v1alpha1.GroupVersion,
+		APIVersion: info.GroupVersion(),
 		Kind:       info.Kind,
 		Metadata:   obj.GetObjectMeta(),
 		Status:     statusData,
@@ -244,7 +270,7 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectSt
 	if err != nil {
 		return nil, fmt.Errorf("resource: marshal status document %s/%s: %w", info.Kind, obj.GetObjectMeta().Name, err)
 	}
-	rec, err := c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: obj.GetObjectMeta().Name, Section: storage.SectionStatus}, data, storage.PutOptions{ExpectRevision: expectStatusRevision})
+	rec, err := c.store.Put(ctx, c.ref(info, obj.GetObjectMeta().Name, storage.SectionStatus), data, storage.PutOptions{ExpectRevision: expectStatusRevision})
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +278,7 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectSt
 }
 
 func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision int64) error {
-	info, err := v1alpha1.LookupKind(kind)
+	info, err := c.kinds.Resolve(kind)
 	if err != nil {
 		return err
 	}
@@ -275,17 +301,19 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 		if err != nil {
 			return err
 		}
-		_, err = c.store.Put(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject}, data, storage.PutOptions{ExpectRevision: expectRevision})
+		_, err = c.store.Put(ctx, c.ref(info, name, storage.SectionObject), data, storage.PutOptions{ExpectRevision: expectRevision})
 		return err
 	}
 
-	if err := c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject}, storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
+	if err := c.store.Delete(ctx, c.ref(info, name, storage.SectionObject), storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
 		return err
 	}
-	if err := c.deleteLease(ctx, name); err != nil {
-		return err
+	if info.Builtin && info.Kind == v1alpha1.KindNode {
+		if err := c.deleteLease(ctx, name); err != nil {
+			return err
+		}
 	}
-	err = c.store.Delete(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionStatus}, storage.DeleteOptions{})
+	err = c.store.Delete(ctx, c.ref(info, name, storage.SectionStatus), storage.DeleteOptions{})
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return err
 	}
@@ -295,12 +323,12 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 // The returned channel closes when the watch ends: callers must re-list and
 // watch again from the last seen revision.
 func (c *Client) Watch(ctx context.Context, kind string, opts WatchOptions) (<-chan Event, func(), error) {
-	info, err := v1alpha1.LookupKind(kind)
+	info, err := c.kinds.Resolve(kind)
 	if err != nil {
 		return nil, nil, err
 	}
 	section := opts.Section
-	watcher, err := c.store.Watch(ctx, storage.ListRef{Kind: info.Kind, Section: section}, opts.AfterRevision)
+	watcher, err := c.store.Watch(ctx, c.listRef(info, section), opts.AfterRevision)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -328,7 +356,7 @@ func (c *Client) Watch(ctx context.Context, kind string, opts WatchOptions) (<-c
 	return out, stop, nil
 }
 
-func (c *Client) decodeEvent(ctx context.Context, info v1alpha1.KindInfo, section storage.Section, ev storage.Event) (Event, error) {
+func (c *Client) decodeEvent(ctx context.Context, info registry.Kind, section storage.Section, ev storage.Event) (Event, error) {
 	out := Event{Type: ev.Type, Section: section}
 	if ev.Type == storage.EventDeleted {
 		if len(ev.PrevData) > 0 {
@@ -363,15 +391,15 @@ func (c *Client) decodeEvent(ctx context.Context, info v1alpha1.KindInfo, sectio
 	return out, nil
 }
 
-func (c *Client) read(ctx context.Context, info v1alpha1.KindInfo, name string) (*Snapshot, error) {
-	rec, err := c.store.Get(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionObject})
+func (c *Client) read(ctx context.Context, info registry.Kind, name string) (*Snapshot, error) {
+	rec, err := c.store.Get(ctx, c.ref(info, name, storage.SectionObject))
 	if err != nil {
 		return nil, err
 	}
 	return c.readWithObjectRecord(ctx, info, rec)
 }
 
-func (c *Client) readWithObjectRecord(ctx context.Context, info v1alpha1.KindInfo, rec *storage.Record) (*Snapshot, error) {
+func (c *Client) readWithObjectRecord(ctx context.Context, info registry.Kind, rec *storage.Record) (*Snapshot, error) {
 	obj, err := decodeObject(info, rec.Data)
 	if err != nil {
 		return nil, err
@@ -395,8 +423,8 @@ func (c *Client) readWithObjectRecord(ctx context.Context, info v1alpha1.KindInf
 	return snap, nil
 }
 
-func (c *Client) readStatus(ctx context.Context, info v1alpha1.KindInfo, name string) (v1alpha1.Object, int64, error) {
-	rec, err := c.store.Get(ctx, storage.Ref{Kind: info.Kind, Name: name, Section: storage.SectionStatus})
+func (c *Client) readStatus(ctx context.Context, info registry.Kind, name string) (v1alpha1.Object, int64, error) {
+	rec, err := c.store.Get(ctx, c.ref(info, name, storage.SectionStatus))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -407,8 +435,8 @@ func (c *Client) readStatus(ctx context.Context, info v1alpha1.KindInfo, name st
 	return doc, rec.Revision, nil
 }
 
-func nameFromKey(info v1alpha1.KindInfo, key string) (string, bool) {
-	name, _, ok := storage.ParseKey(mustPrefix(info), key)
+func nameFromKey(info registry.Kind, key string) (string, bool) {
+	name, _, ok := storage.ParseKey(info.Prefix(), key)
 	return name, ok
 }
 
@@ -419,17 +447,17 @@ type statusDocument struct {
 	Status     json.RawMessage      `json:"status,omitempty"`
 }
 
-func decodeObject(info v1alpha1.KindInfo, data []byte) (v1alpha1.Object, error) {
+func decodeObject(info registry.Kind, data []byte) (v1alpha1.Object, error) {
 	obj := info.NewObject()
 	if err := json.Unmarshal(data, obj); err != nil {
 		return nil, fmt.Errorf("resource: decode %s: %w", info.Kind, err)
 	}
-	obj.GetTypeMeta().APIVersion = v1alpha1.GroupVersion
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
 	return obj, nil
 }
 
-func decodeStatusDocument(info v1alpha1.KindInfo, data []byte) (v1alpha1.Object, error) {
+func decodeStatusDocument(info registry.Kind, data []byte) (v1alpha1.Object, error) {
 	var doc statusDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("resource: decode status document of %s: %w", info.Kind, err)
@@ -438,6 +466,8 @@ func decodeStatusDocument(info v1alpha1.KindInfo, data []byte) (v1alpha1.Object,
 	if doc.Metadata != nil {
 		*obj.GetObjectMeta() = *doc.Metadata
 	}
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
+	obj.GetTypeMeta().Kind = info.Kind
 	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(doc.Status); err != nil {
 			return nil, fmt.Errorf("resource: decode status of %s: %w", info.Kind, err)
@@ -478,7 +508,7 @@ func specJSON(obj v1alpha1.Object) []byte {
 	return document["spec"]
 }
 
-func validate(obj v1alpha1.Object) error {
+func (c *Client) validate(info registry.Kind, obj v1alpha1.Object) error {
 	if validatable, ok := obj.(Validatable); ok {
 		if err := validatable.Validate(); err != nil {
 			return invalid(err)
@@ -489,15 +519,10 @@ func validate(obj v1alpha1.Object) error {
 			return invalid(err)
 		}
 	}
-	return nil
-}
-
-func mustPrefix(info v1alpha1.KindInfo) string {
-	prefix, err := storage.PrefixFor(info.Kind, storage.SectionObject)
-	if err != nil {
-		panic(err)
+	if err := c.kinds.Validate(info, obj); err != nil {
+		return invalid(err)
 	}
-	return prefix
+	return nil
 }
 
 func generateUID() string {

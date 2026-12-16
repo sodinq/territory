@@ -117,6 +117,9 @@ func New(opts Options) (*Server, error) {
 		started:  time.Now(),
 	}
 	server.routes()
+	if err := server.syncDefinitions(context.Background()); err != nil {
+		return nil, fmt.Errorf("api: load resource definitions: %w", err)
+	}
 	return server, nil
 }
 

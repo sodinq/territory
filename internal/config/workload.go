@@ -7,7 +7,8 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/hclsimple"
+	"github.com/hashicorp/hcl/v2/gohcl"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 
 	"github.com/sodinq/territory/api/v1alpha1"
@@ -36,30 +37,46 @@ func LoadWorkloads(path string) ([]*v1alpha1.Workload, error) {
 //
 // filename is used in diagnostics only.
 func DecodeWorkloads(filename string, src []byte) ([]*v1alpha1.Workload, error) {
-	var file workloadFile
-	if err := hclsimple.Decode(filename, src, nil, &file); err != nil {
+	body, err := parseHCL(filename, src)
+	if err != nil {
 		return nil, fmt.Errorf("workload manifest: %w", err)
 	}
-	if len(file.Workloads) == 0 {
-		return nil, fmt.Errorf("%s: no workload blocks found", filename)
-	}
-	workloads := make([]*v1alpha1.Workload, 0, len(file.Workloads))
-	for i := range file.Workloads {
-		workload, err := file.Workloads[i].toObject()
+	workloads := make([]*v1alpha1.Workload, 0, len(body.Blocks))
+	for _, block := range body.Blocks {
+		if block.Type != "workload" {
+			return nil, fmt.Errorf("workload manifest: %s: unsupported block type %q; a workload file holds workload blocks only (use trctl apply for mixed manifests)", filename, block.Type)
+		}
+		workload, err := decodeWorkloadBlock(filename, block)
 		if err != nil {
 			return nil, fmt.Errorf("workload manifest: %w", err)
 		}
 		workloads = append(workloads, workload)
 	}
+	if len(workloads) == 0 {
+		return nil, fmt.Errorf("%s: no workload blocks found", filename)
+	}
 	return workloads, nil
 }
 
-type workloadFile struct {
-	Workloads []workloadBlock `hcl:"workload,block"`
+func decodeWorkloadBlock(filename string, block *hclsyntax.Block) (*v1alpha1.Workload, error) {
+	name, err := singleLabel(filename, block)
+	if err != nil {
+		return nil, err
+	}
+	var decoded workloadBlock
+	if diags := gohcl.DecodeBody(block.Body, nil, &decoded); diags.HasErrors() {
+		return nil, fmt.Errorf("workload %q: %w", name, diags)
+	}
+	decoded.Name = name
+	workload, err := decoded.toObject()
+	if err != nil {
+		return nil, fmt.Errorf("workload manifest: %w", err)
+	}
+	return workload, nil
 }
 
 type workloadBlock struct {
-	Name                 string            `hcl:"name,label"`
+	Name                 string
 	Runtime              string            `hcl:"runtime,optional"`
 	RuntimeVersion       string            `hcl:"runtime_version,optional"`
 	Replicas             *int64            `hcl:"replicas,optional"`

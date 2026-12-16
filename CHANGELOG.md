@@ -1,6 +1,32 @@
 # Changelog
 
-## v0.1.0 — 2026-12-16
+## Unreleased - 0.2.0
+
+Kinds defined at runtime.
+
+**Works**
+
+- `ResourceDefinition` establishes a kind at runtime: discovery, CRUD,
+  list/watch, label selection, status subresource and storage under
+  `/territory/resources/<group>/<version>/<plural>/`.
+- JSON Schema (draft 2020-12) validation of a runtime kind's `spec`; a
+  violation answers `422 Invalid` with the failing field path. A definition
+  whose schema is missing or broken stays `Invalid` and its kind is not served.
+- HCL manifests for `resourcedefinition` blocks and runtime kinds; nested
+  blocks become arrays, `jsonencode` is available, and `trctl get`,
+  `describe`, `delete`, `apply` and `get -l` resolve runtime kinds through
+  server discovery.
+- Deleting a definition while its instances exist is refused (`409 Conflict`)
+  with the count; `status.instanceCount` follows instance create and delete.
+
+**Fixed**
+
+- JSON responses declared a `Content-Length` one byte shorter than the body,
+  so every response dropped its keep-alive connection and a POST or DELETE
+  reusing it failed with `EOF`.
+- In-memory watch matching only recognised the built-in key prefix.
+
+## v0.1.0 - 2026-12-16
 
 The first end-to-end version: one node, one real Minecraft server, driven from
 the CLI.

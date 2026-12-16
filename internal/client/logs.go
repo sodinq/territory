@@ -11,7 +11,7 @@ import (
 // Logs opens an allocation's log stream. The caller closes the returned body.
 // follow keeps the stream open; tail bounds the history replayed first.
 func (c *Client) Logs(ctx context.Context, allocation string, tail int, follow bool) (io.ReadCloser, error) {
-	path, err := pathFor("allocations", allocation, "logs")
+	path, err := c.pathFor(ctx, "allocations", allocation, "logs")
 	if err != nil {
 		return nil, err
 	}

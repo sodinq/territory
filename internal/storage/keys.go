@@ -35,6 +35,10 @@ type Ref struct {
 	Kind    string
 	Name    string
 	Section Section
+	// Prefix puts the record under a path other than a built-in kind's, so
+	// kinds defined at runtime can live under their own group. Empty falls
+	// back to the built-in layout.
+	Prefix string
 }
 
 func (r Ref) String() string {
@@ -46,16 +50,48 @@ func (r Ref) String() string {
 }
 
 func (r Ref) Key() (string, error) {
-	return KeyFor(r.Kind, r.Name, r.Section)
+	prefix := r.Prefix
+	if prefix == "" {
+		resolved, err := PrefixFor(r.Kind, r.Section)
+		if err != nil {
+			return "", err
+		}
+		prefix = resolved
+	}
+	return KeyIn(prefix, r.Name, r.Section)
 }
 
 type ListRef struct {
 	Kind    string
 	Section Section
+	// Prefix is the same override as on Ref.
+	Prefix string
 }
 
-func (l ListRef) Prefix() (string, error) {
+func (l ListRef) Path() (string, error) {
+	if _, err := checkSection(l.Section); err != nil {
+		return "", err
+	}
+	if l.Prefix != "" {
+		return l.Prefix, nil
+	}
 	return PrefixFor(l.Kind, l.Section)
+}
+
+func KeyIn(prefix, name string, section Section) (string, error) {
+	if _, err := checkSection(section); err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(prefix, "/") {
+		return "", fmt.Errorf("storage: prefix %q must end with /", prefix)
+	}
+	if err := v1alpha1.ValidateName(name); err != nil {
+		return "", fmt.Errorf("storage: %w", err)
+	}
+	if section == SectionObject {
+		return prefix + name, nil
+	}
+	return prefix + name + "/" + string(section), nil
 }
 
 func KeyFor(kind, name string, section Section) (string, error) {
@@ -63,33 +99,30 @@ func KeyFor(kind, name string, section Section) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := v1alpha1.ValidateName(name); err != nil {
-		return "", fmt.Errorf("storage: %w", err)
-	}
-	switch section {
-	case SectionObject:
-		return prefix + name, nil
-	case SectionStatus, SectionLease:
-		return prefix + name + "/" + string(section), nil
-	default:
-		return "", fmt.Errorf("storage: unknown section %q", section)
-	}
+	return KeyIn(prefix, name, section)
 }
 
 // All sections share the same prefix; the section is expressed by the
 // suffix of the key, so callers that list or watch must filter with
 // ParseKey.
 func PrefixFor(kind string, section Section) (string, error) {
-	switch section {
-	case SectionObject, SectionStatus, SectionLease:
-	default:
-		return "", fmt.Errorf("storage: unknown section %q", section)
+	if _, err := checkSection(section); err != nil {
+		return "", err
 	}
 	info, err := v1alpha1.LookupKind(kind)
 	if err != nil {
 		return "", fmt.Errorf("storage: %w", err)
 	}
 	return RootPrefix + "/" + info.Plural + "/", nil
+}
+
+func checkSection(section Section) (Section, error) {
+	switch section {
+	case SectionObject, SectionStatus, SectionLease:
+		return section, nil
+	default:
+		return "", fmt.Errorf("storage: unknown section %q", section)
+	}
 }
 
 func ParseKey(prefix, key string) (name string, section Section, ok bool) {

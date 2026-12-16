@@ -1,9 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
+	"slices"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/version"
 )
 
@@ -41,47 +43,66 @@ type apiResourceList struct {
 	Resources    []apiResource `json:"resources"`
 }
 
+// apiGroups groups the served versions by group, versions sorted: the last
+// version of a group is its preferred one.
+func (s *Server) apiGroups() []apiGroup {
+	byGroup := map[string][]groupVersion{}
+	for _, gv := range s.opts.Resources.Registry().GroupVersions() {
+		byGroup[gv.Group] = append(byGroup[gv.Group], groupVersion{GroupVersion: gv.String(), Version: gv.Version})
+	}
+	names := make([]string, 0, len(byGroup))
+	for name := range byGroup {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	groups := make([]apiGroup, 0, len(names))
+	for _, name := range names {
+		versions := byGroup[name]
+		slices.SortFunc(versions, func(a, b groupVersion) int { return cmp.Compare(a.Version, b.Version) })
+		groups = append(groups, apiGroup{
+			Name:             name,
+			Versions:         versions,
+			PreferredVersion: versions[len(versions)-1],
+		})
+	}
+	return groups
+}
+
 func (s *Server) handleAPIGroupList(w http.ResponseWriter, _ *http.Request) {
-	version := groupVersion{GroupVersion: v1alpha1.GroupVersion, Version: v1alpha1.Version}
 	writeJSON(w, http.StatusOK, apiGroupList{
 		Kind:       "APIGroupList",
 		APIVersion: "v1",
-		Groups: []apiGroup{{
-			Name:             v1alpha1.GroupName,
-			Versions:         []groupVersion{version},
-			PreferredVersion: version,
-		}},
+		Groups:     s.apiGroups(),
 	})
 }
 
-func (s *Server) handleAPIGroup(w http.ResponseWriter, _ *http.Request) {
-	version := groupVersion{GroupVersion: v1alpha1.GroupVersion, Version: v1alpha1.Version}
-	writeJSON(w, http.StatusOK, apiGroup{
-		Name:             v1alpha1.GroupName,
-		Versions:         []groupVersion{version},
-		PreferredVersion: version,
-	})
-}
-
-func (s *Server) handleAPIResourceList(w http.ResponseWriter, _ *http.Request) {
-	resources := make([]apiResource, 0, len(v1alpha1.Kinds()))
-	for _, kind := range v1alpha1.Kinds() {
-		resource := apiResource{
-			Name:              kind.Plural,
-			SingularName:      kind.Singular,
-			Kind:              kind.Kind,
-			Namespaced:        kind.Scope == v1alpha1.ScopeNamespaced,
-			ShortNames:        kind.ShortNames,
-			Verbs:             []string{"get", "list", "watch", "create", "update", "delete"},
-			StatusSubresource: kind.StatusSubresource,
+func (s *Server) handleAPIGroup(w http.ResponseWriter, r *http.Request) {
+	group := r.PathValue("group")
+	for _, candidate := range s.apiGroups() {
+		if candidate.Name == group {
+			writeJSON(w, http.StatusOK, candidate)
+			return
 		}
-		resources = append(resources, resource)
+	}
+	writeError(w, newError(http.StatusNotFound, reasonNotFound, "unknown API group "+group, nil))
+}
+
+func (s *Server) handleAPIResourceList(w http.ResponseWriter, r *http.Request) {
+	group, version := r.PathValue("group"), r.PathValue("version")
+	kinds := s.opts.Resources.Registry().ForGroupVersion(group, version)
+	if len(kinds) == 0 {
+		writeError(w, newError(http.StatusNotFound, reasonNotFound, "unknown group/version "+group+"/"+version, nil))
+		return
+	}
+	resources := make([]apiResource, 0, len(kinds))
+	for _, kind := range kinds {
+		resources = append(resources, discoveryResource(kind))
 		if kind.StatusSubresource {
 			resources = append(resources, apiResource{
 				Name:         kind.Plural + "/status",
 				SingularName: "",
 				Kind:         kind.Kind,
-				Namespaced:   kind.Scope == v1alpha1.ScopeNamespaced,
+				Namespaced:   kind.ScopeNamespaced(),
 				Verbs:        []string{"get", "update"},
 			})
 		}
@@ -89,9 +110,21 @@ func (s *Server) handleAPIResourceList(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, apiResourceList{
 		Kind:         "APIResourceList",
 		APIVersion:   "v1",
-		GroupVersion: v1alpha1.GroupVersion,
+		GroupVersion: group + "/" + version,
 		Resources:    resources,
 	})
+}
+
+func discoveryResource(kind registry.Kind) apiResource {
+	return apiResource{
+		Name:              kind.Plural,
+		SingularName:      kind.Singular,
+		Kind:              kind.Kind,
+		Namespaced:        kind.ScopeNamespaced(),
+		ShortNames:        kind.ShortNames,
+		Verbs:             []string{"get", "list", "watch", "create", "update", "delete"},
+		StatusSubresource: kind.StatusSubresource,
+	}
 }
 
 type serverVersion struct {
@@ -108,7 +141,7 @@ func buildServerVersion() serverVersion {
 	info := version.Get()
 	return serverVersion{
 		Major:      "0",
-		Minor:      "1",
+		Minor:      "2",
 		GitVersion: info.Version,
 		GitCommit:  info.GitCommit,
 		BuildDate:  info.BuildDate,

@@ -90,11 +90,15 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 		http.Error(w, `{"kind":"Status","status":"Failure","code":500,"message":"encode response"}`, http.StatusInternalServerError)
 		return
 	}
+	// The newline is part of the body: sending more bytes than the
+	// Content-Length promises makes net/http drop the keep-alive
+	// connection, and a POST or DELETE on it fails where a GET would have
+	// been retried.
+	body = append(body, '\n')
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
 	w.WriteHeader(code)
 	_, _ = w.Write(body)
-	_, _ = w.Write([]byte("\n"))
 }
 
 func writeError(w http.ResponseWriter, err error) {

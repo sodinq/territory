@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/storage"
 )
 
@@ -29,7 +30,7 @@ func (c *Client) CreateAll(ctx context.Context, requests []BindRequest) error {
 			return err
 		}
 		puts = append(puts, storage.TxnPut{
-			Ref:  storage.Ref{Kind: info.Kind, Name: obj.GetObjectMeta().Name, Section: storage.SectionObject},
+			Ref:  c.ref(info, obj.GetObjectMeta().Name, storage.SectionObject),
 			Data: data,
 		})
 	}
@@ -45,33 +46,33 @@ func (c *Client) CreateAll(ctx context.Context, requests []BindRequest) error {
 
 // prepareNew validates a new object and assigns its identity, returning the
 // kind and the document to store.
-func (c *Client) prepareNew(obj v1alpha1.Object) (v1alpha1.KindInfo, []byte, error) {
-	info, err := kindOf(obj)
+func (c *Client) prepareNew(obj v1alpha1.Object) (registry.Kind, []byte, error) {
+	info, err := c.kindOf(obj)
 	if err != nil {
-		return v1alpha1.KindInfo{}, nil, err
+		return registry.Kind{}, nil, err
 	}
-	if err := validate(obj); err != nil {
-		return v1alpha1.KindInfo{}, nil, err
+	if err := c.validate(info, obj); err != nil {
+		return registry.Kind{}, nil, err
 	}
 	meta := obj.GetObjectMeta()
 	if err := v1alpha1.ValidateObjectMeta(meta); err != nil {
-		return v1alpha1.KindInfo{}, nil, invalid(err)
+		return registry.Kind{}, nil, invalid(err)
 	}
 	meta.UID = c.newUID()
 	meta.CreationTimestamp = v1alpha1.NewTimestamp(c.now())
 	meta.DeletionTimestamp = nil
 	meta.Generation = 1
-	obj.GetTypeMeta().APIVersion = v1alpha1.GroupVersion
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
 
 	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(nil); err != nil {
-			return v1alpha1.KindInfo{}, nil, err
+			return registry.Kind{}, nil, err
 		}
 	}
 	data, err := json.Marshal(obj)
 	if err != nil {
-		return v1alpha1.KindInfo{}, nil, fmt.Errorf("resource: marshal %s/%s: %w", info.Kind, meta.Name, err)
+		return registry.Kind{}, nil, fmt.Errorf("resource: marshal %s/%s: %w", info.Kind, meta.Name, err)
 	}
 	return info, data, nil
 }

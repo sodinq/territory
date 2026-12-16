@@ -35,6 +35,11 @@ Commands that take a kind accept the plural, the singular, or a short name:
 | Extension | `extensions` | `extension` | `ext` |
 | BootstrapToken | `bootstraptokens` | `bootstraptoken` | `bt` |
 | ResourceDefinition | `resourcedefinitions` | `resourcedefinition` | `rd` |
+| Event | `events` | `event` | `ev` |
+
+Kinds a `ResourceDefinition` established resolve by the same names (kind,
+plural, singular, short name) through the server's discovery, so `trctl` does
+not need to know them in advance.
 
 ## `trctl get`
 

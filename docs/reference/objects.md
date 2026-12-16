@@ -161,24 +161,25 @@ A join credential. Only the SHA-256 of the token is stored.
 
 ## ResourceDefinition
 
-The record of a resource kind.
+Declares a resource kind the API serves. The manifest block, JSON Schema rules
+and limits are on [Kinds defined at runtime](kinds.md).
 
 | `spec` field | Type | Meaning |
 | --- | --- | --- |
-| `group`, `version`, `kind`, `plural`, `singular` | string | Identity. |
+| `group`, `version`, `kind`, `plural`, `singular` | string | Identity. `group` needs a dot and may not be `territory.io`; kind, plural, singular and short names are unique across all served kinds. |
 | `shortNames` | list(string) | Alternative names. |
-| `scope` | string | `Cluster` or `Namespaced`. |
+| `scope` | string | `Cluster`. `Namespaced` is refused in 0.2. |
 | `statusSubresource` | bool | Whether `/<name>/status` is served. |
-| `builtin` | bool | Compiled into the control plane; cannot be deleted. |
+| `builtin` | bool | Compiled into the control plane; a definition may not set it. |
 | `ownerExtension` | string | Extension that registered the kind. |
-| `schema` | object | JSON Schema for extension kinds; built-ins validate in Go and leave it empty. |
+| `schema` | object | Required. JSON Schema (draft 2020-12) applied to every instance's `spec`. |
 
 | `status` field | Type | Meaning |
 | --- | --- | --- |
-| `phase` | string | `Established`, `Terminating`. |
-| `observedGeneration` | int64 | Definition generation the host applied. |
-| `instanceCount` | int32 | Live instances of the kind. |
-| `conditions` | list | `Ready`. |
+| `phase` | string | `Established` when the kind is served, `Invalid` with the reason in `conditions`. |
+| `observedGeneration` | int64 | Definition generation the control plane applied. |
+| `instanceCount` | int32 | Live instances of the kind; refreshed when instances are created or deleted. |
+| `conditions` | list | `Established`: `True`/`Established` or `False`/`Invalid`. |
 
 ## Event
 
