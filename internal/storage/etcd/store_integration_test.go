@@ -110,8 +110,9 @@ func TestIntegrationSectionsAreIsolated(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		_ = store.Delete(ctx, object, storage.DeleteOptions{})
-		_ = store.Delete(ctx, status, storage.DeleteOptions{})
+		background := context.Background()
+		_ = store.Delete(background, object, storage.DeleteOptions{})
+		_ = store.Delete(background, status, storage.DeleteOptions{})
 	})
 }
 

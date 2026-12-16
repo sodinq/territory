@@ -238,7 +238,10 @@ func (s *Store) Watch(ctx context.Context, list storage.ListRef, afterRevision i
 	if err != nil {
 		return nil, err
 	}
-	opts := []clientv3.OpOption{clientv3.WithPrefix()}
+	// WithPrevKV makes a delete event carry the document as it was: without it
+	// a controller cannot tell what disappeared, and the agent would never be
+	// told which allocation to stop.
+	opts := []clientv3.OpOption{clientv3.WithPrefix(), clientv3.WithPrevKV()}
 	if afterRevision > 0 {
 		opts = append(opts, clientv3.WithRev(afterRevision+1))
 	}
