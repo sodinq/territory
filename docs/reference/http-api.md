@@ -84,6 +84,8 @@ Query parameters:
 | Parameter | Applies to | Meaning |
 | --- | --- | --- |
 | `labelSelector` | list | `key=value` pairs separated by commas. All must match. |
+| `limit` | list | Page size, 1–500. Omitted means everything. |
+| `continue` | list | Token from the previous page's `metadata.continue`. |
 | `involvedObject` | list events | `Kind/Name`, e.g. `Workload/survival`. |
 | `reason` | list events | Event reason, e.g. `Unschedulable`. |
 | `watch` | list | `true` streams instead of listing. |
@@ -170,6 +172,12 @@ Exposed on `/metrics`, labelled by route pattern (never by object name):
 | `territory_apiserver_requests_total` | counter | `method`, `pattern`, `code` |
 | `territory_apiserver_request_duration_seconds` | histogram | `method`, `pattern` |
 | `territory_apiserver_active_watches` | gauge | — |
+| `territory_controller_reconcile_total` | counter | `reconciler`, `outcome` (`ok`/`error`) |
+| `territory_controller_reconcile_duration_seconds` | histogram | `reconciler` |
+| `territory_scheduler_plan_duration_seconds` | histogram | — |
+
+`examples/observability/` has a Prometheus scrape config and a Grafana
+dashboard covering these.
 
 ## Agent session
 

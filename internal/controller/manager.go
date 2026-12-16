@@ -13,6 +13,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -54,6 +55,7 @@ type Manager struct {
 	workers     int
 	resync      time.Duration
 	retryDelay  time.Duration
+	metrics     *metrics.Set
 	reconcilers []Reconciler
 
 	mu      sync.Mutex
@@ -76,6 +78,7 @@ type Options struct {
 	Logger    *zap.Logger
 	Workers   int
 	Resync    time.Duration
+	Metrics   *metrics.Set
 }
 
 func NewManager(opts Options) (*Manager, error) {
@@ -100,6 +103,7 @@ func NewManager(opts Options) (*Manager, error) {
 		workers:    workers,
 		resync:     resync,
 		retryDelay: DefaultRetryDelay,
+		metrics:    opts.Metrics,
 		queues:     make(map[string]chan reconcileItem),
 		retries:    make(map[string]*backoffState),
 	}, nil
@@ -229,7 +233,9 @@ func (m *Manager) worker(ctx context.Context, reconciler Reconciler, queue chan 
 		case <-ctx.Done():
 			return
 		case item := <-queue:
+			started := time.Now()
 			result, err := reconciler.Reconcile(ctx, item.request)
+			m.observeReconcile(reconciler.Name(), time.Since(started), err)
 			if err != nil {
 				m.scheduleRetry(ctx, queue, item, err, reconciler.Name())
 				continue
@@ -244,6 +250,18 @@ func (m *Manager) worker(ctx context.Context, reconciler Reconciler, queue chan 
 	}
 }
 
+// observeReconcile records one reconcile run.
+func (m *Manager) observeReconcile(name string, duration time.Duration, err error) {
+	if m.metrics == nil {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	m.metrics.ReconcileTotal.WithLabelValues(name, outcome).Inc()
+	m.metrics.ReconcileDurationSeconds.WithLabelValues(name).Observe(duration.Seconds())
+}
 func (m *Manager) enqueue(ctx context.Context, queue chan<- reconcileItem, item reconcileItem) {
 	select {
 	case queue <- item:

@@ -2,10 +2,12 @@ package apiserver
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -68,15 +70,30 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	involvedObject := r.URL.Query().Get("involvedObject")
 	reason := r.URL.Query().Get("reason")
+	page, err := parsePage(r.URL.Query())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	filtered := make([]*resource.Snapshot, 0, len(snapshots))
+	for _, snap := range snapshots {
+		if matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
+			filtered = append(filtered, snap)
+		}
+	}
+	// Pagination slices the name-ordered list: resume strictly after the last
+	// name of the previous page, so inserts and deletes between pages cannot
+	// duplicate or skip a row that still exists.
+	filtered, next := page.apply(filtered)
+
 	out := listResponse{
 		Kind:       info.Kind + "List",
 		APIVersion: v1alpha1.GroupVersion,
-		Items:      make([]json.RawMessage, 0, len(snapshots)),
+		Items:      make([]json.RawMessage, 0, len(filtered)),
 	}
-	for _, snap := range snapshots {
-		if !matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
-			continue
-		}
+	out.Metadata.Continue = next
+	for _, snap := range filtered {
 		raw, err := json.Marshal(snap.Object)
 		if err != nil {
 			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "encode list item", err))
@@ -88,6 +105,54 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// pageSizeCap bounds ?limit so one request cannot ask for the whole cluster.
+const pageSizeCap = 500
+
+// page is the parsed ?limit / ?continue pair of a list request.
+type page struct {
+	limit int
+	after string
+}
+
+func parsePage(query url.Values) (page, error) {
+	var parsed page
+	if raw := query.Get("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit <= 0 {
+			return page{}, ErrInvalid("limit must be a positive integer")
+		}
+		if limit > pageSizeCap {
+			limit = pageSizeCap
+		}
+		parsed.limit = limit
+	}
+	if raw := query.Get("continue"); raw != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(raw)
+		if err != nil || len(decoded) == 0 {
+			return page{}, ErrInvalid("continue is not a token this server issued")
+		}
+		parsed.after = string(decoded)
+	}
+	return parsed, nil
+}
+
+// apply returns the page of snapshots and the token for the next one ("" when
+// this was the last page). Snapshots must be sorted by name.
+func (p page) apply(snapshots []*resource.Snapshot) ([]*resource.Snapshot, string) {
+	if p.after != "" {
+		cut := 0
+		for cut < len(snapshots) && snapshots[cut].Name() <= p.after {
+			cut++
+		}
+		snapshots = snapshots[cut:]
+	}
+	if p.limit == 0 || len(snapshots) <= p.limit {
+		return snapshots, ""
+	}
+	last := snapshots[p.limit-1].Name()
+	return snapshots[:p.limit], base64.RawURLEncoding.EncodeToString([]byte(last))
 }
 
 // matchesEventFilter applies the events-only query filters: involvedObject

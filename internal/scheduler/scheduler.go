@@ -8,6 +8,7 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/quantity"
@@ -47,12 +48,14 @@ type Options struct {
 	Filters   []Filter
 	Scores    []Score
 	Resources *resource.Client
+	OnPlan    func(time.Duration)
 }
 
 type Scheduler struct {
 	filters []Filter
 	scores  []Score
 	client  *resource.Client
+	onPlan  func(time.Duration)
 }
 
 func New(opts Options) *Scheduler {
@@ -73,7 +76,7 @@ func New(opts Options) *Scheduler {
 			SpreadReplicas{},
 		}
 	}
-	return &Scheduler{filters: filters, scores: scores, client: opts.Resources}
+	return &Scheduler{filters: filters, scores: scores, client: opts.Resources, onPlan: opts.OnPlan}
 }
 
 func (s *Scheduler) Filters() []string {
@@ -110,6 +113,10 @@ type PlanResult struct {
 // already have an allocation on a healthy node are not re-planned; the
 // workload controller passes those in ExistingAllocations.
 func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
+	if s.onPlan != nil {
+		started := time.Now()
+		defer func() { s.onPlan(time.Since(started)) }()
+	}
 	if frame.Workload == nil {
 		return nil, fmt.Errorf("scheduler: frame has no workload")
 	}

@@ -67,6 +67,9 @@ type statusResponse struct {
 
 type listMetadata struct {
 	ResourceVersion int64 `json:"resourceVersion,omitempty"`
+	// Continue is the token to pass back as ?continue= for the next page.
+	// Empty when this page is the last.
+	Continue string `json:"continue,omitempty"`
 }
 
 type listResponse struct {

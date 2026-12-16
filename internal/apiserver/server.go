@@ -32,6 +32,10 @@ type Options struct {
 	Insecure            bool
 	AllowInsecureRemote bool
 	TLS                 *TLSConfig
+	// Registry, when set, is the Prometheus registry to serve on /metrics
+	// instead of a private one; the control plane shares one registry
+	// between the API server, the controllers and the scheduler.
+	Registry *prometheus.Registry
 	// Logs is the agents' log buffer, served on the allocation logs endpoint.
 	// Nil disables that endpoint.
 	Logs LogSource
@@ -99,7 +103,10 @@ func New(opts Options) (*Server, error) {
 	if opts.ShutdownGrace == 0 {
 		opts.ShutdownGrace = 15 * time.Second
 	}
-	registry := prometheus.NewRegistry()
+	registry := opts.Registry
+	if registry == nil {
+		registry = prometheus.NewRegistry()
+	}
 	server := &Server{
 		opts:     opts,
 		log:      log,

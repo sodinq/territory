@@ -28,6 +28,7 @@ import (
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/logging"
+	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
@@ -125,7 +126,11 @@ func run(parent context.Context, opts *options) error {
 
 	resources := resource.NewClient(store)
 
-	placement := scheduler.New(scheduler.Options{Resources: resources})
+	instruments := metrics.New()
+	placement := scheduler.New(scheduler.Options{
+		Resources: resources,
+		OnPlan:    func(d time.Duration) { instruments.PlanDurationSeconds.Observe(d.Seconds()) },
+	})
 	recorder := events.NewRecorder(resources, logger)
 	workloadReconciler := controller.NewWorkloadReconciler(resources, placement)
 	workloadReconciler.Events = recorder
@@ -136,7 +141,7 @@ func run(parent context.Context, opts *options) error {
 		workloadReconciler,
 		allocationReconciler,
 	}
-	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger})
+	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger, Metrics: instruments})
 	if err != nil {
 		return err
 	}
@@ -171,6 +176,7 @@ func run(parent context.Context, opts *options) error {
 			TLS:       tlsOptions(cfg, opts),
 			PKI:       ca,
 			Logs:      agentLogs,
+			Registry:  instruments.Registry,
 		})
 		if err != nil {
 			return err
