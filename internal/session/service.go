@@ -1,6 +1,6 @@
-// Package agentsession serves AgentService: one long-lived stream per node,
+// Package session serves AgentService: one long-lived stream per node,
 // carrying desired allocations down and heartbeats and status up.
-package agentsession
+package session
 
 import (
 	"context"
@@ -47,7 +47,7 @@ type Service struct {
 
 func New(opts Options) (*Service, error) {
 	if opts.Resources == nil {
-		return nil, errors.New("agentsession: Resources is required")
+		return nil, errors.New("session: Resources is required")
 	}
 	if opts.HeartbeatInterval <= 0 {
 		opts.HeartbeatInterval = 10 * time.Second

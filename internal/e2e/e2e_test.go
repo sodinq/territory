@@ -22,11 +22,11 @@ import (
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/agent"
 	"github.com/sodinq/territory/internal/agent/runtime"
-	"github.com/sodinq/territory/internal/agentsession"
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
+	"github.com/sodinq/territory/internal/session"
 	"github.com/sodinq/territory/internal/storage"
 )
 
@@ -65,7 +65,7 @@ func (fakeRuntime) Cleanup(context.Context, runtime.CleanupRequest) error { retu
 
 type cluster struct {
 	resources *resource.Client
-	logs      *agentsession.LogStore
+	logs      *session.LogStore
 }
 
 // startCluster brings up the control plane in-process: controllers, scheduler
@@ -102,14 +102,14 @@ func startCluster(t *testing.T) *cluster {
 	}
 	go func() { _ = manager.Run(ctx) }()
 
-	service, err := agentsession.New(agentsession.Options{
+	service, err := session.New(session.Options{
 		Resources:         resources,
 		Logger:            zap.NewNop(),
 		HeartbeatInterval: 500 * time.Millisecond,
 		LeaseDuration:     2 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("agentsession.New: %v", err)
+		t.Fatalf("session.New: %v", err)
 	}
 	serverCert, err := ca.Issue(pki.IssueOptions{
 		CommonName:  "cp1",

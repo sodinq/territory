@@ -21,7 +21,7 @@ import (
 	"google.golang.org/grpc/credentials"
 
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
-	"github.com/sodinq/territory/internal/agentsession"
+	"github.com/sodinq/territory/internal/session"
 
 	"github.com/sodinq/territory/internal/apiserver"
 	"github.com/sodinq/territory/internal/config"
@@ -331,7 +331,7 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
 	}
-	service, err := agentsession.New(agentsession.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger)})
+	service, err := session.New(session.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger)})
 	if err != nil {
 		return nil, nil, nil, err
 	}
