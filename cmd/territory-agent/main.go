@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -34,6 +35,7 @@ func main() {
 type options struct {
 	nodeName          string
 	controlPlane      string
+	apiServer         string
 	dataDir           string
 	extensionsDir     string
 	labels            []string
@@ -72,6 +74,7 @@ running servers alive while the control plane is unreachable.`,
 	flags := cmd.Flags()
 	flags.StringVar(&opts.nodeName, "node-name", "", "node identity (default: hostname)")
 	flags.StringVar(&opts.controlPlane, "control-plane", envOr("TERRITORY_CONTROL_PLANE", ""), "control plane endpoint, host:port (env TERRITORY_CONTROL_PLANE)")
+	flags.StringVar(&opts.apiServer, "api-server", envOr("TERRITORY_SERVER", ""), "control plane HTTP API for downloading extension packages (default: derived from --control-plane)")
 	flags.StringVar(&opts.dataDir, "data-dir", agentpkg.DefaultDataDir, "data directory for workloads, artifacts and runtimes")
 	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory holding installed runtime extension packages (default <data-dir>/extensions)")
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
@@ -164,7 +167,26 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 		CertFile:          opts.cert,
 		KeyFile:           opts.key,
 		ExtensionsDir:     opts.extensionsDir,
+		APIServer:         apiServerEndpoint(opts.apiServer, opts.controlPlane, opts.insecure),
 	}, nil
+}
+
+// apiServerEndpoint resolves where the agent fetches extension packages: the
+// --api-server flag or TERRITORY_SERVER when set, otherwise the control
+// plane's host on the API port (scheme follows --insecure).
+func apiServerEndpoint(explicit, controlPlane string, insecure bool) string {
+	if explicit != "" {
+		return explicit
+	}
+	host := controlPlane
+	if splitHost, _, err := net.SplitHostPort(controlPlane); err == nil {
+		host = splitHost
+	}
+	scheme := "https"
+	if insecure {
+		scheme = "http"
+	}
+	return scheme + "://" + net.JoinHostPort(host, "9443")
 }
 
 func parseLabels(values []string) (map[string]string, error) {

@@ -13,9 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	goruntime "runtime"
-	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -23,7 +21,6 @@ import (
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
-	"github.com/sodinq/territory/internal/host"
 	"github.com/sodinq/territory/internal/version"
 )
 
@@ -57,6 +54,13 @@ type Config struct {
 	// ExtensionsDir holds installed runtime extension packages as
 	// <dir>/<id>/<version>/. Defaults to <data-dir>/extensions.
 	ExtensionsDir string
+	// APIServer is the control plane's HTTP API, used to list Extension
+	// objects and download their packages. Empty disables distribution: the
+	// node runs only packages placed under ExtensionsDir.
+	APIServer string
+	// ExtensionSyncInterval is how often the node re-checks the control
+	// plane for extensions; DefaultExtensionSyncInterval when zero.
+	ExtensionSyncInterval time.Duration
 }
 
 type Options struct {
@@ -236,90 +240,12 @@ func (a *Agent) Run(ctx context.Context) error {
 		zap.Strings("runtimes", a.runtimes.Names()),
 		zap.String("version", version.Version),
 	)
-	stopExtensions, err := a.startExtensions(ctx)
+	stopExtensions, err := a.StartExtensions(ctx)
 	if err != nil {
 		return err
 	}
 	defer stopExtensions()
 	return a.run(ctx)
-}
-
-// startExtensions loads the newest installed version of every agent-platform
-// extension, registers its runtime under the manifest id (superseding a
-// built-in runtime of the same name) and starts its process. The node reports
-// the runtime as soon as the proxy is registered; Prepare stays unavailable
-// until the extension passes its handshake.
-func (a *Agent) startExtensions(ctx context.Context) (func(), error) {
-	dir := a.cfg.ExtensionsDir
-	if dir == "" {
-		dir = filepath.Join(a.cfg.DataDir, "extensions")
-	}
-	installed, err := host.Discover(dir)
-	if err != nil {
-		return nil, fmt.Errorf("agent: extensions in %s: %w", dir, err)
-	}
-	socketDir := filepath.Join(a.cfg.DataDir, "run", "extensions")
-	var hosts []*host.Host
-	for _, pkg := range host.Latest(installed) {
-		if pkg.Manifest.Platform != "" && pkg.Manifest.Platform != "agent" {
-			continue
-		}
-		extensionHost, err := host.New(host.Options{
-			PackageDir: pkg.Dir,
-			Manifest:   pkg.Manifest,
-			SocketDir:  socketDir,
-			Logger:     a.log,
-			OnStatus:   a.extensionStatusLogger(pkg.Manifest.ID),
-		})
-		if err != nil {
-			return nil, err
-		}
-		if err := a.runtimes.RegisterOrReplace(extensionHost.Proxy()); err != nil {
-			return nil, err
-		}
-		a.log.Info("starting runtime extension",
-			zap.String("extension", pkg.Manifest.ID),
-			zap.String("version", pkg.Manifest.Version),
-			zap.String("dir", pkg.Dir))
-		hosts = append(hosts, extensionHost)
-	}
-	if len(hosts) == 0 {
-		return func() {}, nil
-	}
-	runCtx, cancel := context.WithCancel(ctx)
-	var wait sync.WaitGroup
-	for _, extensionHost := range hosts {
-		wait.Go(func() {
-			if err := extensionHost.Run(runCtx); err != nil {
-				a.log.Warn("runtime extension host ended", zap.String("extension", extensionHost.ManifestID()), zap.Error(err))
-			}
-		})
-	}
-	return func() {
-		cancel()
-		wait.Wait()
-	}, nil
-}
-
-func (a *Agent) extensionStatusLogger(id string) func(host.Status) {
-	return func(status host.Status) {
-		fields := []zap.Field{
-			zap.String("extension", id),
-			zap.String("phase", string(status.Phase)),
-			zap.String("reason", status.Reason),
-		}
-		if status.Message != "" {
-			fields = append(fields, zap.String("message", status.Message))
-		}
-		if status.Version != "" {
-			fields = append(fields, zap.String("version", status.Version))
-		}
-		if status.Phase == v1alpha1.ExtensionPhaseDegraded || status.Phase == v1alpha1.ExtensionPhaseFailed {
-			a.log.Warn("extension status", fields...)
-			return
-		}
-		a.log.Info("extension status", fields...)
-	}
 }
 
 // TODO(T11): support multiple installed JDKs and report the full list.

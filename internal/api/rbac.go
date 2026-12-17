@@ -99,6 +99,13 @@ func agentAllows(attrs Attributes) bool {
 		}
 		return attrs.Subresource == "" && (attrs.Verb == VerbGet) ||
 			attrs.Subresource == "status" && attrs.Verb == VerbUpdate
+	case v1alpha1.KindExtension:
+		// A node reads the Extension list to know which runtime packages the
+		// control plane expects, and downloads their packages.
+		if attrs.Subresource == "package" {
+			return attrs.Verb == VerbGet
+		}
+		return attrs.Verb == VerbGet || attrs.Verb == VerbList || attrs.Verb == VerbWatch
 	}
 	// Allocations reach an agent through the gRPC session, which filters by
 	// node. Over HTTP an agent may only read itself: a list cannot be

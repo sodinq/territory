@@ -125,6 +125,13 @@ func (r *Registry) Get(name string) (Runtime, error) {
 	return rt, nil
 }
 
+// Remove unregisters a runtime; an unknown name is a no-op.
+func (r *Registry) Remove(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.runtimes, name)
+}
+
 func (r *Registry) Names() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

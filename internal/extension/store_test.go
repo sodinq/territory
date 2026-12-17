@@ -175,6 +175,33 @@ func TestStoreRejectsUnsafePackages(t *testing.T) {
 	}
 }
 
+func TestStoreRead(t *testing.T) {
+	store := newStore(t)
+	staging, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", map[string]string{"b.txt": "b", "a.txt": "a"})
+	if err != nil {
+		t.Fatalf("stage: %v", err)
+	}
+	if _, err := staging.Commit([]byte(storeManifest), "test-ext"); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	pkg, err := store.Read("minecraft.test", "0.1.0")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if string(pkg.Manifest) != storeManifest {
+		t.Errorf("manifest = %q", pkg.Manifest)
+	}
+	if len(pkg.Files) != 3 || pkg.Files[0].Name != "a.txt" || pkg.Files[1].Name != "b.txt" || pkg.Files[2].Name != "test-ext" {
+		t.Errorf("files = %+v", pkg.Files)
+	}
+	if _, err := store.Read("minecraft.test", "9.9.9"); !errors.Is(err, ErrNotInstalled) {
+		t.Errorf("missing version error = %v, want ErrNotInstalled", err)
+	}
+	if _, err := store.Read("minecraft.test", "../x"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("bad version error = %v, want ErrInvalid", err)
+	}
+}
+
 func TestStoreAbortAndRemove(t *testing.T) {
 	store := newStore(t)
 	staging, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", nil)

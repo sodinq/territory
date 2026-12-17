@@ -42,6 +42,13 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Package distribution: `GET /apis/territory.io/v1alpha1/extensions/{name}/package`
+  streams an installed version back in the upload's multipart layout
+  (`?version=` for older versions). The agent syncs `platform = Agent`
+  Extension objects every 15 s (`--api-server`, derived from
+  `--control-plane` by default): downloads and installs packages, rolls over
+  on upgrade, and stops/removes on uninstall. Node certificates may list
+  extensions and download packages; writes stay cluster-admin.
 
 **Fixed**
 

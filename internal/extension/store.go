@@ -111,6 +111,64 @@ type Installed struct {
 	Identical bool
 }
 
+// PackageFile is one file of a stored package.
+type PackageFile struct {
+	Name string
+	Data []byte
+}
+
+// Package is one installed version read back from disk.
+type Package struct {
+	ID       string
+	Version  string
+	Manifest []byte
+	Files    []PackageFile
+}
+
+// Read loads one installed version so it can be handed to another host. A
+// version that is not on disk is ErrNotInstalled.
+func (s *Store) Read(id, version string) (*Package, error) {
+	if err := v1alpha1.ValidateName(id); err != nil {
+		return nil, invalidf("id: %v", err)
+	}
+	if !versionPattern.MatchString(version) {
+		return nil, invalidf("version %q must be letters, digits, dots, plus or minus", version)
+	}
+	dir := s.VersionDir(id, version)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %s %s", ErrNotInstalled, id, version)
+		}
+		return nil, err
+	}
+	pkg := &Package{ID: id, Version: version}
+	total := 0
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		total += len(data)
+		if total > MaxPackageBytes {
+			return nil, invalidf("package %s %s is larger than %d bytes", id, version, MaxPackageBytes)
+		}
+		if entry.Name() == ManifestFileName {
+			pkg.Manifest = data
+			continue
+		}
+		pkg.Files = append(pkg.Files, PackageFile{Name: entry.Name(), Data: data})
+	}
+	if len(pkg.Manifest) == 0 {
+		return nil, invalidf("package %s %s has no %s", id, version, ManifestFileName)
+	}
+	slices.SortFunc(pkg.Files, func(a, b PackageFile) int { return strings.Compare(a.Name, b.Name) })
+	return pkg, nil
+}
+
 // Staging is a package being written under the store: files land in a
 // temporary directory next to the version directory and the whole thing
 // appears under <id>/<version> in one rename when Commit succeeds.

@@ -169,7 +169,7 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 	}
 	a := testAgent(t, dataDir, runtimes)
 
-	stop, err := a.startExtensions(t.Context())
+	stop, err := a.StartExtensions(t.Context())
 	if err != nil {
 		t.Fatalf("startExtensions: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestStartExtensionsSkipsControlPlanePackagesAndMissingDirs(t *testing.T) {
 		t.Fatalf("register builtin: %v", err)
 	}
 	a := testAgent(t, dataDir, runtimes)
-	stop, err := a.startExtensions(t.Context())
+	stop, err := a.StartExtensions(t.Context())
 	if err != nil {
 		t.Fatalf("startExtensions: %v", err)
 	}
@@ -254,7 +254,7 @@ func TestStartExtensionsSkipsControlPlanePackagesAndMissingDirs(t *testing.T) {
 	// A node with no extensions directory starts with nothing installed.
 	emptyDir := shortDataDir(t)
 	emptyAgent := testAgent(t, emptyDir, runtime.NewRegistry())
-	stop, err = emptyAgent.startExtensions(t.Context())
+	stop, err = emptyAgent.StartExtensions(t.Context())
 	if err != nil {
 		t.Fatalf("startExtensions without a directory: %v", err)
 	}
@@ -271,7 +271,7 @@ func TestStartExtensionsReportsBrokenPackages(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 	a := testAgent(t, dataDir, runtime.NewRegistry())
-	_, err := a.startExtensions(t.Context())
+	_, err := a.StartExtensions(t.Context())
 	if err == nil {
 		t.Fatal("startExtensions accepted a broken package")
 	}

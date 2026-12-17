@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.uber.org/zap"
+
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
@@ -138,6 +140,73 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 		code = http.StatusOK
 	}
 	writeJSON(w, code, object)
+}
+
+// handleExtensionPackageDownload streams one installed version back in the
+// same multipart layout the upload uses, so a node installs exactly the bytes
+// the operator uploaded.
+func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if err := v1alpha1.ValidateName(name); err != nil {
+		writeError(w, ErrInvalid(fmt.Sprintf("extension name: %v", err)))
+		return
+	}
+	store := s.opts.Extensions
+	if store == nil {
+		writeError(w, newError(http.StatusNotFound, reasonNotFound,
+			"extension downloads are disabled: this control plane has no extension directory configured", nil))
+		return
+	}
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbGet, Kind: v1alpha1.KindExtension, Name: name, Subresource: "package"}) {
+		return
+	}
+	version := r.URL.Query().Get("version")
+	snap, err := s.opts.Resources.Get(r.Context(), v1alpha1.KindExtension, name)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			writeError(w, newError(http.StatusNotFound, reasonNotFound, fmt.Sprintf("extension %q is not installed", name), nil))
+			return
+		}
+		writeError(w, err)
+		return
+	}
+	if version == "" {
+		extensionObject, ok := snap.Object.(*v1alpha1.Extension)
+		if !ok {
+			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "extension object has an unexpected type", nil))
+			return
+		}
+		version = extensionObject.Spec.Version
+	}
+	pkg, err := store.Read(name, version)
+	if err != nil {
+		switch {
+		case errors.Is(err, extension.ErrNotInstalled):
+			writeError(w, newError(http.StatusNotFound, reasonNotFound, fmt.Sprintf("extension %q version %q is not installed on this control plane", name, version), nil))
+		case errors.Is(err, extension.ErrInvalid):
+			writeError(w, ErrInvalid(err.Error()))
+		default:
+			writeError(w, err)
+		}
+		return
+	}
+	writer := multipart.NewWriter(w)
+	w.Header().Set("Content-Type", writer.FormDataContentType())
+	w.WriteHeader(http.StatusOK)
+	if err := writer.WriteField("manifest", string(pkg.Manifest)); err != nil {
+		s.log.Warn("stream extension package manifest", zap.String("extension", name), zap.Error(err))
+		return
+	}
+	for _, file := range pkg.Files {
+		part, err := writer.CreateFormFile("file", file.Name)
+		if err != nil {
+			return
+		}
+		if _, err := part.Write(file.Data); err != nil {
+			return
+		}
+	}
+	_ = writer.Close()
 }
 
 func packageError(err error) error {

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -277,6 +279,80 @@ func TestExtensionPackageRejections(t *testing.T) {
 	rec = do(t, handler, http.MethodPost, apiPrefix+"/extensions/minecraft.test/package", []byte(`{"manifest":{}}`))
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "multipart/form-data") {
 		t.Errorf("json upload = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestExtensionPackageDownload(t *testing.T) {
+	server, _, _ := extensionServer(t)
+	handler := server.Handler()
+	if rec := uploadPackage(t, handler, "minecraft.test",
+		extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"),
+		[]packagePart{{name: "test-ext", content: "v1-bytes"}, {name: "notes.txt", content: "hello"}}); rec.Code != http.StatusCreated {
+		t.Fatalf("install = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := uploadPackage(t, handler, "minecraft.test",
+		extensionManifestHCL("minecraft.test", "0.2.0", "test-ext"),
+		[]packagePart{{name: "test-ext", content: "v2-bytes"}}); rec.Code != http.StatusOK {
+		t.Fatalf("upgrade = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	readPackage := func(version string) (manifest string, files map[string]string) {
+		t.Helper()
+		path := apiPrefix + "/extensions/minecraft.test/package"
+		if version != "" {
+			path += "?version=" + version
+		}
+		rec := do(t, handler, http.MethodGet, path, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("download %q = %d: %s", version, rec.Code, rec.Body.String())
+		}
+		mediaType, params, err := mime.ParseMediaType(rec.Header().Get("Content-Type"))
+		if err != nil || mediaType != "multipart/form-data" {
+			t.Fatalf("content type = %q (%v)", rec.Header().Get("Content-Type"), err)
+		}
+		files = map[string]string{}
+		reader := multipart.NewReader(bytes.NewReader(rec.Body.Bytes()), params["boundary"])
+		for {
+			part, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatalf("read part: %v", err)
+			}
+			data, _ := io.ReadAll(part)
+			switch {
+			case part.FormName() == "manifest":
+				manifest = string(data)
+			case part.FileName() != "":
+				files[part.FileName()] = string(data)
+			}
+			_ = part.Close()
+		}
+		return manifest, files
+	}
+
+	manifest, files := readPackage("")
+	if !strings.Contains(manifest, `version      = "0.2.0"`) || files["test-ext"] != "v2-bytes" {
+		t.Errorf("default download = manifest %q files %v", manifest, files)
+	}
+	manifest, files = readPackage("0.1.0")
+	if !strings.Contains(manifest, `version      = "0.1.0"`) || files["test-ext"] != "v1-bytes" || files["notes.txt"] != "hello" {
+		t.Errorf("versioned download = manifest %q files %v", manifest, files)
+	}
+
+	if rec := do(t, handler, http.MethodGet, apiPrefix+"/extensions/minecraft.test/package?version=9.9.9", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown version = %d: %s", rec.Code, rec.Body.String())
+	} else if status := decodeBodyInto[statusResponse](t, rec.Body.Bytes()); !strings.Contains(status.Message, `version "9.9.9" is not installed`) {
+		t.Errorf("unknown version message = %q", status.Message)
+	}
+	if rec := do(t, handler, http.MethodGet, apiPrefix+"/extensions/minecraft.missing/package", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "is not installed") {
+		t.Errorf("unknown extension = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	noStore, _ := testServer(t)
+	if rec := do(t, noStore.Handler(), http.MethodGet, apiPrefix+"/extensions/minecraft.test/package", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "downloads are disabled") {
+		t.Errorf("download without a store = %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

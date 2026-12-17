@@ -61,10 +61,21 @@ handshake, and so is a binary that omits one the manifest declares.
 ## Runtime extensions
 
 An `agent` extension whose id is a runtime id (for example `minecraft.paper`).
-The agent picks it up from `<data-dir>/extensions/<id>/<version>/`
-(`territory-agent --extensions-dir` overrides), takes the highest installed
-version per id, registers it under the manifest id (superseding a compiled-in
-runtime with the same name), and starts its process under `internal/host`.
+The agent registers each one under the manifest id (superseding a compiled-in
+runtime with the same name) and starts its process under `internal/host`.
+
+Packages reach the node two ways:
+
+| Source | Behaviour |
+| --- | --- |
+| Control plane (`trctl extension install`) | The agent lists `Extension` objects every 15 s, filters `platform = Agent`, downloads each package (`GET .../extensions/{name}/package`), installs it under `<data-dir>/extensions/<id>/<version>/` and starts it. An upgrade stops the old process, installs the new version (old directories stay) and starts the new one. Removing the `Extension` object stops the process, unregisters the runtime and deletes the package directory. |
+| Node disk | Packages already under `<data-dir>/extensions/<id>/<version>/` are started for ids the control plane does not list; the highest version per id wins. A control-plane entry for the same id takes over from a local package. |
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `territory-agent --extensions-dir` | `<data-dir>/extensions` | Where packages live on the node. |
+| `territory-agent --api-server` | derived from `--control-plane` (same host, port 9443, scheme follows `--insecure`) | Control-plane HTTP API used for listing and downloading packages; `TERRITORY_SERVER` sets it too. |
+| `territory-agent` config `ExtensionSyncInterval` | 15 s | How often the node re-checks the control plane. |
 
 ### Process contract
 
@@ -95,8 +106,11 @@ the group, then SIGKILL after the stop timeout) and removes the socket.
 
 ## Limitations in 0.2
 
-- Package distribution from the control plane to agents is not implemented:
-  runtime extensions must be placed under `<data-dir>/extensions` on the node.
 - Extensions run as the agent's user, in their own process group but without a
   separate user or filesystem sandbox.
 - Subdirectories inside a package are refused.
+- Host state (`Running`/`Degraded`) is logged on the node; `Extension.status`
+  currently records only the install (`Installed`, or `Invalid`), not the
+  process state.
+- Control-plane extensions are installed and served as `Extension` objects but
+  are not started by the control plane yet.

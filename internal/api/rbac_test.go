@@ -87,6 +87,28 @@ func TestRBACRoles(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:  "agent lists extensions to learn which runtime packages to run",
+			user:  UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs: Attributes{Verb: VerbList, Kind: "Extension"},
+		},
+		{
+			name:  "agent downloads an extension package",
+			user:  UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs: Attributes{Verb: VerbGet, Kind: "Extension", Name: "minecraft.paper", Subresource: "package"},
+		},
+		{
+			name:    "agent cannot install an extension",
+			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs:   Attributes{Verb: VerbCreate, Kind: "Extension", Name: "minecraft.paper"},
+			wantErr: true,
+		},
+		{
+			name:    "agent cannot delete an extension",
+			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs:   Attributes{Verb: VerbDelete, Kind: "Extension", Name: "minecraft.paper"},
+			wantErr: true,
+		},
+		{
 			name:    "node group without a node identity is refused",
 			user:    UserInfo{Name: "system:admin", Groups: []string{GroupNodes}},
 			attrs:   Attributes{Verb: VerbGet, Kind: "Node", Name: "system:admin"},

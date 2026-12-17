@@ -235,6 +235,7 @@ territory-agent --control-plane <endpoint> [--cert <path>] [--key <path>] [--ca 
 | `--ca` | `/etc/territory/pki/ca.crt` | CA bundle used to verify the control plane. |
 | `--data-dir` | `/var/lib/territory` | Workload directories, artifacts, runtimes. |
 | `--extensions-dir` | `<data-dir>/extensions` | Installed runtime extension packages, laid out as `<id>/<version>/`. |
+| `--api-server` | derived from `--control-plane` (`:9443`) | Control-plane HTTP API for listing and downloading extension packages (env `TERRITORY_SERVER`). |
 | `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
 | `--labels k=v,...` | — | Node labels; the scheduler uses them. |
 | `--cpu`, `--memory` | detected / unknown | Advertised capacity. |
