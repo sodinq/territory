@@ -23,7 +23,12 @@ type ClusterBlock struct {
 	Storage      *StorageBlock      `hcl:"storage,block"`
 	Server       *ServerBlock       `hcl:"server,block"`
 	Agent        *AgentBlock        `hcl:"agent,block"`
+	Extensions   *ExtensionsBlock   `hcl:"extensions,block"`
 	Defaults     *DefaultsBlock     `hcl:"defaults,block"`
+}
+
+type ExtensionsBlock struct {
+	Dir string `hcl:"dir,optional"`
 }
 
 type ControlPlaneBlock struct {

@@ -237,8 +237,11 @@ type PrepareResponse struct {
 	ReadyTimeoutMillis int64                  `protobuf:"varint,4,opt,name=ready_timeout_millis,json=readyTimeoutMillis,proto3" json:"ready_timeout_millis,omitempty"`
 	StopTimeoutMillis  int64                  `protobuf:"varint,5,opt,name=stop_timeout_millis,json=stopTimeoutMillis,proto3" json:"stop_timeout_millis,omitempty"`
 	Artifacts          []*Artifact            `protobuf:"bytes,6,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// ready_address, when set (host:port), is dialled until it accepts: the
+	// replica counts as serving once the port is open, not once it forked.
+	ReadyAddress  string `protobuf:"bytes,7,opt,name=ready_address,json=readyAddress,proto3" json:"ready_address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PrepareResponse) Reset() {
@@ -311,6 +314,13 @@ func (x *PrepareResponse) GetArtifacts() []*Artifact {
 		return x.Artifacts
 	}
 	return nil
+}
+
+func (x *PrepareResponse) GetReadyAddress() string {
+	if x != nil {
+		return x.ReadyAddress
+	}
+	return ""
 }
 
 // Artifact is one file a runtime produced or downloaded.
@@ -616,14 +626,15 @@ const file_territory_runtime_v1_runtime_proto_rawDesc = "" +
 	"nodeLabels\x1a=\n" +
 	"\x0fNodeLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xef\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x94\x02\n" +
 	"\x0fPrepareResponse\x12\x18\n" +
 	"\acommand\x18\x01 \x03(\tR\acommand\x12\x10\n" +
 	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x10\n" +
 	"\x03env\x18\x03 \x03(\tR\x03env\x120\n" +
 	"\x14ready_timeout_millis\x18\x04 \x01(\x03R\x12readyTimeoutMillis\x12.\n" +
 	"\x13stop_timeout_millis\x18\x05 \x01(\x03R\x11stopTimeoutMillis\x12<\n" +
-	"\tartifacts\x18\x06 \x03(\v2\x1e.territory.runtime.v1.ArtifactR\tartifacts\"U\n" +
+	"\tartifacts\x18\x06 \x03(\v2\x1e.territory.runtime.v1.ArtifactR\tartifacts\x12#\n" +
+	"\rready_address\x18\a \x01(\tR\freadyAddress\"U\n" +
 	"\bArtifact\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x1d\n" +

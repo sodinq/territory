@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/events"
+	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/pki"
@@ -45,19 +47,20 @@ func main() {
 }
 
 type options struct {
-	configFile  string
-	listen      string
-	etcdAddrs   []string
-	dev         bool
-	insecure    bool
-	tlsCert     string
-	tlsKey      string
-	clientCA    string
-	pkiDir      string
-	agentListen string
-	logLevel    string
-	logFormat   string
-	noAPI       bool
+	configFile    string
+	listen        string
+	etcdAddrs     []string
+	extensionsDir string
+	dev           bool
+	insecure      bool
+	tlsCert       string
+	tlsKey        string
+	clientCA      string
+	pkiDir        string
+	agentListen   string
+	logLevel      string
+	logFormat     string
+	noAPI         bool
 }
 
 func newRootCommand() *cobra.Command {
@@ -82,6 +85,7 @@ which is the fastest way to try territory and requires no etcd.`,
 	flags.StringVar(&opts.configFile, "config", "", "cluster.hcl configuration file")
 	flags.StringVar(&opts.listen, "listen", "", "API server listen address (default :9443)")
 	flags.StringSliceVar(&opts.etcdAddrs, "etcd-endpoints", nil, "etcd endpoints (default 127.0.0.1:2379)")
+	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory where extension packages are installed (default "+extension.DefaultDir+")")
 	flags.BoolVar(&opts.dev, "dev", false, "run a single-machine dev cluster: in-memory store, plaintext HTTP on loopback")
 	flags.BoolVar(&opts.insecure, "insecure", false, "serve plaintext HTTP (requires a loopback listen address)")
 	flags.StringVar(&opts.tlsCert, "tls-cert", "", "API server certificate")
@@ -168,15 +172,20 @@ func run(parent context.Context, opts *options) error {
 		if err != nil {
 			return err
 		}
+		extensionStore, err := openExtensionStore(cfg, opts, logger)
+		if err != nil {
+			return err
+		}
 		server, err := api.New(api.Options{
-			Addr:      listenAddr(cfg, opts),
-			Resources: resources,
-			Logger:    logger,
-			Insecure:  isPlaintext(cfg, opts),
-			TLS:       tlsOptions(cfg, opts),
-			PKI:       ca,
-			Logs:      agentLogs,
-			Registry:  instruments.Registry,
+			Addr:       listenAddr(cfg, opts),
+			Resources:  resources,
+			Logger:     logger,
+			Insecure:   isPlaintext(cfg, opts),
+			TLS:        tlsOptions(cfg, opts),
+			PKI:        ca,
+			Logs:       agentLogs,
+			Registry:   instruments.Registry,
+			Extensions: extensionStore,
 		})
 		if err != nil {
 			return err
@@ -347,6 +356,33 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
 	return grpcServer, listener, service.Logs(), nil
+}
+
+// openExtensionStore resolves where extension packages live: --extensions-dir,
+// then cluster.hcl's extensions.dir, then a dev-friendly default. A default
+// that cannot be created only disables package uploads; an explicit directory
+// that cannot be created is a startup error.
+func openExtensionStore(cfg *config.Cluster, opts *options, logger *zap.Logger) (*extension.Store, error) {
+	dir, explicit := "", true
+	switch {
+	case opts.extensionsDir != "":
+		dir = opts.extensionsDir
+	case cfg.Cluster.Extensions != nil && cfg.Cluster.Extensions.Dir != "":
+		dir = cfg.Cluster.Extensions.Dir
+	case opts.dev:
+		dir, explicit = filepath.Join(os.TempDir(), "territory-extensions"), false
+	default:
+		dir, explicit = extension.DefaultDir, false
+	}
+	store, err := extension.NewStore(dir)
+	if err != nil {
+		if explicit {
+			return nil, err
+		}
+		logger.Warn("extension directory is not usable; package installs are disabled", zap.String("dir", dir), zap.Error(err))
+		return nil, nil
+	}
+	return store, nil
 }
 
 // loadCA reads the cluster CA when one has been initialised. A missing CA is

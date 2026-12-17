@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
+	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/version"
@@ -43,6 +44,9 @@ type Options struct {
 	// is disabled and RBAC cannot be enforced, so the server falls back to
 	// AllowAll - dev mode only.
 	PKI *pki.CA
+	// Extensions is where uploaded extension packages are installed. Nil
+	// disables package uploads.
+	Extensions *extension.Store
 	// Now overrides the clock, for tests.
 	Now func() time.Time
 

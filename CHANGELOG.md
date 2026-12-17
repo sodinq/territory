@@ -18,6 +18,19 @@ Kinds defined at runtime.
   server discovery.
 - Deleting a definition while its instances exist is refused (`409 Conflict`)
   with the count; `status.instanceCount` follows instance create and delete.
+- Extension packages: `trctl extension install|upgrade|list|uninstall` uploads
+  a package directory to the control plane (`POST
+  /apis/territory.io/v1alpha1/extensions/{name}/package`), which installs it
+  under `<extensions_dir>/<id>/<version>/`, checks the entrypoint checksum,
+  keeps old version directories for rollback, and records the `Extension`
+  object. Uninstall is refused while workloads or resource definitions depend
+  on the extension.
+- Extension host (`internal/host`): launches an installed entrypoint in its
+  own process group with a Unix socket and only the `TERRITORY_EXTENSION_*`
+  environment, verifies the `Describe` answer (runtime id, host API version,
+  declared capabilities) before trusting it, and restarts the process with
+  backoff, reporting `Running`/`Degraded` transitions. `runtime.Prepare` now
+  carries `ready_address` over gRPC.
 
 **Fixed**
 
@@ -25,6 +38,9 @@ Kinds defined at runtime.
   so every response dropped its keep-alive connection and a POST or DELETE
   reusing it failed with `EOF`.
 - In-memory watch matching only recognised the built-in key prefix.
+- `trctl` on Windows walked the process table before every command (cobra's
+  mousetrap check), costing a few hundred milliseconds per invocation and
+  printing a splash screen on a double-click launch; disabled.
 
 ## v0.1.0 - 2026-12-16
 

@@ -74,6 +74,9 @@ message PrepareResponse {
   int64 ready_timeout_millis = 4;
   int64 stop_timeout_millis = 5;
   repeated Artifact artifacts = 6;
+  // ready_address, when set (host:port), is dialled until it accepts: the
+  // replica counts as serving once the port is open, not once it forked.
+  string ready_address = 7;
 }
 
 // Artifact is one file a runtime produced or downloaded.

@@ -53,6 +53,7 @@ type ExtensionPhase string
 const (
 	ExtensionPhasePending   ExtensionPhase = "Pending"
 	ExtensionPhaseInstalled ExtensionPhase = "Installed"
+	ExtensionPhaseRunning   ExtensionPhase = "Running"
 	ExtensionPhaseDegraded  ExtensionPhase = "Degraded"
 	ExtensionPhaseFailed    ExtensionPhase = "Failed"
 )

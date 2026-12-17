@@ -93,6 +93,29 @@ func (n *Node) Validate() error {
 	return nil
 }
 
+func (e *Extension) Validate() error {
+	if err := ValidateObjectMeta(&e.ObjectMeta); err != nil {
+		return err
+	}
+	if strings.TrimSpace(e.Spec.Version) == "" {
+		return fmt.Errorf("spec.version is required")
+	}
+	switch e.Spec.Platform {
+	case PlatformAgent, PlatformControlPlane:
+	default:
+		return fmt.Errorf("spec.platform must be Agent or ControlPlane, got %q", e.Spec.Platform)
+	}
+	if manifest := e.Spec.Manifest; manifest != nil {
+		if manifest.ID != e.ObjectMeta.Name {
+			return fmt.Errorf("spec.manifest.id %q does not match metadata.name %q", manifest.ID, e.ObjectMeta.Name)
+		}
+		if manifest.Version != e.Spec.Version {
+			return fmt.Errorf("spec.manifest.version %q does not match spec.version %q", manifest.Version, e.Spec.Version)
+		}
+	}
+	return nil
+}
+
 func (a *Allocation) Validate() error {
 	if err := ValidateObjectMeta(&a.ObjectMeta); err != nil {
 		return err

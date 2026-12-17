@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap"
+
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
@@ -386,12 +388,25 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if info.Builtin && info.Kind == v1alpha1.KindExtension {
+		if err := s.refuseExtensionDelete(r.Context(), name); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if err := s.opts.Resources.Delete(r.Context(), info.Kind, name, expected); err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			err = notFound(info.Kind, name)
 		}
 		writeError(w, err)
 		return
+	}
+	// The files go with the object that records them. A crash between the
+	// two leaves unreferenced directories, never an object without a package.
+	if info.Builtin && info.Kind == v1alpha1.KindExtension && s.opts.Extensions != nil {
+		if err := s.opts.Extensions.Remove(name); err != nil {
+			s.log.Warn("could not remove extension package directory", zap.String("extension", name), zap.Error(err))
+		}
 	}
 	if !s.afterObjectWrite(w, r, info) {
 		return

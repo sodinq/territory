@@ -11,6 +11,7 @@ cluster "<name>" {
   storage         { ... }
   server          { ... }
   agent           { ... }
+  extensions      { ... }
   defaults        { ... }
 }
 ```
@@ -66,6 +67,12 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | `cpu` | string | detected cores | Advertised CPU capacity. |
 | `memory` | string | unknown | Advertised memory capacity. |
 | `max_workloads` | number | `0` | Replica cap per node regardless of resources. `0` means unlimited. |
+
+## `extensions`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `dir` | string | `/var/lib/territory/extensions` | Where uploaded extension packages are installed, one directory per extension and version. `territory-server --extensions-dir` overrides it; `--dev` defaults to a temporary directory. |
 
 ## `defaults`
 

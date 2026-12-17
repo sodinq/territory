@@ -184,6 +184,27 @@ trctl token revoke <name>
 A token without `--node-name` is multi-use until it expires, like a kubeadm
 bootstrap token. Pin one to a node when it should not be.
 
+## `trctl extension`
+
+```
+trctl extension install <id> --source <dir>
+trctl extension upgrade <id> --source <dir>
+trctl extension list
+trctl extension uninstall <id>
+```
+
+`--source` is a package directory holding `extension.hcl` and every file it
+names; the directory is flat (no subdirectories). The manifest `id` must equal
+`<id>`. The package is uploaded to the control plane, which installs it under
+its extensions directory and creates or updates the `Extension` object:
+
+| Command | Result |
+| --- | --- |
+| `install` | Creates the Extension object and records `Installed`; re-installing the same version with the same entrypoint is a no-op. |
+| `upgrade` | Requires an installed extension and a version other than the current one; records the new version and keeps the previous version directory for rollback. |
+| `list` | Same as `trctl get extensions`; honours `-o`. |
+| `uninstall` | Deletes the Extension object and its package files; refused while a workload or a ResourceDefinition still uses the extension, naming what does. |
+
 ## `trctl join`
 
 ```

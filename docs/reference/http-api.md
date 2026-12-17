@@ -85,6 +85,30 @@ Unrecognised fields in a request body are rejected with `422`. An instance
 whose spec violates its kind's JSON Schema is rejected with `422 Invalid` and a
 message naming the failing field, e.g. `spec.members: got string, want array`.
 
+## Extension packages
+
+| Method | Path | Meaning |
+| --- | --- | --- |
+| `POST` | `/apis/territory.io/v1alpha1/extensions/{name}/package` | Install or upgrade one version of an extension. |
+
+Request: `multipart/form-data` with a `manifest` form field holding
+`extension.hcl`, followed by one file part per package file (the part's
+filename is the file name inside the version directory; a flat layout, no
+subdirectories). The upload is capped at 64 MiB.
+
+| Response | Meaning |
+| --- | --- |
+| `201` | Extension object created, phase `Installed`. |
+| `200` | Existing Extension object updated: a new version, or a re-install of a version already present. |
+| `409 AlreadyExists` | The version already exists with a different entrypoint checksum. |
+| `422 Invalid` | Manifest invalid, manifest id not matching `{name}`, manifest part missing or sent late, unsafe file name, entrypoint file missing. |
+| `404 NotFound` | No extension directory is configured on this control plane. |
+
+Deleting an `Extension` removes its package directory. The delete answers
+`409 Conflict` while a `Workload` (by `spec.runtime` or `spec.extensions`) or
+a `ResourceDefinition` (by `spec.ownerExtension`) still depends on it, and the
+message names the dependents.
+
 ## List
 
 Query parameters:

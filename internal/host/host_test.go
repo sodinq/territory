@@ -1,0 +1,392 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+
+	"github.com/sodinq/territory/api/v1alpha1"
+	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
+	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
+	"github.com/sodinq/territory/internal/extension"
+)
+
+const helperEnv = "TERRITORY_HOST_HELPER"
+
+type fakeExtension struct {
+	runtimev1.UnimplementedRuntimeServiceServer
+	name         string
+	capabilities []string
+}
+
+func (f *fakeExtension) Describe(context.Context, *runtimev1.DescribeRequest) (*runtimev1.DescribeResponse, error) {
+	return &runtimev1.DescribeResponse{
+		Name:           f.name,
+		Version:        "1.2.3",
+		Capabilities:   f.capabilities,
+		HostApiVersion: "v1",
+	}, nil
+}
+
+func (f *fakeExtension) Prepare(_ context.Context, req *runtimev1.PrepareRequest) (*runtimev1.PrepareResponse, error) {
+	return &runtimev1.PrepareResponse{
+		Command:            []string{"java", "-Xmx1G", "-jar", "server.jar"},
+		Dir:                req.GetWorkDir(),
+		Env:                []string{"PATH=/usr/bin", "SERVER_PORT=25565"},
+		ReadyAddress:       "127.0.0.1:25565",
+		ReadyTimeoutMillis: 90_000,
+		StopTimeoutMillis:  30_000,
+		Artifacts:          []*runtimev1.Artifact{{Path: "/cache/server.jar", Sha256: "abc123", SizeBytes: 42}},
+	}, nil
+}
+
+func (f *fakeExtension) Stop(context.Context, *runtimev1.StopRequest) (*runtimev1.StopResponse, error) {
+	return &runtimev1.StopResponse{}, nil
+}
+
+func (f *fakeExtension) Cleanup(context.Context, *runtimev1.CleanupRequest) (*runtimev1.CleanupResponse, error) {
+	return &runtimev1.CleanupResponse{}, nil
+}
+
+// TestHelperExtension is the fake extension process: the host test re-executes
+// the test binary with helperEnv set, and this serves RuntimeService on the
+// socket the host handed over.
+func TestHelperExtension(t *testing.T) {
+	if os.Getenv(helperEnv) == "" {
+		return
+	}
+	if marker := os.Getenv("FAKE_EXIT_UNTIL_FILE"); marker != "" {
+		if _, err := os.Stat(marker); err != nil {
+			_ = os.WriteFile(marker, []byte("exited"), 0o600)
+			os.Exit(7)
+		}
+	}
+	if report := os.Getenv("FAKE_REPORT_ENV"); report != "" {
+		interesting := map[string]string{}
+		for _, name := range []string{EnvID, EnvVersion, EnvDir, EnvSocket, EnvCapabilities, "SECRET_TOKEN"} {
+			if value, ok := os.LookupEnv(name); ok {
+				interesting[name] = value
+			}
+		}
+		if data, err := json.Marshal(interesting); err == nil {
+			_ = os.WriteFile(report, data, 0o600)
+		}
+	}
+	socket := os.Getenv(EnvSocket)
+	_ = os.Remove(socket)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		os.Exit(3)
+	}
+	name := os.Getenv("FAKE_NAME")
+	if name == "" {
+		name = os.Getenv(EnvID)
+	}
+	capabilities := strings.Split(os.Getenv("FAKE_CAPABILITIES"), ",")
+	server := grpc.NewServer()
+	runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
+	_ = server.Serve(listener)
+	os.Exit(0)
+}
+
+func testManifest(t *testing.T, capabilities ...string) *extension.Manifest {
+	t.Helper()
+	manifest := &extension.Manifest{
+		ID:           "minecraft.test",
+		Version:      "0.1.0",
+		Platform:     "agent",
+		Entrypoint:   "test-ext",
+		HostAPI:      extension.HostAPIVersion,
+		Capabilities: capabilities,
+		Requires:     []string{"filesystem.workload-dirs"},
+	}
+	if err := manifest.Validate(); err != nil {
+		t.Fatalf("test manifest is invalid: %v", err)
+	}
+	return manifest
+}
+
+type hostRig struct {
+	host     *Host
+	statuses chan Status
+	cancel   context.CancelFunc
+	done     chan error
+	stopped  bool
+}
+
+func startHost(t *testing.T, manifest *extension.Manifest, extraEnv ...string) *hostRig {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	socketDir, err := os.MkdirTemp("", "th")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(socketDir) })
+	if len(extraEnv) == 0 {
+		extraEnv = []string{"FAKE_CAPABILITIES=" + strings.Join(manifest.Capabilities, ",")}
+	}
+	extraEnv = append([]string{helperEnv + "=1"}, extraEnv...)
+	statuses := make(chan Status, 32)
+	host, err := New(Options{
+		PackageDir:       t.TempDir(),
+		Manifest:         manifest,
+		SocketDir:        socketDir,
+		OnStatus:         func(status Status) { statuses <- status },
+		Command:          []string{self, "-test.run=TestHelperExtension"},
+		Env:              extraEnv,
+		HandshakeTimeout: 5 * time.Second,
+		StopTimeout:      3 * time.Second,
+		RestartBaseDelay: 50 * time.Millisecond,
+		RestartMaxDelay:  200 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- host.Run(ctx) }()
+	rig := &hostRig{host: host, statuses: statuses, cancel: cancel, done: done}
+	t.Cleanup(func() { rig.stop(t) })
+	return rig
+}
+
+func (r *hostRig) stop(t *testing.T) {
+	t.Helper()
+	r.cancel()
+	if r.stopped {
+		return
+	}
+	r.stopped = true
+	select {
+	case err := <-r.done:
+		if err != nil {
+			t.Errorf("Run returned %v, want nil after cancellation", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("host did not stop")
+	}
+}
+
+func (r *hostRig) waitFor(t *testing.T, phase v1alpha1.ExtensionPhase) Status {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case status := <-r.statuses:
+			if status.Phase == phase {
+				return status
+			}
+		case <-deadline:
+			t.Fatalf("no %s status within 10s", phase)
+		}
+	}
+}
+
+func TestHostRunsAndStops(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	t.Setenv("SECRET_TOKEN", "leak")
+	report := filepath.Join(t.TempDir(), "env.json")
+	rig := startHost(t, manifest,
+		"FAKE_CAPABILITIES=runtime.minecraft.test",
+		"FAKE_REPORT_ENV="+report,
+	)
+
+	running := rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	if running.Version != "1.2.3" || running.PID <= 0 || running.RestartCount != 0 {
+		t.Errorf("running status = %+v", running)
+	}
+	if len(running.Capabilities) != 1 || running.Capabilities[0] != "runtime.minecraft.test" {
+		t.Errorf("running capabilities = %v", running.Capabilities)
+	}
+	if running.Message != "pid "+strconv.Itoa(running.PID) {
+		t.Errorf("running message = %q", running.Message)
+	}
+
+	runtime, ok := rig.host.Runtime()
+	if !ok {
+		t.Fatal("Runtime() is not available while Running")
+	}
+	if runtime.Name() != "minecraft.test" || runtime.Version() != "1.2.3" {
+		t.Errorf("runtime identity = %s %s", runtime.Name(), runtime.Version())
+	}
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+	spec, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     "/var/lib/territory/workloads/survival-0",
+		ArtifactDir: "/var/lib/territory/artifacts",
+		RuntimeDir:  "/var/lib/territory/runtimes",
+		NodeLabels:  map[string]string{"region": "eu"},
+	})
+	if err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	if len(spec.Command) != 4 || spec.Command[0] != "java" || spec.Dir != "/var/lib/territory/workloads/survival-0" {
+		t.Errorf("launch command/dir = %v / %q", spec.Command, spec.Dir)
+	}
+	if spec.ReadyAddress != "127.0.0.1:25565" || spec.ReadyTimeout != 90*time.Second || spec.StopTimeout != 30*time.Second {
+		t.Errorf("readiness = %q %s %s", spec.ReadyAddress, spec.ReadyTimeout, spec.StopTimeout)
+	}
+	if len(spec.Env) != 2 || len(spec.Artifacts) != 1 || spec.Artifacts[0].SHA256 != "abc123" || spec.Artifacts[0].SizeBytes != 42 {
+		t.Errorf("env/artifacts = %v / %+v", spec.Env, spec.Artifacts)
+	}
+	if err := runtime.Stop(t.Context(), agentruntime.StopRequest{Allocation: allocation, WorkDir: "/w", PID: 42, Graceful: true}); err != nil {
+		t.Errorf("Stop: %v", err)
+	}
+	if err := runtime.Cleanup(t.Context(), agentruntime.CleanupRequest{Allocation: allocation, WorkDir: "/w", PurgeData: true}); err != nil {
+		t.Errorf("Cleanup: %v", err)
+	}
+
+	// The extension saw the contract variables and nothing from the host's
+	// environment.
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatalf("read env report: %v", err)
+	}
+	var reported map[string]string
+	if err := json.Unmarshal(data, &reported); err != nil {
+		t.Fatalf("decode env report: %v", err)
+	}
+	if reported[EnvID] != "minecraft.test" || reported[EnvVersion] != "0.1.0" || reported[EnvSocket] != rig.host.SocketPath() || reported[EnvCapabilities] != "filesystem.workload-dirs" {
+		t.Errorf("extension env = %v", reported)
+	}
+	if _, leaked := reported["SECRET_TOKEN"]; leaked {
+		t.Error("the host environment leaked into the extension process")
+	}
+
+	rig.stop(t)
+
+	// After a clean stop the runtime is gone and the socket is removed.
+	if _, ok := rig.host.Runtime(); ok {
+		t.Error("Runtime() still available after stop")
+	}
+	if _, err := os.Stat(rig.host.SocketPath()); !os.IsNotExist(err) {
+		t.Errorf("socket still exists after stop: %v", err)
+	}
+	stopped := false
+	for len(rig.statuses) > 0 {
+		status := <-rig.statuses
+		if status.Phase == v1alpha1.ExtensionPhaseInstalled && status.Reason == "Stopped" {
+			stopped = true
+		}
+	}
+	if !stopped {
+		t.Error("no Stopped status after cancellation")
+	}
+}
+
+func TestHostRefusesAnIdentityMismatch(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	rig := startHost(t, manifest,
+		"FAKE_NAME=someone.else",
+		"FAKE_CAPABILITIES=runtime.minecraft.test",
+	)
+	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	if degraded.Reason != "HandshakeFailed" {
+		t.Errorf("reason = %q, want HandshakeFailed", degraded.Reason)
+	}
+	if !strings.Contains(degraded.Message, `process reports runtime "someone.else"`) {
+		t.Errorf("message = %q", degraded.Message)
+	}
+	if _, ok := rig.host.Runtime(); ok {
+		t.Error("Runtime() available after a refused handshake")
+	}
+	for len(rig.statuses) > 0 {
+		if status := <-rig.statuses; status.Phase == v1alpha1.ExtensionPhaseRunning {
+			t.Fatalf("a mismatched process was reported Running: %+v", status)
+		}
+	}
+}
+
+func TestHostRefusesUndeclaredCapabilities(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	rig := startHost(t, manifest,
+		"FAKE_CAPABILITIES=runtime.minecraft.test,controller.everything",
+	)
+	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	if !strings.Contains(degraded.Message, `provides capability "controller.everything" that manifest "minecraft.test" does not declare`) {
+		t.Errorf("message = %q", degraded.Message)
+	}
+}
+
+func TestHostRefusesMissingDeclaredCapabilities(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test", "controller.proxygroup")
+	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
+	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	if !strings.Contains(degraded.Message, `declares capability "controller.proxygroup" that the process does not provide`) {
+		t.Errorf("message = %q", degraded.Message)
+	}
+}
+
+func TestHostRestartsAProcessThatExits(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	marker := filepath.Join(t.TempDir(), "exited-once")
+	rig := startHost(t, manifest,
+		"FAKE_CAPABILITIES=runtime.minecraft.test",
+		"FAKE_EXIT_UNTIL_FILE="+marker,
+	)
+	sawExited := false
+	running := func() Status {
+		deadline := time.After(10 * time.Second)
+		for {
+			select {
+			case status := <-rig.statuses:
+				if status.Phase == v1alpha1.ExtensionPhaseDegraded && status.Reason == "HandshakeFailed" {
+					sawExited = true
+					if !strings.Contains(status.Message, "process exited before serving") || status.RestartCount != 1 {
+						t.Errorf("crash status = %+v", status)
+					}
+				}
+				if status.Phase == v1alpha1.ExtensionPhaseRunning {
+					return status
+				}
+			case <-deadline:
+				t.Fatal("no Running status after the crash")
+			}
+		}
+	}()
+	if !sawExited {
+		t.Error("the crash was not reported as Degraded/Exited")
+	}
+	if running.RestartCount != 1 {
+		t.Errorf("restart count after one crash = %d, want 1", running.RestartCount)
+	}
+}
+
+func TestNewValidatesThePackage(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	if _, err := New(Options{PackageDir: t.TempDir()}); err == nil {
+		t.Error("New accepted a nil manifest")
+	}
+	if _, err := New(Options{Manifest: manifest}); err == nil {
+		t.Error("New accepted an empty package directory")
+	}
+	if _, err := New(Options{PackageDir: filepath.Join(t.TempDir(), "missing"), Manifest: manifest}); err == nil {
+		t.Error("New accepted a missing package directory")
+	}
+	packageDir := t.TempDir()
+	if _, err := New(Options{PackageDir: packageDir, Manifest: manifest}); err == nil {
+		t.Error("New accepted a package without its entrypoint file")
+	}
+	if err := os.WriteFile(filepath.Join(packageDir, manifest.Entrypoint), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatalf("write entrypoint: %v", err)
+	}
+	host, err := New(Options{PackageDir: packageDir, Manifest: manifest, SocketDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if !strings.HasPrefix(filepath.Base(host.SocketPath()), "e-") || !strings.HasSuffix(host.SocketPath(), ".sock") {
+		t.Errorf("socket path = %q", host.SocketPath())
+	}
+}

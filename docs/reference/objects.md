@@ -125,15 +125,15 @@ An installed package. Cluster-scoped.
 | `capabilities` | list(string) | Capability IDs it provides. |
 | `manifest` | object | The parsed `extension.hcl` at install time. |
 | `executablePath` | string | Entrypoint relative to the version directory. |
-| `checksum` | string | SHA-256 of the package. |
+| `checksum` | string | SHA-256 of the entrypoint binary. |
 | `nodeNames` | list(string) | Restrict an agent extension to specific nodes; empty means all eligible. |
 
 | `status` field | Type | Meaning |
 | --- | --- | --- |
-| `phase` | string | `Pending`, `Installed`, `Degraded`, `Failed`. |
+| `phase` | string | `Pending`, `Installed`, `Running`, `Degraded`, `Failed`. |
 | `observedGeneration` | int64 | Extension generation the host applied. |
 | `installedNodes` | list(string) | Nodes that reported the extension loaded. |
-| `conditions` | list | `Ready`. |
+| `conditions` | list | `Ready`: `True`/`Installed` once the package is on disk, `True`/`Running` from the host handshake. |
 | `message` | string | Progress note or last error. |
 
 The manifest schema is `examples/extension-paper.hcl` in the repository; each
