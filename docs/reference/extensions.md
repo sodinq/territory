@@ -77,7 +77,30 @@ Packages reach the node two ways:
 | `territory-agent --api-server` | derived from `--control-plane` (same host, port 9443, scheme follows `--insecure`) | Control-plane HTTP API used for listing and downloading packages; `TERRITORY_SERVER` sets it too. |
 | `territory-agent` config `ExtensionSyncInterval` | 15 s | How often the node re-checks the control plane. |
 
-### Control-plane extensions
+#### Shipped runtimes
+
+`cmd/territory-runtime` is the runtime extension binary: it serves
+`minecraft.paper` or `minecraft.vanilla` (chosen by the extension id the host
+passes) over the socket, using `internal/runtimehost`.
+
+```console
+$ just extension-packages
+packaged minecraft.paper 0.1.0 -> dist/extensions/minecraft.paper/0.1.0
+packaged minecraft.vanilla 0.1.0 -> dist/extensions/minecraft.vanilla/0.1.0
+$ trctl extension install minecraft.vanilla --source dist/extensions/minecraft.vanilla/0.1.0
+```
+
+| Runtime | Server jar | Notes |
+| --- | --- | --- |
+| `minecraft.paper` | PaperMC Fill v3 API, newest `STABLE` build, SHA-256 verified, cached in the artifact directory | The same implementation the agent compiles in; installing the extension moves it out of process. |
+| `minecraft.vanilla` | Mojang's version manifest v2, server jar checked against the published SHA-1, cached at `<artifact_dir>/vanilla/<version>/server.jar` | A jar already in that path is trusted and used without a network call. |
+
+Both runtimes write `eula.txt`, `server.properties` and `logs/` through the
+shared `internal/agent/runtime/minecraft` helpers and launch `java ... -jar
+<absolute jar> nogui`. When no extension provides `minecraft.paper`, the
+agent's compiled-in runtime is still used as the fallback.
+
+## Control-plane extensions
 
 A package with `platform = "control-plane"` is started by the control plane
 itself from its extensions store (`<extensions_dir>/<id>/<version>/`, sockets

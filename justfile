@@ -67,6 +67,10 @@ test-etcd:
 dist version="v0.1.0-dev":
     sh scripts/dist.sh {{version}} {{module}} {{commit}} {{build_date}}
 
+# Build the runtime extension packages into ./dist/extensions/<id>/<version>/.
+extension-packages:
+    sh scripts/extension-packages.sh
+
 # Fail when generated proto code is stale.
 verify-proto:
     @command -v buf >/dev/null 2>&1 || { echo "skipping: buf is not installed"; exit 0; }

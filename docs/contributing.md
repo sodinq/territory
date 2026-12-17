@@ -12,6 +12,7 @@ $ just test        # unit tests: no etcd, no network, no JVM
 $ just verify      # gofmt check, go vet, tests - the same set CI runs
 $ just test-etcd   # integration tests against a throwaway etcd container
 $ just dist v0.1.0 # release archives and SHA256SUMS into ./dist
+$ just extension-packages  # runtime extension packages into ./dist/extensions
 ```
 
 The etcd integration tests live behind the `etcdtest` build tag; `just

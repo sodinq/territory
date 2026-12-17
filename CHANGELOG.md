@@ -42,6 +42,17 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Runtime extensions as processes: `internal/runtimehost` serves a
+  `runtime.Runtime` over the extension socket (the mirror of the host's gRPC
+  client), and `cmd/territory-runtime` serves `minecraft.paper` or
+  `minecraft.vanilla` depending on the extension id. `just extension-packages`
+  builds installable package directories under `dist/extensions/<id>/<version>/`
+  from `examples/extension-paper.hcl` and `examples/extension-vanilla.hcl`.
+- `minecraft.vanilla` runtime: downloads Mojang's server jar through the
+  version manifest v2, verifies the published SHA-1, caches it under
+  `<artifact_dir>/vanilla/<version>/server.jar` (a pre-placed jar skips the
+  network), and launches it like Paper. Shared server-files/command/env
+  helpers moved to `internal/agent/runtime/minecraft`.
 - Control-plane extensions: `territory-server` supervises every `Extension`
   with `platform = ControlPlane` from its extensions store — starts the
   package entrypoint under the extension host, restarts it with backoff, and
