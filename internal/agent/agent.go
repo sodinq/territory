@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	goruntime "runtime"
+	"sync"
 	"time"
 
 	"go.uber.org/zap"
@@ -79,6 +80,10 @@ type Agent struct {
 	now        func() time.Time
 	logs       chan logChunk
 	started    time.Time
+
+	extensionReports chan extensionReport
+	extensionMu      sync.Mutex
+	extensionState   map[string]extensionReport
 }
 
 func New(cfg Config, opts Options) (*Agent, error) {
@@ -138,14 +143,16 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		now = time.Now
 	}
 	return &Agent{
-		instanceID: newInstanceID(),
-		cfg:        cfg,
-		runtimes:   runtimes,
-		super:      sup,
-		log:        log,
-		now:        now,
-		logs:       logs,
-		started:    now(),
+		instanceID:       newInstanceID(),
+		cfg:              cfg,
+		runtimes:         runtimes,
+		super:            sup,
+		log:              log,
+		now:              now,
+		logs:             logs,
+		started:          now(),
+		extensionReports: make(chan extensionReport, 128),
+		extensionState:   map[string]extensionReport{},
 	}, nil
 }
 

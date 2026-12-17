@@ -42,6 +42,13 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Agent extension status writeback: the agent sends each extension host
+  transition (`ExtensionStatus` on the agent session); the control plane merges
+  per-node reports into `Extension.status` — `installedNodes`, `phase`
+  (`Running` while any node runs, `Degraded` with the failing reason otherwise),
+  `message` prefixed with the node, `conditions` — ignoring reports about a
+  version the control plane has moved past. Reports are re-sent on every
+  session so a reconnect restores the view.
 - Example controller extension: `cmd/territory-extension-proxygroup` answers
   `ProxyGroup` changes through `internal/controllerhost` and the reconciler in
   `internal/proxygroup` — a group with members becomes one `Workload`

@@ -130,10 +130,10 @@ An installed package. Cluster-scoped.
 
 | `status` field | Type | Meaning |
 | --- | --- | --- |
-| `phase` | string | `Pending`, `Installed`, `Running`, `Degraded`, `Failed`. |
+| `phase` | string | `Pending`, `Installed`, `Running`, `Degraded`, `Failed`. For agent-platform extensions it is merged from the nodes' reports: `Running` while any node reports a running process, `Degraded` when none do and one reports a failure. |
 | `observedGeneration` | int64 | Extension generation the host applied. |
-| `installedNodes` | list(string) | Nodes that reported the extension loaded. |
-| `conditions` | list | `Ready`: `True`/`Installed` once the package is on disk, `True`/`Running` from the host handshake, `False` with reason `Invalid`, `StartFailed`, `HandshakeFailed` or `Exited` when the process cannot serve (control-plane extensions). |
+| `installedNodes` | list(string) | Nodes whose agent reports the extension running; sorted. |
+| `conditions` | list | `Ready`: `True`/`Installed` once the package is on disk, `True`/`Running` from the host handshake, `False` with reason `Invalid`, `StartFailed`, `HandshakeFailed` or `Exited` when the process cannot serve. Message carries the reporting node for agent extensions (`node-01: pid 42`). |
 | `message` | string | Progress note or last error. |
 
 The manifest schema is `examples/extension-paper.hcl` in the repository; each

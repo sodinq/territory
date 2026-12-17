@@ -90,6 +90,7 @@ message AgentMessage {
     StatusReport status = 2;
     AllocationEvent allocation_event = 3;
     LogChunk log_chunk = 4;
+    ExtensionStatus extension_status = 5;
   }
 }
 
@@ -132,6 +133,21 @@ message AllocationStatus {
   string message = 9;
   // started_at_unix_millis is when the current process started.
   int64 started_at_unix_millis = 10;
+}
+
+// ExtensionStatus is the agent's view of one runtime extension process on
+// this node. The control plane merges it into the Extension's status.
+message ExtensionStatus {
+  // extension_id is the Extension object's name.
+  string extension_id = 1;
+  // version is the installed version the process belongs to.
+  string version = 2;
+  // phase mirrors v1alpha1.ExtensionPhase: Installed, Running, Degraded.
+  string phase = 3;
+  string reason = 4;
+  string message = 5;
+  int32 restart_count = 6;
+  int32 pid = 7;
 }
 
 // AllocationEvent acknowledges the handling of one desired-state change.

@@ -78,6 +78,23 @@ Packages reach the node two ways:
 | `territory-agent --api-server` | derived from `--control-plane` (same host, port 9443, scheme follows `--insecure`) | Control-plane HTTP API used for listing and downloading packages; `TERRITORY_SERVER` sets it too. |
 | `territory-agent` config `ExtensionSyncInterval` | 15 s | How often the node re-checks the control plane. |
 
+### Status writeback
+
+The agent sends each host transition (`ExtensionStatus` on the agent
+session). The control plane merges reports per node into the `Extension`:
+
+| Field | Rule |
+| --- | --- |
+| `status.installedNodes` | Sorted list of nodes whose process reports `Running`; a node reporting `Degraded`, `Failed` or `Stopped` leaves the list. |
+| `status.phase` | `Running` while any node is in `installedNodes`, `Installed` when the last node stopped cleanly, otherwise the failing report's phase (`Degraded`). |
+| `status.message` | `<node>: <host message>`, e.g. `node-01: pid 4210`. |
+| `status.conditions` | `Ready=True` with the report's reason while running, `Ready=False` with `Exited`/`HandshakeFailed`/... when degraded. |
+
+A report naming a version other than `spec.version` is ignored (the control
+plane has moved on), and agents cannot write the status of `ControlPlane`
+extensions. The agent re-sends its whole map on every session, so a reconnect
+restores the control plane's view.
+
 #### Shipped runtimes
 
 `cmd/territory-runtime` is the runtime extension binary: it serves
@@ -197,6 +214,3 @@ the group, then SIGKILL after the stop timeout) and removes the socket.
 - Extensions run as the agent's user, in their own process group but without a
   separate user or filesystem sandbox.
 - Subdirectories inside a package are refused.
-- Agent-platform extensions: host process state (`Running`/`Degraded`) is
-  logged on the node and not written back to `Extension.status`; only
-  control-plane extensions get process state written back.

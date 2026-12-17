@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -273,7 +275,81 @@ func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName st
 			)
 		case *agentv1.AgentMessage_LogChunk:
 			s.logs.Append(payload.LogChunk.GetAllocationName(), payload.LogChunk.GetData())
+		case *agentv1.AgentMessage_ExtensionStatus:
+			s.applyExtensionStatus(stream.Context(), nodeName, payload.ExtensionStatus)
 		}
+	}
+}
+
+// applyExtensionStatus merges one node's view of a runtime extension into the
+// Extension object: the node joins or leaves status.installedNodes, and the
+// phase reflects the nodes that report it running. A report about a version
+// the control plane has since upgraded past is ignored.
+func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, report *agentv1.ExtensionStatus) {
+	if report.GetExtensionId() == "" {
+		return
+	}
+	snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindExtension, report.GetExtensionId())
+	if err != nil {
+		return
+	}
+	object, ok := snapshot.Object.(*v1alpha1.Extension)
+	if !ok || object.Spec.Platform != v1alpha1.PlatformAgent {
+		return
+	}
+	if report.GetVersion() != "" && report.GetVersion() != object.Spec.Version {
+		return
+	}
+	phase := v1alpha1.ExtensionPhase(report.GetPhase())
+	nodes := slices.Clone(object.Status.InstalledNodes)
+	loaded := phase == v1alpha1.ExtensionPhaseRunning || phase == v1alpha1.ExtensionPhaseInstalled
+	if loaded {
+		if !slices.Contains(nodes, nodeName) {
+			nodes = append(nodes, nodeName)
+		}
+		slices.Sort(nodes)
+	} else {
+		nodes = slices.DeleteFunc(nodes, func(name string) bool { return name == nodeName })
+	}
+	message := nodeName
+	if text := report.GetMessage(); text != "" {
+		message = nodeName + ": " + text
+	}
+	generation := object.ObjectMeta.Generation
+	current := v1alpha1.ExtensionPhaseRunning
+	readyStatus := v1alpha1.ConditionTrue
+	readyReason := report.GetReason()
+	switch {
+	case len(nodes) > 0:
+		current = v1alpha1.ExtensionPhaseRunning
+	case report.GetReason() == "Stopped":
+		current = v1alpha1.ExtensionPhaseInstalled
+		readyReason = "Stopped"
+	case phase == "":
+		current = v1alpha1.ExtensionPhaseInstalled
+	default:
+		current = phase
+		readyStatus = v1alpha1.ConditionFalse
+	}
+	updated := v1alpha1.ExtensionStatus{
+		Phase:              current,
+		ObservedGeneration: generation,
+		InstalledNodes:     nodes,
+		Message:            message,
+		Conditions: []v1alpha1.Condition{{
+			Type:               v1alpha1.ConditionReady,
+			Status:             readyStatus,
+			Reason:             readyReason,
+			Message:            message,
+			ObservedGeneration: generation,
+		}},
+	}
+	if reflect.DeepEqual(updated, object.Status) {
+		return
+	}
+	object.Status = updated
+	if _, err := s.opts.Resources.UpdateStatus(ctx, object, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		s.log.Warn("write extension status", zap.String("extension", object.ObjectMeta.Name), zap.Error(err))
 	}
 }
 

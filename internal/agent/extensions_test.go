@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/host"
@@ -259,6 +261,115 @@ func TestStartExtensionsSkipsControlPlanePackagesAndMissingDirs(t *testing.T) {
 		t.Fatalf("startExtensions without a directory: %v", err)
 	}
 	stop()
+}
+
+type fakeConnectStream struct {
+	agentv1.AgentService_ConnectClient
+	mu   sync.Mutex
+	sent []*agentv1.AgentMessage
+	sig  chan struct{}
+}
+
+func (f *fakeConnectStream) Send(message *agentv1.AgentMessage) error {
+	f.mu.Lock()
+	f.sent = append(f.sent, message)
+	f.mu.Unlock()
+	select {
+	case f.sig <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (f *fakeConnectStream) snapshot() []*agentv1.AgentMessage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]*agentv1.AgentMessage(nil), f.sent...)
+}
+
+func TestForwardExtensionReportsSendsSnapshotThenTransitions(t *testing.T) {
+	a := &Agent{
+		log:              zap.NewNop(),
+		extensionReports: make(chan extensionReport, 8),
+		extensionState: map[string]extensionReport{
+			"b.ext": {extensionID: "b.ext", version: "0.1.0", phase: "Installed", reason: "Stopped"},
+			"a.ext": {extensionID: "a.ext", version: "0.1.0", phase: "Running", reason: "Running", message: "pid 7", pid: 7},
+		},
+	}
+	stream := &fakeConnectStream{sig: make(chan struct{}, 16)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.forwardExtensionReports(ctx, stream)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for len(stream.snapshot()) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("snapshot not sent, got %d messages", len(stream.snapshot()))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	sent := stream.snapshot()
+	first := sent[0].GetExtensionStatus()
+	if first.GetExtensionId() != "a.ext" || first.GetVersion() != "0.1.0" || first.GetPhase() != "Running" || first.GetReason() != "Running" || first.GetPid() != 7 {
+		t.Errorf("first snapshot message = %+v", first)
+	}
+	if second := sent[1].GetExtensionStatus(); second.GetExtensionId() != "b.ext" || second.GetPhase() != "Installed" {
+		t.Errorf("second snapshot message = %+v", second)
+	}
+
+	a.extensionReports <- extensionReport{extensionID: "a.ext", version: "0.1.0", phase: "Degraded", reason: "Exited", message: "process exited", restartCount: 2}
+	for len(stream.snapshot()) < 3 {
+		if time.Now().After(deadline) {
+			t.Fatal("transition report not sent")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	transition := stream.snapshot()[2].GetExtensionStatus()
+	if transition.GetPhase() != "Degraded" || transition.GetReason() != "Exited" || transition.GetRestartCount() != 2 {
+		t.Errorf("transition report = %+v", transition)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("forwarder did not stop")
+	}
+}
+
+func TestRuntimeExtensionStateIsRecorded(t *testing.T) {
+	dataDir := shortDataDir(t)
+	extensionsDir := filepath.Join(dataDir, "extensions")
+	writeAgentExtensionPackage(t, extensionsDir, "minecraft.test", "0.1.0", "agent", []string{"runtime.minecraft.test"})
+	runtimes := runtime.NewRegistry()
+	a := testAgent(t, dataDir, runtimes)
+	stop, err := a.StartExtensions(t.Context())
+	if err != nil {
+		t.Fatalf("StartExtensions: %v", err)
+	}
+	defer stop()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var report extensionReport
+		found := false
+		for _, candidate := range a.extensionReportSnapshot() {
+			if candidate.extensionID == "minecraft.test" {
+				report, found = candidate, true
+			}
+		}
+		if found && report.phase == "Running" {
+			if report.version != "0.1.0" || report.reason != "Running" || report.pid == 0 {
+				t.Errorf("report = %+v", report)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no Running report recorded: %+v", a.extensionReportSnapshot())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func TestStartExtensionsReportsBrokenPackages(t *testing.T) {

@@ -2,10 +2,12 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -29,6 +31,18 @@ const DefaultExtensionSyncInterval = 15 * time.Second
 // a local package, and an uninstalled entry stops its process and removes the
 // package directory; locally installed ids the control plane does not list are
 // left alone.
+// extensionReport is one extension host transition as sent to the control
+// plane over the agent session.
+type extensionReport struct {
+	extensionID  string
+	version      string
+	phase        string
+	reason       string
+	message      string
+	restartCount int32
+	pid          int32
+}
+
 type extensionManager struct {
 	dir       string
 	socketDir string
@@ -36,6 +50,7 @@ type extensionManager struct {
 	api       *client.Client
 	log       *zap.Logger
 	runtimes  *runtime.Registry
+	report    func(extensionReport)
 
 	mu      sync.Mutex
 	local   map[string]*runningExtension
@@ -74,6 +89,7 @@ func (a *Agent) StartExtensions(ctx context.Context) (func(), error) {
 		store:     store,
 		log:       a.log,
 		runtimes:  a.runtimes,
+		report:    a.recordExtensionReport,
 		local:     map[string]*runningExtension{},
 		managed:   map[string]*runningExtension{},
 	}
@@ -153,7 +169,7 @@ func (m *extensionManager) start(pkg host.Installed) (*runningExtension, error) 
 		Manifest:   pkg.Manifest,
 		SocketDir:  m.socketDir,
 		Logger:     m.log,
-		OnStatus:   m.statusLogger(pkg.Manifest.ID),
+		OnStatus:   m.statusLogger(pkg.Manifest.ID, pkg.Manifest.Version),
 	})
 	if err != nil {
 		return nil, err
@@ -307,8 +323,44 @@ func (m *extensionManager) close() {
 	}
 }
 
-func (m *extensionManager) statusLogger(id string) func(host.Status) {
+// recordExtensionReport keeps the latest report per extension and queues it
+// for the session forwarder. The map is re-sent on every session so a
+// reconnect restores the control plane's view.
+func (a *Agent) recordExtensionReport(report extensionReport) {
+	a.extensionMu.Lock()
+	a.extensionState[report.extensionID] = report
+	a.extensionMu.Unlock()
+	select {
+	case a.extensionReports <- report:
+	default:
+		a.log.Warn("dropping extension status report", zap.String("extension", report.extensionID))
+	}
+}
+
+func (a *Agent) extensionReportSnapshot() []extensionReport {
+	a.extensionMu.Lock()
+	defer a.extensionMu.Unlock()
+	out := make([]extensionReport, 0, len(a.extensionState))
+	for _, report := range a.extensionState {
+		out = append(out, report)
+	}
+	slices.SortFunc(out, func(x, y extensionReport) int { return cmp.Compare(x.extensionID, y.extensionID) })
+	return out
+}
+
+func (m *extensionManager) statusLogger(id, version string) func(host.Status) {
 	return func(status host.Status) {
+		if m.report != nil {
+			m.report(extensionReport{
+				extensionID:  id,
+				version:      version,
+				phase:        string(status.Phase),
+				reason:       status.Reason,
+				message:      status.Message,
+				restartCount: status.RestartCount,
+				pid:          int32(status.PID),
+			})
+		}
 		fields := []zap.Field{
 			zap.String("extension", id),
 			zap.String("phase", string(status.Phase)),

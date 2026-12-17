@@ -57,6 +57,7 @@ func (a *Agent) runSession(ctx context.Context) error {
 	go a.heartbeat(sessionCtx, stream, time.Duration(response.GetHeartbeatIntervalMillis())*time.Millisecond)
 	go a.reportStatus(sessionCtx, stream)
 	go a.forwardLogs(sessionCtx, stream)
+	go a.forwardExtensionReports(sessionCtx, stream)
 	go a.consume(sessionCtx, stream)
 
 	<-sessionCtx.Done()
@@ -211,6 +212,39 @@ func (a *Agent) forwardLogs(ctx context.Context, stream agentv1.AgentService_Con
 // applyAllocation runs the supervisor for one allocation and reports the
 // result. A supervisor failure is reported, not swallowed: the control plane
 // has to be able to say why a replica is not running.
+// forwardExtensionReports sends the latest extension process state on the
+// session: first the snapshot a reconnect needs, then each transition.
+func (a *Agent) forwardExtensionReports(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
+	send := func(report extensionReport) error {
+		return stream.Send(&agentv1.AgentMessage{Message: &agentv1.AgentMessage_ExtensionStatus{
+			ExtensionStatus: &agentv1.ExtensionStatus{
+				ExtensionId:  report.extensionID,
+				Version:      report.version,
+				Phase:        report.phase,
+				Reason:       report.reason,
+				Message:      report.message,
+				RestartCount: report.restartCount,
+				Pid:          report.pid,
+			},
+		}})
+	}
+	for _, report := range a.extensionReportSnapshot() {
+		if err := send(report); err != nil {
+			return
+		}
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case report := <-a.extensionReports:
+			if err := send(report); err != nil {
+				return
+			}
+		}
+	}
+}
+
 func (a *Agent) applyAllocation(ctx context.Context, update *agentv1.AllocationUpdate) {
 	allocation := &v1alpha1.Allocation{}
 	if err := json.Unmarshal(update.GetAllocationJson(), allocation); err != nil {

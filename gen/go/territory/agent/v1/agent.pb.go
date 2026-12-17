@@ -328,6 +328,7 @@ type AgentMessage struct {
 	//	*AgentMessage_Status
 	//	*AgentMessage_AllocationEvent
 	//	*AgentMessage_LogChunk
+	//	*AgentMessage_ExtensionStatus
 	Message       isAgentMessage_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -406,6 +407,15 @@ func (x *AgentMessage) GetLogChunk() *LogChunk {
 	return nil
 }
 
+func (x *AgentMessage) GetExtensionStatus() *ExtensionStatus {
+	if x != nil {
+		if x, ok := x.Message.(*AgentMessage_ExtensionStatus); ok {
+			return x.ExtensionStatus
+		}
+	}
+	return nil
+}
+
 type isAgentMessage_Message interface {
 	isAgentMessage_Message()
 }
@@ -426,6 +436,10 @@ type AgentMessage_LogChunk struct {
 	LogChunk *LogChunk `protobuf:"bytes,4,opt,name=log_chunk,json=logChunk,proto3,oneof"`
 }
 
+type AgentMessage_ExtensionStatus struct {
+	ExtensionStatus *ExtensionStatus `protobuf:"bytes,5,opt,name=extension_status,json=extensionStatus,proto3,oneof"`
+}
+
 func (*AgentMessage_Heartbeat) isAgentMessage_Message() {}
 
 func (*AgentMessage_Status) isAgentMessage_Message() {}
@@ -433,6 +447,8 @@ func (*AgentMessage_Status) isAgentMessage_Message() {}
 func (*AgentMessage_AllocationEvent) isAgentMessage_Message() {}
 
 func (*AgentMessage_LogChunk) isAgentMessage_Message() {}
+
+func (*AgentMessage_ExtensionStatus) isAgentMessage_Message() {}
 
 // Heartbeat renews the node lease. It is small and frequent; it never
 // carries status, so a lost status report cannot break liveness.
@@ -679,6 +695,103 @@ func (x *AllocationStatus) GetStartedAtUnixMillis() int64 {
 	return 0
 }
 
+// ExtensionStatus is the agent's view of one runtime extension process on
+// this node. The control plane merges it into the Extension's status.
+type ExtensionStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// extension_id is the Extension object's name.
+	ExtensionId string `protobuf:"bytes,1,opt,name=extension_id,json=extensionId,proto3" json:"extension_id,omitempty"`
+	// version is the installed version the process belongs to.
+	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// phase mirrors v1alpha1.ExtensionPhase: Installed, Running, Degraded.
+	Phase         string `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	RestartCount  int32  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
+	Pid           int32  `protobuf:"varint,7,opt,name=pid,proto3" json:"pid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtensionStatus) Reset() {
+	*x = ExtensionStatus{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtensionStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtensionStatus) ProtoMessage() {}
+
+func (x *ExtensionStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtensionStatus.ProtoReflect.Descriptor instead.
+func (*ExtensionStatus) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ExtensionStatus) GetExtensionId() string {
+	if x != nil {
+		return x.ExtensionId
+	}
+	return ""
+}
+
+func (x *ExtensionStatus) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ExtensionStatus) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *ExtensionStatus) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ExtensionStatus) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ExtensionStatus) GetRestartCount() int32 {
+	if x != nil {
+		return x.RestartCount
+	}
+	return 0
+}
+
+func (x *ExtensionStatus) GetPid() int32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
 // AllocationEvent acknowledges the handling of one desired-state change.
 type AllocationEvent struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -695,7 +808,7 @@ type AllocationEvent struct {
 
 func (x *AllocationEvent) Reset() {
 	*x = AllocationEvent{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -707,7 +820,7 @@ func (x *AllocationEvent) String() string {
 func (*AllocationEvent) ProtoMessage() {}
 
 func (x *AllocationEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -720,7 +833,7 @@ func (x *AllocationEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllocationEvent.ProtoReflect.Descriptor instead.
 func (*AllocationEvent) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AllocationEvent) GetAllocationName() string {
@@ -765,7 +878,7 @@ type LogChunk struct {
 
 func (x *LogChunk) Reset() {
 	*x = LogChunk{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -777,7 +890,7 @@ func (x *LogChunk) String() string {
 func (*LogChunk) ProtoMessage() {}
 
 func (x *LogChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -790,7 +903,7 @@ func (x *LogChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogChunk.ProtoReflect.Descriptor instead.
 func (*LogChunk) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *LogChunk) GetAllocationName() string {
@@ -837,7 +950,7 @@ type ControlPlaneMessage struct {
 
 func (x *ControlPlaneMessage) Reset() {
 	*x = ControlPlaneMessage{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -849,7 +962,7 @@ func (x *ControlPlaneMessage) String() string {
 func (*ControlPlaneMessage) ProtoMessage() {}
 
 func (x *ControlPlaneMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -862,7 +975,7 @@ func (x *ControlPlaneMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlPlaneMessage.ProtoReflect.Descriptor instead.
 func (*ControlPlaneMessage) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ControlPlaneMessage) GetMessage() isControlPlaneMessage_Message {
@@ -952,7 +1065,7 @@ type AllocationUpdate struct {
 
 func (x *AllocationUpdate) Reset() {
 	*x = AllocationUpdate{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1077,7 @@ func (x *AllocationUpdate) String() string {
 func (*AllocationUpdate) ProtoMessage() {}
 
 func (x *AllocationUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1090,7 @@ func (x *AllocationUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllocationUpdate.ProtoReflect.Descriptor instead.
 func (*AllocationUpdate) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AllocationUpdate) GetAllocationJson() []byte {
@@ -1006,7 +1119,7 @@ type AllocationDelete struct {
 
 func (x *AllocationDelete) Reset() {
 	*x = AllocationDelete{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1018,7 +1131,7 @@ func (x *AllocationDelete) String() string {
 func (*AllocationDelete) ProtoMessage() {}
 
 func (x *AllocationDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1031,7 +1144,7 @@ func (x *AllocationDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllocationDelete.ProtoReflect.Descriptor instead.
 func (*AllocationDelete) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AllocationDelete) GetAllocationName() string {
@@ -1060,7 +1173,7 @@ type NodeConfig struct {
 
 func (x *NodeConfig) Reset() {
 	*x = NodeConfig{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1072,7 +1185,7 @@ func (x *NodeConfig) String() string {
 func (*NodeConfig) ProtoMessage() {}
 
 func (x *NodeConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1085,7 +1198,7 @@ func (x *NodeConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeConfig.ProtoReflect.Descriptor instead.
 func (*NodeConfig) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *NodeConfig) GetUnschedulable() bool {
@@ -1113,7 +1226,7 @@ type Ping struct {
 
 func (x *Ping) Reset() {
 	*x = Ping{}
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1238,7 @@ func (x *Ping) String() string {
 func (*Ping) ProtoMessage() {}
 
 func (x *Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_territory_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +1251,7 @@ func (x *Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ping.ProtoReflect.Descriptor instead.
 func (*Ping) Descriptor() ([]byte, []int) {
-	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Ping) GetNonce() int64 {
@@ -1180,12 +1293,13 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\bnode_uid\x18\x01 \x01(\tR\anodeUid\x124\n" +
 	"\x16lease_duration_seconds\x18\x02 \x01(\x05R\x14leaseDurationSeconds\x12:\n" +
 	"\x19heartbeat_interval_millis\x18\x03 \x01(\x05R\x17heartbeatIntervalMillis\x12+\n" +
-	"\x11accepted_runtimes\x18\x04 \x03(\tR\x10acceptedRuntimes\"\xa3\x02\n" +
+	"\x11accepted_runtimes\x18\x04 \x03(\tR\x10acceptedRuntimes\"\xf5\x02\n" +
 	"\fAgentMessage\x12=\n" +
 	"\theartbeat\x18\x01 \x01(\v2\x1d.territory.agent.v1.HeartbeatH\x00R\theartbeat\x12:\n" +
 	"\x06status\x18\x02 \x01(\v2 .territory.agent.v1.StatusReportH\x00R\x06status\x12P\n" +
 	"\x10allocation_event\x18\x03 \x01(\v2#.territory.agent.v1.AllocationEventH\x00R\x0fallocationEvent\x12;\n" +
-	"\tlog_chunk\x18\x04 \x01(\v2\x1c.territory.agent.v1.LogChunkH\x00R\blogChunkB\t\n" +
+	"\tlog_chunk\x18\x04 \x01(\v2\x1c.territory.agent.v1.LogChunkH\x00R\blogChunk\x12P\n" +
+	"\x10extension_status\x18\x05 \x01(\v2#.territory.agent.v1.ExtensionStatusH\x00R\x0fextensionStatusB\t\n" +
 	"\amessage\"w\n" +
 	"\tHeartbeat\x12\x1b\n" +
 	"\tnode_name\x18\x01 \x01(\tR\bnodeName\x12-\n" +
@@ -1207,7 +1321,15 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x10last_exit_reason\x18\b \x01(\tR\x0elastExitReason\x12\x18\n" +
 	"\amessage\x18\t \x01(\tR\amessage\x123\n" +
 	"\x16started_at_unix_millis\x18\n" +
-	" \x01(\x03R\x13startedAtUnixMillis\"\x8e\x01\n" +
+	" \x01(\x03R\x13startedAtUnixMillis\"\xcd\x01\n" +
+	"\x0fExtensionStatus\x12!\n" +
+	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
+	"\x05phase\x18\x03 \x01(\tR\x05phase\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12#\n" +
+	"\rrestart_count\x18\x06 \x01(\x05R\frestartCount\x12\x10\n" +
+	"\x03pid\x18\a \x01(\x05R\x03pid\"\x8e\x01\n" +
 	"\x0fAllocationEvent\x12'\n" +
 	"\x0fallocation_name\x18\x01 \x01(\tR\x0eallocationName\x12\x1e\n" +
 	"\n" +
@@ -1261,7 +1383,7 @@ func file_territory_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_territory_agent_v1_agent_proto_rawDescData
 }
 
-var file_territory_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_territory_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_territory_agent_v1_agent_proto_goTypes = []any{
 	(*RegisterRequest)(nil),     // 0: territory.agent.v1.RegisterRequest
 	(*Capacity)(nil),            // 1: territory.agent.v1.Capacity
@@ -1270,39 +1392,41 @@ var file_territory_agent_v1_agent_proto_goTypes = []any{
 	(*Heartbeat)(nil),           // 4: territory.agent.v1.Heartbeat
 	(*StatusReport)(nil),        // 5: territory.agent.v1.StatusReport
 	(*AllocationStatus)(nil),    // 6: territory.agent.v1.AllocationStatus
-	(*AllocationEvent)(nil),     // 7: territory.agent.v1.AllocationEvent
-	(*LogChunk)(nil),            // 8: territory.agent.v1.LogChunk
-	(*ControlPlaneMessage)(nil), // 9: territory.agent.v1.ControlPlaneMessage
-	(*AllocationUpdate)(nil),    // 10: territory.agent.v1.AllocationUpdate
-	(*AllocationDelete)(nil),    // 11: territory.agent.v1.AllocationDelete
-	(*NodeConfig)(nil),          // 12: territory.agent.v1.NodeConfig
-	(*Ping)(nil),                // 13: territory.agent.v1.Ping
-	nil,                         // 14: territory.agent.v1.RegisterRequest.LabelsEntry
-	nil,                         // 15: territory.agent.v1.NodeConfig.LabelsEntry
+	(*ExtensionStatus)(nil),     // 7: territory.agent.v1.ExtensionStatus
+	(*AllocationEvent)(nil),     // 8: territory.agent.v1.AllocationEvent
+	(*LogChunk)(nil),            // 9: territory.agent.v1.LogChunk
+	(*ControlPlaneMessage)(nil), // 10: territory.agent.v1.ControlPlaneMessage
+	(*AllocationUpdate)(nil),    // 11: territory.agent.v1.AllocationUpdate
+	(*AllocationDelete)(nil),    // 12: territory.agent.v1.AllocationDelete
+	(*NodeConfig)(nil),          // 13: territory.agent.v1.NodeConfig
+	(*Ping)(nil),                // 14: territory.agent.v1.Ping
+	nil,                         // 15: territory.agent.v1.RegisterRequest.LabelsEntry
+	nil,                         // 16: territory.agent.v1.NodeConfig.LabelsEntry
 }
 var file_territory_agent_v1_agent_proto_depIdxs = []int32{
-	14, // 0: territory.agent.v1.RegisterRequest.labels:type_name -> territory.agent.v1.RegisterRequest.LabelsEntry
+	15, // 0: territory.agent.v1.RegisterRequest.labels:type_name -> territory.agent.v1.RegisterRequest.LabelsEntry
 	1,  // 1: territory.agent.v1.RegisterRequest.capacity:type_name -> territory.agent.v1.Capacity
 	4,  // 2: territory.agent.v1.AgentMessage.heartbeat:type_name -> territory.agent.v1.Heartbeat
 	5,  // 3: territory.agent.v1.AgentMessage.status:type_name -> territory.agent.v1.StatusReport
-	7,  // 4: territory.agent.v1.AgentMessage.allocation_event:type_name -> territory.agent.v1.AllocationEvent
-	8,  // 5: territory.agent.v1.AgentMessage.log_chunk:type_name -> territory.agent.v1.LogChunk
-	6,  // 6: territory.agent.v1.StatusReport.allocations:type_name -> territory.agent.v1.AllocationStatus
-	1,  // 7: territory.agent.v1.StatusReport.available:type_name -> territory.agent.v1.Capacity
-	10, // 8: territory.agent.v1.ControlPlaneMessage.allocation_update:type_name -> territory.agent.v1.AllocationUpdate
-	11, // 9: territory.agent.v1.ControlPlaneMessage.allocation_delete:type_name -> territory.agent.v1.AllocationDelete
-	12, // 10: territory.agent.v1.ControlPlaneMessage.node_config:type_name -> territory.agent.v1.NodeConfig
-	13, // 11: territory.agent.v1.ControlPlaneMessage.ping:type_name -> territory.agent.v1.Ping
-	15, // 12: territory.agent.v1.NodeConfig.labels:type_name -> territory.agent.v1.NodeConfig.LabelsEntry
-	0,  // 13: territory.agent.v1.AgentService.Register:input_type -> territory.agent.v1.RegisterRequest
-	3,  // 14: territory.agent.v1.AgentService.Connect:input_type -> territory.agent.v1.AgentMessage
-	2,  // 15: territory.agent.v1.AgentService.Register:output_type -> territory.agent.v1.RegisterResponse
-	9,  // 16: territory.agent.v1.AgentService.Connect:output_type -> territory.agent.v1.ControlPlaneMessage
-	15, // [15:17] is the sub-list for method output_type
-	13, // [13:15] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	8,  // 4: territory.agent.v1.AgentMessage.allocation_event:type_name -> territory.agent.v1.AllocationEvent
+	9,  // 5: territory.agent.v1.AgentMessage.log_chunk:type_name -> territory.agent.v1.LogChunk
+	7,  // 6: territory.agent.v1.AgentMessage.extension_status:type_name -> territory.agent.v1.ExtensionStatus
+	6,  // 7: territory.agent.v1.StatusReport.allocations:type_name -> territory.agent.v1.AllocationStatus
+	1,  // 8: territory.agent.v1.StatusReport.available:type_name -> territory.agent.v1.Capacity
+	11, // 9: territory.agent.v1.ControlPlaneMessage.allocation_update:type_name -> territory.agent.v1.AllocationUpdate
+	12, // 10: territory.agent.v1.ControlPlaneMessage.allocation_delete:type_name -> territory.agent.v1.AllocationDelete
+	13, // 11: territory.agent.v1.ControlPlaneMessage.node_config:type_name -> territory.agent.v1.NodeConfig
+	14, // 12: territory.agent.v1.ControlPlaneMessage.ping:type_name -> territory.agent.v1.Ping
+	16, // 13: territory.agent.v1.NodeConfig.labels:type_name -> territory.agent.v1.NodeConfig.LabelsEntry
+	0,  // 14: territory.agent.v1.AgentService.Register:input_type -> territory.agent.v1.RegisterRequest
+	3,  // 15: territory.agent.v1.AgentService.Connect:input_type -> territory.agent.v1.AgentMessage
+	2,  // 16: territory.agent.v1.AgentService.Register:output_type -> territory.agent.v1.RegisterResponse
+	10, // 17: territory.agent.v1.AgentService.Connect:output_type -> territory.agent.v1.ControlPlaneMessage
+	16, // [16:18] is the sub-list for method output_type
+	14, // [14:16] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_territory_agent_v1_agent_proto_init() }
@@ -1315,8 +1439,9 @@ func file_territory_agent_v1_agent_proto_init() {
 		(*AgentMessage_Status)(nil),
 		(*AgentMessage_AllocationEvent)(nil),
 		(*AgentMessage_LogChunk)(nil),
+		(*AgentMessage_ExtensionStatus)(nil),
 	}
-	file_territory_agent_v1_agent_proto_msgTypes[9].OneofWrappers = []any{
+	file_territory_agent_v1_agent_proto_msgTypes[10].OneofWrappers = []any{
 		(*ControlPlaneMessage_AllocationUpdate)(nil),
 		(*ControlPlaneMessage_AllocationDelete)(nil),
 		(*ControlPlaneMessage_NodeConfig)(nil),
@@ -1328,7 +1453,7 @@ func file_territory_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_territory_agent_v1_agent_proto_rawDesc), len(file_territory_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

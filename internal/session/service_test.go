@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -235,6 +236,101 @@ func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("allocation status was never written")
+}
+
+func TestExtensionStatusWriteback(t *testing.T) {
+	store := storage.NewMemStore()
+	t.Cleanup(func() { _ = store.Close() })
+	resources := resource.NewClient(store)
+	service, err := New(Options{Resources: resources})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := t.Context()
+	extension := &v1alpha1.Extension{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindExtension}}
+	extension.ObjectMeta.Name = "minecraft.test"
+	extension.Spec = v1alpha1.ExtensionSpec{Version: "0.1.0", Platform: v1alpha1.PlatformAgent}
+	if _, err := resources.Create(ctx, extension); err != nil {
+		t.Fatalf("create extension: %v", err)
+	}
+	getExtension := func() *v1alpha1.Extension {
+		t.Helper()
+		snapshot, err := resources.Get(ctx, v1alpha1.KindExtension, "minecraft.test")
+		if err != nil {
+			t.Fatalf("get extension: %v", err)
+		}
+		return snapshot.Object.(*v1alpha1.Extension)
+	}
+	report := func(node, phase, reason, message string) {
+		service.applyExtensionStatus(ctx, node, &agentv1.ExtensionStatus{
+			ExtensionId: "minecraft.test", Version: "0.1.0", Phase: phase, Reason: reason, Message: message,
+		})
+	}
+
+	report("node-01", string(v1alpha1.ExtensionPhaseRunning), "Running", "pid 42")
+	object := getExtension()
+	if object.Status.Phase != v1alpha1.ExtensionPhaseRunning || object.Status.Message != "node-01: pid 42" {
+		t.Errorf("after node-01 Running: status = %+v", object.Status)
+	}
+	if len(object.Status.InstalledNodes) != 1 || object.Status.InstalledNodes[0] != "node-01" {
+		t.Errorf("installed nodes = %v", object.Status.InstalledNodes)
+	}
+	if len(object.Status.Conditions) != 1 || object.Status.Conditions[0].Status != v1alpha1.ConditionTrue || object.Status.Conditions[0].Reason != "Running" {
+		t.Errorf("conditions = %+v", object.Status.Conditions)
+	}
+
+	report("node-02", string(v1alpha1.ExtensionPhaseRunning), "Running", "pid 7")
+	object = getExtension()
+	if len(object.Status.InstalledNodes) != 2 || object.Status.InstalledNodes[1] != "node-02" {
+		t.Errorf("installed nodes after node-02 = %v", object.Status.InstalledNodes)
+	}
+
+	// One node failing leaves the other node running.
+	report("node-01", string(v1alpha1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
+	object = getExtension()
+	if object.Status.Phase != v1alpha1.ExtensionPhaseRunning {
+		t.Errorf("phase with node-02 still running = %q", object.Status.Phase)
+	}
+	if len(object.Status.InstalledNodes) != 1 || object.Status.InstalledNodes[0] != "node-02" {
+		t.Errorf("installed nodes after node-01 failure = %v", object.Status.InstalledNodes)
+	}
+
+	// The last node failing degrades the extension.
+	report("node-02", string(v1alpha1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
+	object = getExtension()
+	if object.Status.Phase != v1alpha1.ExtensionPhaseDegraded {
+		t.Errorf("phase with no nodes running = %q", object.Status.Phase)
+	}
+	if len(object.Status.InstalledNodes) != 0 || object.Status.Conditions[0].Status != v1alpha1.ConditionFalse || object.Status.Conditions[0].Reason != "Exited" {
+		t.Errorf("degraded status = %+v", object.Status)
+	}
+	if !strings.Contains(object.Status.Message, "node-02: process exited") {
+		t.Errorf("degraded message = %q", object.Status.Message)
+	}
+
+	// A report about a version the control plane has moved past is ignored.
+	service.applyExtensionStatus(ctx, "node-01", &agentv1.ExtensionStatus{
+		ExtensionId: "minecraft.test", Version: "0.0.9", Phase: string(v1alpha1.ExtensionPhaseRunning), Reason: "Running",
+	})
+	if object = getExtension(); object.Status.Phase != v1alpha1.ExtensionPhaseDegraded {
+		t.Errorf("stale version report changed phase to %q", object.Status.Phase)
+	}
+
+	// A control-plane extension is not the agent's to report.
+	controlPlane := &v1alpha1.Extension{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindExtension}}
+	controlPlane.ObjectMeta.Name = "networking.proxy"
+	controlPlane.Spec = v1alpha1.ExtensionSpec{Version: "0.1.0", Platform: v1alpha1.PlatformControlPlane}
+	if _, err := resources.Create(ctx, controlPlane); err != nil {
+		t.Fatalf("create control-plane extension: %v", err)
+	}
+	service.applyExtensionStatus(ctx, "node-01", &agentv1.ExtensionStatus{ExtensionId: "networking.proxy", Version: "0.1.0", Phase: "Running", Reason: "Running"})
+	snapshot, err := resources.Get(ctx, v1alpha1.KindExtension, "networking.proxy")
+	if err != nil {
+		t.Fatalf("get control-plane extension: %v", err)
+	}
+	if snapshot.Object.(*v1alpha1.Extension).Status.Phase != "" {
+		t.Errorf("agent report changed a control-plane extension: %+v", snapshot.Object.(*v1alpha1.Extension).Status)
+	}
 }
 
 func testAllocation(t *testing.T, name, nodeName string) *v1alpha1.Allocation {
