@@ -2,6 +2,7 @@ package extension
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sodinq/territory/api/v1alpha1"
@@ -70,6 +71,53 @@ func TestDecodeValidates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := DecodeString("extension.hcl", []byte(tc.src)); err == nil {
 				t.Fatal("DecodeString accepted an invalid manifest")
+			}
+		})
+	}
+}
+
+func TestManifestCapabilityRules(t *testing.T) {
+	valid := `extension "a" {
+  version    = "1"
+  entrypoint = "x"
+  capabilities = ["runtime.minecraft.a", "controller.pool"]
+  requires     = ["filesystem.workload-dirs", "resources.read"]
+}`
+	if _, err := DecodeString("extension.hcl", []byte(valid)); err != nil {
+		t.Fatalf("valid capabilities rejected: %v", err)
+	}
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "unknown grant",
+			src:  "extension \"a\" {\n  version = \"1\"\n  entrypoint = \"x\"\n  requires = [\"etcd.write\"]\n}",
+			want: `requires "etcd.write" is not a capability this host grants`,
+		},
+		{
+			name: "capability without class",
+			src:  "extension \"a\" {\n  version = \"1\"\n  entrypoint = \"x\"\n  capabilities = [\"minecraft.a\"]\n}",
+			want: "must look like runtime.<name> or controller.<name>",
+		},
+		{
+			name: "capability with empty name",
+			src:  "extension \"a\" {\n  version = \"1\"\n  entrypoint = \"x\"\n  capabilities = [\"runtime.\"]\n}",
+			want: "must look like runtime.<name> or controller.<name>",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := DecodeString("extension.hcl", []byte(tc.src))
+			if err == nil {
+				t.Fatal("DecodeString accepted an invalid manifest")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %q, want it to contain %q", err, tc.want)
+			}
+			if tc.name == "unknown grant" && !strings.Contains(err.Error(), "filesystem.workload-dirs") {
+				t.Errorf("error does not list the grant catalogue: %q", err)
 			}
 		})
 	}

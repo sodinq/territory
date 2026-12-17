@@ -234,6 +234,7 @@ territory-agent --control-plane <endpoint> [--cert <path>] [--key <path>] [--ca 
 | `--cert`, `--key` | `/etc/territory/pki/agent.crt`, `.key` | Node certificate from `trctl join`. |
 | `--ca` | `/etc/territory/pki/ca.crt` | CA bundle used to verify the control plane. |
 | `--data-dir` | `/var/lib/territory` | Workload directories, artifacts, runtimes. |
+| `--extensions-dir` | `<data-dir>/extensions` | Installed runtime extension packages, laid out as `<id>/<version>/`. |
 | `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
 | `--labels k=v,...` | — | Node labels; the scheduler uses them. |
 | `--cpu`, `--memory` | detected / unknown | Advertised capacity. |

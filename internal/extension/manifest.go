@@ -69,10 +69,8 @@ func (m *Manifest) Validate() error {
 	if m.HostAPI != "" && m.HostAPI != HostAPIVersion {
 		return fmt.Errorf("host_api %q is not supported by this build (%s)", m.HostAPI, HostAPIVersion)
 	}
-	for _, capability := range m.Capabilities {
-		if strings.TrimSpace(capability) == "" {
-			return fmt.Errorf("capabilities must not contain empty entries")
-		}
+	if err := validateCapabilities(m); err != nil {
+		return err
 	}
 	for _, block := range m.Resources {
 		if err := block.validate(); err != nil {

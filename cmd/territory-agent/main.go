@@ -35,6 +35,7 @@ type options struct {
 	nodeName          string
 	controlPlane      string
 	dataDir           string
+	extensionsDir     string
 	labels            []string
 	region            string
 	zone              string
@@ -72,6 +73,7 @@ running servers alive while the control plane is unreachable.`,
 	flags.StringVar(&opts.nodeName, "node-name", "", "node identity (default: hostname)")
 	flags.StringVar(&opts.controlPlane, "control-plane", envOr("TERRITORY_CONTROL_PLANE", ""), "control plane endpoint, host:port (env TERRITORY_CONTROL_PLANE)")
 	flags.StringVar(&opts.dataDir, "data-dir", agentpkg.DefaultDataDir, "data directory for workloads, artifacts and runtimes")
+	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory holding installed runtime extension packages (default <data-dir>/extensions)")
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
 	flags.StringVar(&opts.region, "region", "", "topology region label")
 	flags.StringVar(&opts.zone, "zone", "", "topology zone label")
@@ -161,6 +163,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 		CACertFile:        opts.caCert,
 		CertFile:          opts.cert,
 		KeyFile:           opts.key,
+		ExtensionsDir:     opts.extensionsDir,
 	}, nil
 }
 

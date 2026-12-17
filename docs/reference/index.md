@@ -8,6 +8,7 @@ accepts. Reference pages teach nothing and explain nothing; they list.
 | [CLI](cli.md) | `trctl` commands, flags, environment variables, exit codes |
 | [Workload manifests](workload.md) | The HCL you write to declare servers |
 | [Kinds defined at runtime](kinds.md) | `resourcedefinition` blocks, JSON Schema validation, manifests for runtime kinds |
+| [Extensions](extensions.md) | Package layout, `extension.hcl`, capability grants, runtime extension process contract |
 | [Cluster configuration](cluster.md) | `cluster.hcl` for the control plane and agent |
 | [HTTP API](http-api.md) | Endpoints, verbs, query parameters, status codes, watch protocol |
 | [Objects](objects.md) | Every resource kind and its status fields |

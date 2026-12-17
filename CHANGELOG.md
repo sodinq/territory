@@ -31,6 +31,17 @@ Kinds defined at runtime.
   declared capabilities) before trusting it, and restarts the process with
   backoff, reporting `Running`/`Degraded` transitions. `runtime.Prepare` now
   carries `ready_address` over gRPC.
+- Capability grants: manifests may only `requires` grants from the host
+  catalogue (`filesystem.workload-dirs`, `filesystem.artifact-cache`,
+  `resources.read|write|watch`); runtime calls refuse without
+  `filesystem.workload-dirs`, the node caches are hidden without
+  `filesystem.artifact-cache`, and `Prepare` rejects a launch dir or artifact
+  path outside the directories it was handed.
+- Agent runtime extensions: the agent discovers packages under
+  `<data-dir>/extensions/<id>/<version>/` (`--extensions-dir` overrides),
+  takes the highest version per id, registers it under the manifest id
+  (superseding a built-in runtime of the same name), and starts its host;
+  the node reports the runtime name in `status.agent.runtimes`.
 
 **Fixed**
 

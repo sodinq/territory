@@ -143,6 +143,9 @@ func New(opts Options) (*Host, error) {
 // SocketPath is the Unix socket the extension is told to listen on.
 func (h *Host) SocketPath() string { return h.socket }
 
+// ManifestID is the extension's manifest id.
+func (h *Host) ManifestID() string { return h.opts.Manifest.ID }
+
 // Runtime returns the runtime client of the current process, once it has
 // passed its handshake.
 func (h *Host) Runtime() (agentruntime.Runtime, bool) {

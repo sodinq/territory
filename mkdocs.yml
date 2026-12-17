@@ -55,6 +55,7 @@ nav:
       - CLI: reference/cli.md
       - Workload manifests: reference/workload.md
       - Kinds defined at runtime: reference/kinds.md
+      - Extensions: reference/extensions.md
       - Cluster configuration: reference/cluster.md
       - HTTP API: reference/http-api.md
       - Objects: reference/objects.md

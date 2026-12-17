@@ -1,0 +1,102 @@
+# Extensions
+
+An extension is a directory with an `extension.hcl` manifest and the files it
+names. The control plane stores uploaded packages; the agent runs `agent`
+platform packages installed on the node and exposes their runtimes under the
+manifest id.
+
+## Package layout
+
+```
+<extensions_dir>/<id>/<version>/
+|-- extension.hcl
+|-- <entrypoint>          executable, named by manifest.entrypoint
+`-- <other files>         flat: no subdirectories
+```
+
+- Version directories are kept after an upgrade; installing an older version
+  again rolls back to what is on disk.
+- Uploads are `multipart/form-data` via `trctl extension install`, capped at
+  64 MiB; the entrypoint is marked executable and its SHA-256 is recorded on
+  the `Extension` object.
+
+## `extension.hcl`
+
+```hcl
+extension "minecraft.paper" {
+  version      = "0.1.0"
+  platform     = "agent"
+  entrypoint   = "paper-extension"
+  host_api     = "v1"
+  capabilities = ["runtime.minecraft.paper"]
+  requires     = ["filesystem.workload-dirs", "filesystem.artifact-cache"]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| label | Extension id: DNS-1123 name, also the runtime id for runtime extensions. |
+| `version` | Letters, digits, dots, `+`, `-`; must match the version directory. |
+| `platform` | `agent` (default) or `control-plane`. |
+| `entrypoint` | File name inside the package; no path separators. |
+| `host_api` | `v1` or empty. |
+| `capabilities` | What the binary provides: `runtime.<name>` or `controller.<name>`. |
+| `requires` | Grants it needs, drawn from the catalogue below. |
+| `resource` blocks | Kinds the extension registers (`group`, `version`, `kind`, `plural`, optional `scope`). |
+
+### Capability grant catalogue
+
+| Grant | Means |
+| --- | --- |
+| `filesystem.workload-dirs` | Read and write the `WorkDir` of the allocations handed to it. Required for any runtime extension (`Prepare`/`Stop`/`Cleanup` refuse without it). |
+| `filesystem.artifact-cache` | See the node-wide `ArtifactDir` and `RuntimeDir`. Without it those fields are sent empty. |
+| `resources.read` | Read resources through a controller extension's service (T15). |
+| `resources.write` | Write resources through that service (T15). |
+| `resources.watch` | Watch resources through that service (T15). |
+
+A `requires` entry outside the catalogue makes the manifest invalid. A binary
+that reports a capability the manifest does not declare for it is refused at
+handshake, and so is a binary that omits one the manifest declares.
+
+## Runtime extensions
+
+An `agent` extension whose id is a runtime id (for example `minecraft.paper`).
+The agent picks it up from `<data-dir>/extensions/<id>/<version>/`
+(`territory-agent --extensions-dir` overrides), takes the highest installed
+version per id, registers it under the manifest id (superseding a compiled-in
+runtime with the same name), and starts its process under `internal/host`.
+
+### Process contract
+
+The host launches `<packageDir>/<entrypoint>` in its own process group with an
+environment built from scratch:
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | the host's `PATH` |
+| `TERRITORY_EXTENSION_ID`, `_VERSION` | manifest id and version |
+| `TERRITORY_EXTENSION_DIR` | the version directory (absolute) |
+| `TERRITORY_EXTENSION_SOCKET` | Unix socket path the extension must serve |
+| `TERRITORY_EXTENSION_CAPABILITIES` | comma-separated `requires` grants |
+
+Nothing else from the host environment is inherited. The extension serves
+`territory.runtime.v1.RuntimeService` on that socket:
+
+| RPC | Contract |
+| --- | --- |
+| `Describe` | Returns `name` (must equal the manifest id), `version`, `capabilities` (exact set of the manifest's `capabilities`) and `host_api_version` (`v1`). Called before anything else; a mismatch stops the process. |
+| `Prepare` | Receives the allocation JSON, `work_dir`, and — only with `filesystem.artifact-cache` — `artifact_dir` and `runtime_dir`. Returns the command, working dir, env, `ready_address`, timeouts and artifacts. `dir` defaults to `work_dir`; `dir` and every artifact path must be absolute and inside a granted directory. |
+| `Stop`, `Cleanup` | Receive the allocation JSON and `work_dir`; return when the runtime has done its part. |
+
+A process that exits or fails its handshake is reported `Degraded` with a
+reason and restarted with exponential backoff (500 ms base, 15 s cap, reset
+after a minute of uptime). Cancelling the host stops the process (SIGTERM to
+the group, then SIGKILL after the stop timeout) and removes the socket.
+
+## Limitations in 0.2
+
+- Package distribution from the control plane to agents is not implemented:
+  runtime extensions must be placed under `<data-dir>/extensions` on the node.
+- Extensions run as the agent's user, in their own process group but without a
+  separate user or filesystem sandbox.
+- Subdirectories inside a package are refused.

@@ -37,15 +37,25 @@ func (f *fakeExtension) Describe(context.Context, *runtimev1.DescribeRequest) (*
 }
 
 func (f *fakeExtension) Prepare(_ context.Context, req *runtimev1.PrepareRequest) (*runtimev1.PrepareResponse, error) {
-	return &runtimev1.PrepareResponse{
+	response := &runtimev1.PrepareResponse{
 		Command:            []string{"java", "-Xmx1G", "-jar", "server.jar"},
 		Dir:                req.GetWorkDir(),
-		Env:                []string{"PATH=/usr/bin", "SERVER_PORT=25565"},
+		Env:                []string{"ARTIFACT_DIR=" + req.GetArtifactDir(), "RUNTIME_DIR=" + req.GetRuntimeDir()},
 		ReadyAddress:       "127.0.0.1:25565",
 		ReadyTimeoutMillis: 90_000,
 		StopTimeoutMillis:  30_000,
-		Artifacts:          []*runtimev1.Artifact{{Path: "/cache/server.jar", Sha256: "abc123", SizeBytes: 42}},
-	}, nil
+	}
+	if override := os.Getenv("FAKE_DIR"); override != "" {
+		response.Dir = override
+	}
+	if artifactDir := req.GetArtifactDir(); artifactDir != "" {
+		path := filepath.Join(artifactDir, "server.jar")
+		if override := os.Getenv("FAKE_ARTIFACT_PATH"); override != "" {
+			path = override
+		}
+		response.Artifacts = []*runtimev1.Artifact{{Path: path, Sha256: "abc123", SizeBytes: 42}}
+	}
+	return response, nil
 }
 
 func (f *fakeExtension) Stop(context.Context, *runtimev1.StopRequest) (*runtimev1.StopResponse, error) {
@@ -106,7 +116,7 @@ func testManifest(t *testing.T, capabilities ...string) *extension.Manifest {
 		Entrypoint:   "test-ext",
 		HostAPI:      extension.HostAPIVersion,
 		Capabilities: capabilities,
-		Requires:     []string{"filesystem.workload-dirs"},
+		Requires:     []string{extension.CapWorkloadDirs, extension.CapArtifactCache},
 	}
 	if err := manifest.Validate(); err != nil {
 		t.Fatalf("test manifest is invalid: %v", err)
@@ -222,29 +232,35 @@ func TestHostRunsAndStops(t *testing.T) {
 	}
 	allocation := &v1alpha1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
+	workDir := filepath.Join(t.TempDir(), "work")
+	artifactDir := filepath.Join(t.TempDir(), "artifacts")
+	runtimeDir := filepath.Join(t.TempDir(), "runtimes")
 	spec, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
 		Allocation:  allocation,
-		WorkDir:     "/var/lib/territory/workloads/survival-0",
-		ArtifactDir: "/var/lib/territory/artifacts",
-		RuntimeDir:  "/var/lib/territory/runtimes",
+		WorkDir:     workDir,
+		ArtifactDir: artifactDir,
+		RuntimeDir:  runtimeDir,
 		NodeLabels:  map[string]string{"region": "eu"},
 	})
 	if err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
-	if len(spec.Command) != 4 || spec.Command[0] != "java" || spec.Dir != "/var/lib/territory/workloads/survival-0" {
+	if len(spec.Command) != 4 || spec.Command[0] != "java" || spec.Dir != workDir {
 		t.Errorf("launch command/dir = %v / %q", spec.Command, spec.Dir)
 	}
 	if spec.ReadyAddress != "127.0.0.1:25565" || spec.ReadyTimeout != 90*time.Second || spec.StopTimeout != 30*time.Second {
 		t.Errorf("readiness = %q %s %s", spec.ReadyAddress, spec.ReadyTimeout, spec.StopTimeout)
 	}
-	if len(spec.Env) != 2 || len(spec.Artifacts) != 1 || spec.Artifacts[0].SHA256 != "abc123" || spec.Artifacts[0].SizeBytes != 42 {
-		t.Errorf("env/artifacts = %v / %+v", spec.Env, spec.Artifacts)
+	if len(spec.Env) != 2 || spec.Env[0] != "ARTIFACT_DIR="+artifactDir || spec.Env[1] != "RUNTIME_DIR="+runtimeDir {
+		t.Errorf("env = %v", spec.Env)
 	}
-	if err := runtime.Stop(t.Context(), agentruntime.StopRequest{Allocation: allocation, WorkDir: "/w", PID: 42, Graceful: true}); err != nil {
+	if len(spec.Artifacts) != 1 || spec.Artifacts[0].SHA256 != "abc123" || spec.Artifacts[0].SizeBytes != 42 || spec.Artifacts[0].Path != filepath.Join(artifactDir, "server.jar") {
+		t.Errorf("artifacts = %+v", spec.Artifacts)
+	}
+	if err := runtime.Stop(t.Context(), agentruntime.StopRequest{Allocation: allocation, WorkDir: workDir, PID: 42, Graceful: true}); err != nil {
 		t.Errorf("Stop: %v", err)
 	}
-	if err := runtime.Cleanup(t.Context(), agentruntime.CleanupRequest{Allocation: allocation, WorkDir: "/w", PurgeData: true}); err != nil {
+	if err := runtime.Cleanup(t.Context(), agentruntime.CleanupRequest{Allocation: allocation, WorkDir: workDir, PurgeData: true}); err != nil {
 		t.Errorf("Cleanup: %v", err)
 	}
 
@@ -258,7 +274,7 @@ func TestHostRunsAndStops(t *testing.T) {
 	if err := json.Unmarshal(data, &reported); err != nil {
 		t.Fatalf("decode env report: %v", err)
 	}
-	if reported[EnvID] != "minecraft.test" || reported[EnvVersion] != "0.1.0" || reported[EnvSocket] != rig.host.SocketPath() || reported[EnvCapabilities] != "filesystem.workload-dirs" {
+	if reported[EnvID] != "minecraft.test" || reported[EnvVersion] != "0.1.0" || reported[EnvSocket] != rig.host.SocketPath() || reported[EnvCapabilities] != "filesystem.workload-dirs,filesystem.artifact-cache" {
 		t.Errorf("extension env = %v", reported)
 	}
 	if _, leaked := reported["SECRET_TOKEN"]; leaked {
@@ -283,6 +299,102 @@ func TestHostRunsAndStops(t *testing.T) {
 	}
 	if !stopped {
 		t.Error("no Stopped status after cancellation")
+	}
+}
+
+func TestPrepareRefusesWithoutWorkloadDirsGrant(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	manifest.Requires = nil
+	if err := manifest.Validate(); err != nil {
+		t.Fatalf("manifest without requires is invalid: %v", err)
+	}
+	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
+	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	runtime, ok := rig.host.Runtime()
+	if !ok {
+		t.Fatal("Runtime() is not available")
+	}
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+	dir := t.TempDir()
+	_, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     dir,
+		ArtifactDir: dir,
+		RuntimeDir:  dir,
+	})
+	if err == nil || !strings.Contains(err.Error(), `does not grant "filesystem.workload-dirs"`) {
+		t.Errorf("Prepare error = %v, want a missing-grant refusal", err)
+	}
+	if err := runtime.Stop(t.Context(), agentruntime.StopRequest{Allocation: allocation, WorkDir: dir}); err == nil {
+		t.Error("Stop succeeded without the workload-dirs grant")
+	}
+}
+
+func TestPrepareHidesCachesWithoutArtifactGrant(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	manifest.Requires = []string{extension.CapWorkloadDirs}
+	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
+	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	runtime, ok := rig.host.Runtime()
+	if !ok {
+		t.Fatal("Runtime() is not available")
+	}
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+	workDir := t.TempDir()
+	spec, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     workDir,
+		ArtifactDir: t.TempDir(),
+		RuntimeDir:  t.TempDir(),
+	})
+	if err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	for _, entry := range spec.Env {
+		if entry != "ARTIFACT_DIR=" && entry != "RUNTIME_DIR=" {
+			t.Errorf("extension saw a cache path without the grant: %q", entry)
+		}
+	}
+}
+
+func TestPrepareRejectsEscapingPaths(t *testing.T) {
+	manifest := testManifest(t, "runtime.minecraft.test")
+	elsewhere := t.TempDir()
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+
+	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_DIR="+elsewhere)
+	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	runtime, ok := rig.host.Runtime()
+	if !ok {
+		t.Fatal("Runtime() is not available")
+	}
+	_, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     t.TempDir(),
+		ArtifactDir: t.TempDir(),
+		RuntimeDir:  t.TempDir(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "outside the directories granted") {
+		t.Errorf("escaped launch dir error = %v", err)
+	}
+
+	rig2 := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_ARTIFACT_PATH="+filepath.Join(elsewhere, "passwd"))
+	rig2.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	runtime2, ok := rig2.host.Runtime()
+	if !ok {
+		t.Fatal("Runtime() is not available")
+	}
+	_, err = runtime2.Prepare(t.Context(), agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     t.TempDir(),
+		ArtifactDir: t.TempDir(),
+		RuntimeDir:  t.TempDir(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "artifact") || !strings.Contains(err.Error(), "outside the directories granted") {
+		t.Errorf("escaped artifact error = %v", err)
 	}
 }
 
