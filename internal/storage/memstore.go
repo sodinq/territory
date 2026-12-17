@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	"github.com/sodinq/territory/internal/election"
 )
 
 type MemStore struct {
@@ -26,6 +28,12 @@ func NewMemStore() *MemStore {
 }
 
 var _ Store = (*MemStore)(nil)
+
+// NewElector returns the single-replica elector: an in-memory store has no
+// peers to elect against, so this instance always leads.
+func (s *MemStore) NewElector() (election.Elector, error) {
+	return election.Single{}, nil
+}
 
 func (s *MemStore) Get(_ context.Context, ref Ref) (*Record, error) {
 	key, err := ref.Key()

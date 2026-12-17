@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased - 0.3.0
+
+**Works**
+
+- Leader election: `internal/election` (`Elector`, `Drive`, `Single`) with an
+  etcd session-lease elector (`clientv3/concurrency`, key
+  `/territory/election/control-plane`, 15 s TTL). `territory-server` runs the
+  controllers and the control-plane extension supervisor only inside the
+  leadership term context: losing the lease cancels it, stops them, and
+  re-campaigns. API server and agent gRPC service run on every replica.
+  `control_plane.leader_election` defaults to `true`; `false` bypasses the
+  election, and an in-memory store (`--dev`) always leads. Shutdown waits for
+  leader-only work to stop.
+
 ## v0.2.0 - 2026-12-17
 
 Extensions become real: kinds defined at runtime, and runtime and controller

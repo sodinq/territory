@@ -27,6 +27,7 @@ import (
 	"github.com/sodinq/territory/internal/api"
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
+	"github.com/sodinq/territory/internal/election"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/host"
@@ -158,18 +159,53 @@ func run(parent context.Context, opts *options) error {
 	if err := manager.Register(reconcilerList...); err != nil {
 		return err
 	}
-	errCh := make(chan error, 4)
-	go func() {
-		if err := manager.Run(ctx); err != nil {
-			errCh <- fmt.Errorf("controllers: %w", err)
-		}
-	}()
+	errCh := make(chan error, 5)
 
-	if extensionStore != nil {
-		plane := &host.ControlPlane{Resources: resources, Store: extensionStore, Logger: logger}
+	// Controllers and the control-plane extension supervisor are leader-only:
+	// with several control planes in front of one etcd, exactly one runs them.
+	runLeader := func(termCtx context.Context) {
+		leaderErrs := make(chan error, 2)
 		go func() {
-			if err := plane.Run(ctx); err != nil {
-				errCh <- fmt.Errorf("control-plane extensions: %w", err)
+			if err := manager.Run(termCtx); err != nil {
+				leaderErrs <- fmt.Errorf("controllers: %w", err)
+			}
+		}()
+		if extensionStore != nil {
+			plane := &host.ControlPlane{Resources: resources, Store: extensionStore, Logger: logger}
+			go func() {
+				if err := plane.Run(termCtx); err != nil {
+					leaderErrs <- fmt.Errorf("control-plane extensions: %w", err)
+				}
+			}()
+		}
+		select {
+		case <-termCtx.Done():
+		case err := <-leaderErrs:
+			errCh <- err
+		}
+	}
+
+	leaderDone := make(chan struct{})
+	if !leaderElectionEnabled(cfg) {
+		logger.Info("leader election disabled; controllers run on this replica unconditionally")
+		go func() {
+			defer close(leaderDone)
+			runLeader(ctx)
+		}()
+	} else {
+		var elector election.Elector
+		if provider, ok := store.(election.Provider); ok {
+			elector, err = provider.NewElector()
+			if err != nil {
+				return fmt.Errorf("leader election: %w", err)
+			}
+		} else {
+			elector = election.Single{}
+		}
+		go func() {
+			defer close(leaderDone)
+			if err := election.Drive(ctx, elector, election.Options{Logger: logger}, runLeader); err != nil {
+				errCh <- fmt.Errorf("leader election: %w", err)
 			}
 		}()
 	}
@@ -222,8 +258,25 @@ func run(parent context.Context, opts *options) error {
 		return err
 	case <-ctx.Done():
 		logger.Info("shutting down")
+		// Let leader-only work stop its controllers and extension processes
+		// before the process exits.
+		select {
+		case <-leaderDone:
+		case <-time.After(15 * time.Second):
+		}
 		return nil
 	}
+}
+
+// leaderElectionEnabled defaults to true: with several control planes in
+// front of one etcd the single-writer components must not run twice.
+// cluster.hcl can set leader_election = false for a deliberately unprotected
+// single control plane.
+func leaderElectionEnabled(cfg *config.Cluster) bool {
+	if cfg.Cluster.ControlPlane == nil || cfg.Cluster.ControlPlane.LeaderElection == nil {
+		return true
+	}
+	return *cfg.Cluster.ControlPlane.LeaderElection
 }
 
 func openStore(ctx context.Context, cfg *config.Cluster, opts *options, logger *zap.Logger) (storage.Store, func(), error) {

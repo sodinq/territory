@@ -29,7 +29,7 @@ The `cluster` block label (`<name>`) is required.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `endpoints` | list(string) | — | Addresses clients and agents use, e.g. `["cp1:9443"]`. The first is the bootstrap address. |
-| `leader_election` | bool | `false` | Single-writer election for scheduler and controllers. |
+| `leader_election` | bool | `true` | etcd-backed single-writer election: controllers, scheduler work and the control-plane extension supervisor run only on the leader replica; the API and agent services run on every replica. `false` skips the election for a deliberately unprotected single control plane; a store without election (in-memory `--dev`) always leads. |
 
 ## `storage`
 
