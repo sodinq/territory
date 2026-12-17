@@ -22,6 +22,11 @@ const (
 	VerbCreate Verb = "create"
 	VerbUpdate Verb = "update"
 	VerbDelete Verb = "delete"
+	// Backup and restore sit outside the read/write set: only cluster-admin
+	// holds them, so operators and viewers cannot export or replace cluster
+	// state.
+	VerbBackup  Verb = "backup"
+	VerbRestore Verb = "restore"
 )
 
 type Attributes struct {

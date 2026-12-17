@@ -109,6 +109,41 @@ func TestRBACRoles(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:  "cluster admin backs up",
+			user:  UserInfo{Name: "system:admin", Groups: []string{GroupClusterAdmin}},
+			attrs: Attributes{Verb: VerbBackup, Kind: "Backup", Name: "cluster"},
+		},
+		{
+			name:    "operator cannot back up",
+			user:    UserInfo{Name: "ops", Groups: []string{GroupOperator}},
+			attrs:   Attributes{Verb: VerbBackup, Kind: "Backup", Name: "cluster"},
+			wantErr: true,
+		},
+		{
+			name:    "viewer cannot backup",
+			user:    UserInfo{Name: "dev", Groups: []string{GroupViewer}},
+			attrs:   Attributes{Verb: VerbBackup, Kind: "Backup", Name: "cluster"},
+			wantErr: true,
+		},
+		{
+			name:    "operator cannot restore",
+			user:    UserInfo{Name: "ops", Groups: []string{GroupOperator}},
+			attrs:   Attributes{Verb: VerbRestore, Kind: "Backup", Name: "cluster"},
+			wantErr: true,
+		},
+		{
+			name:    "viewer cannot restore",
+			user:    UserInfo{Name: "dev", Groups: []string{GroupViewer}},
+			attrs:   Attributes{Verb: VerbRestore, Kind: "Backup", Name: "cluster"},
+			wantErr: true,
+		},
+		{
+			name:    "agent cannot restore",
+			user:    UserInfo{Name: "system:node:node-01", Groups: []string{GroupNodes}},
+			attrs:   Attributes{Verb: VerbRestore, Kind: "Backup", Name: "cluster"},
+			wantErr: true,
+		},
+		{
 			name:    "node group without a node identity is refused",
 			user:    UserInfo{Name: "system:admin", Groups: []string{GroupNodes}},
 			attrs:   Attributes{Verb: VerbGet, Kind: "Node", Name: "system:admin"},

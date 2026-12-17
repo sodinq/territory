@@ -17,6 +17,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /metrics", s.metrics.handler())
 
 	s.mux.HandleFunc("POST /bootstrap/join", s.handleJoin)
+	s.mux.HandleFunc("GET /backup", s.handleBackup)
+	s.mux.HandleFunc("POST /backup/restore", s.handleRestore)
 
 	s.mux.HandleFunc("GET /apis", s.handleAPIGroupList)
 	s.mux.HandleFunc("GET /apis/{group}", s.handleAPIGroup)

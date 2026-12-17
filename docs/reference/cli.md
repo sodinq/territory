@@ -205,6 +205,29 @@ its extensions directory and creates or updates the `Extension` object:
 | `list` | Same as `trctl get extensions`; honours `-o`. |
 | `uninstall` | Deletes the Extension object and its package files; refused while a workload or a ResourceDefinition still uses the extension, naming what does. |
 
+## `trctl backup` and `trctl restore`
+
+```
+trctl backup --file <path>
+trctl restore --file <path> [--force]
+```
+
+`backup` writes every record under `/territory` to a JSON document (format
+version 1: `formatVersion`, `createdAt`, `recordCount`, and `records` entries
+of `{key, data}`). The file is written to a temporary name and renamed,
+and is created 0600. Only cluster-admin certificates may back up or restore.
+`restore` refuses a cluster that already holds records unless `--force` is
+given, in which case existing records are deleted first; a failure part way
+through leaves a partial restore, so take a fresh backup before forcing one.
+Extension package directories live on the control plane's disk and are not
+part of the document: re-install extensions after restoring onto a new control
+plane.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--file, -f <path>` | - (required) | Backup file to write (`backup`) or read (`restore`). |
+| `--force` | `false` | `restore` only: replace the cluster's records even when it is not empty. |
+
 ## `trctl join`
 
 ```

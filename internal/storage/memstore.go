@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/sodinq/territory/internal/election"
@@ -286,4 +287,90 @@ func copyRecord(rec *Record) *Record {
 func (w *memWatcher) matches(key string) bool {
 	_, section, ok := ParseKey(w.prefix, key)
 	return ok && section == w.section
+}
+
+var _ BackupStore = (*MemStore)(nil)
+
+// Dump returns every record under the territory root, ordered by key.
+func (s *MemStore) Dump(_ context.Context) ([]Record, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, fmt.Errorf("storage: store is closed")
+	}
+	prefix := RootPrefix + "/"
+	keys := make([]string, 0, len(s.records))
+	for key := range s.records {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	out := make([]Record, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, *copyRecord(s.records[key]))
+	}
+	return out, nil
+}
+
+// PutRaw restores one record at a full key, replacing what is there.
+func (s *MemStore) PutRaw(_ context.Context, key string, data []byte) error {
+	if err := ValidateRawKey(key); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("storage: store is closed")
+	}
+	existing, existed := s.records[key]
+	createRevision := int64(0)
+	if existed {
+		createRevision = existing.CreateRevision
+	}
+	s.revision++
+	s.records[key] = &Record{
+		Key:            key,
+		Data:           append([]byte(nil), data...),
+		Revision:       s.revision,
+		CreateRevision: createRevision,
+	}
+	// A restore is a write like any other: watchers see the record appear or
+	// change, so controllers pick the restored objects up.
+	eventType := EventAdded
+	if existed {
+		eventType = EventModified
+	}
+	s.publishLocked(key, Event{Type: eventType, Record: copyRecord(s.records[key])})
+	return nil
+}
+
+// DeleteAll removes every record under the territory root.
+func (s *MemStore) DeleteAll(_ context.Context) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, fmt.Errorf("storage: store is closed")
+	}
+	prefix := RootPrefix + "/"
+	keys := make([]string, 0, len(s.records))
+	for key := range s.records {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	var count int64
+	for _, key := range keys {
+		existing := s.records[key]
+		delete(s.records, key)
+		s.revision++
+		s.publishLocked(key, Event{
+			Type:     EventDeleted,
+			Record:   &Record{Key: key, Revision: s.revision, CreateRevision: existing.CreateRevision},
+			PrevData: append([]byte(nil), existing.Data...),
+		})
+		count++
+	}
+	return count, nil
 }

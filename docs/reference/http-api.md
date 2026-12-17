@@ -14,6 +14,8 @@ bodies are capped at 4 MiB.
 | `GET` | `/readyz` | `{"status":"ok"}`, or `503 StorageUnavailable` when etcd is unreachable. |
 | `GET` | `/version` | Build identity: `major`, `minor`, `gitVersion`, `gitCommit`, `buildDate`, `goVersion`, `platform`. |
 | `GET` | `/metrics` | Prometheus text format. |
+| `GET` | `/backup` | Export every record under `/territory` as a backup document. Cluster-admin only. |
+| `POST` | `/backup/restore` | Replace the cluster's records with a backup document; `?force=true` required when not empty. Cluster-admin only. |
 | `GET` | `/apis` | API group list, including groups from `ResourceDefinition` objects. |
 | `GET` | `/apis/<group>` | One API group. |
 | `GET` | `/apis/<group>/<version>` | `APIResourceList`: every kind in that group and version, plus `<plural>/status`. |
@@ -43,6 +45,36 @@ certificate with CN `system:node:<nodeName>` in group `system:nodes`.
 Failures: `401` for unknown, expired, revoked, wrong-usage or wrong-node tokens;
 `422` for a missing or invalid `nodeName`; `503` when the server has no cluster
 CA configured.
+
+## Backup and restore
+
+`GET /backup` returns a backup document:
+
+```json
+{
+  "formatVersion": 1,
+  "createdAt": "2026-12-17T10:00:00Z",
+  "recordCount": 2,
+  "records": [
+    {"key": "/territory/workloads/survival", "data": {"apiVersion": "territory.io/v1alpha1", "kind": "Workload"}}
+  ]
+}
+```
+
+`data` is the stored JSON document embedded as JSON. `POST /backup/restore`
+takes the same document:
+
+| Response | Meaning |
+| --- | --- |
+| `200` | `{"restored": N}`; records written in document order. |
+| `409 Conflict` | The cluster holds records and `force` was not set; the message names the count. |
+| `422 Invalid` | Not a backup document, unsupported `formatVersion`, a key outside `/territory`, duplicate keys, or non-JSON data. |
+| `501 BackupUnsupported` | The storage backend cannot dump or restore records. |
+
+With `?force=true` existing records are deleted before writing; a failure part
+way leaves a partial restore. Only `system:masters` certificates hold the
+`backup` and `restore` verbs. Extension package directories are not in the
+document; re-install extensions after restoring onto a new control plane.
 
 ## Authorisation
 

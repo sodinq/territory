@@ -4,6 +4,17 @@
 
 **Works**
 
+- Backup and restore: stores implement an optional `BackupStore` capability
+  (`Dump`, `PutRaw`, `DeleteAll`, implemented by etcd and the in-memory store);
+  `GET /backup` exports every record under `/territory` as a formatted JSON
+  document (format version 1, `{key, data}` records), `POST /backup/restore`
+  applies one, refusing a non-empty cluster unless `?force=true` (then deletes
+  existing records first). Both need the admin-only `backup`/`restore` verbs.
+  Invalid keys (outside `/territory`), duplicates, non-JSON data and unknown
+  format versions are rejected with `422`. `trctl backup --file <path>` writes
+  atomically (0600) and `trctl restore --file <path> [--force]` validates before
+  sending; extension package directories are not in the document (re-install
+  them after restoring onto a new control plane).
 - Multi-replica correctness: every API server (and every `--no-api` control
   plane) runs `api.WatchDefinitions`, a list+watch loop that keeps its kind
   registry in step with `ResourceDefinition` changes made through any replica;

@@ -99,6 +99,8 @@ environment:
 		newJoinCommand(&opts),
 		newTokenCommand(&opts),
 		newExtensionCommand(&opts),
+		newBackupCommand(&opts),
+		newRestoreCommand(&opts),
 		newLifecycleCommand(&opts),
 	)
 	return root

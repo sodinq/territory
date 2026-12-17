@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -67,4 +69,28 @@ type Store interface {
 type TxnPut struct {
 	Ref  Ref
 	Data []byte
+}
+
+// BackupStore is implemented by stores that can export and restore every
+// record under RootPrefix. Backup is not part of Store: callers that need it
+// type-assert, and a store without it reports that backup is unsupported.
+type BackupStore interface {
+	// Dump returns every record under the territory root, ordered by key.
+	Dump(ctx context.Context) ([]Record, error)
+	// PutRaw writes one record at a full key under the territory root,
+	// replacing any existing record there.
+	PutRaw(ctx context.Context, key string, data []byte) error
+	// DeleteAll removes every record under the territory root and reports
+	// how many were removed.
+	DeleteAll(ctx context.Context) (int64, error)
+}
+
+// ValidateRawKey checks that a backup record key is a territory record key;
+// a restore must never write outside the /territory root.
+func ValidateRawKey(key string) error {
+	prefix := RootPrefix + "/"
+	if !strings.HasPrefix(key, prefix) || len(key) <= len(prefix) {
+		return fmt.Errorf("storage: key %q is outside %s/", key, RootPrefix)
+	}
+	return nil
 }
