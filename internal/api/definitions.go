@@ -29,10 +29,16 @@ func (s *Server) syncDefinitions(ctx context.Context) error {
 		if !ok {
 			continue
 		}
+		live[definition.Name] = true
 		if definition.DeletionTimestamp != nil {
+			// Still terminating: keep the kind served so its instances stay
+			// reachable and can be deleted. The controller owns the
+			// Terminating status and releases the kind when the object goes.
+			if err := kinds.AddDefinition(definition); err != nil {
+				kinds.RemoveDefinition(definition.Name)
+			}
 			continue
 		}
-		live[definition.Name] = true
 		status := s.establishDefinition(ctx, definition)
 		if reflect.DeepEqual(status, definition.Status) {
 			continue

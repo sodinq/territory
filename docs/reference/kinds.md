@@ -52,6 +52,13 @@ validates `spec` only: `apiVersion`, `kind` and `metadata` are the API's own.
   schema update too.
 - A kind whose schema violates its instances cannot be removed while they
   exist: deleting the definition answers `409 Conflict` naming the count.
+- Every definition carries the finalizer
+  `territory.io/resourcedefinition-protect`. A delete that still lands with
+  instances present (for example one racing an instance create) marks the
+  object for deletion instead of removing it: phase `Terminating`,
+  `Established=False/Terminating` with the count in the message, and the kind
+  stays served so its instances remain reachable. The controller removes the
+  finalizer and the kind from discovery once the last instance is gone.
 - Instances live under `/territory/resources/<group>/<version>/<plural>/<name>`
   (plus `/status` when `statusSubresource` is set).
 - Discovery: the group appears in `GET /apis`, and its version in
@@ -63,10 +70,10 @@ validates `spec` only: `apiVersion`, `kind` and `metadata` are the API's own.
 
 | Field | Meaning |
 | --- | --- |
-| `phase` | `Established` when the kind is served, `Invalid` with the reason in `conditions`. |
+| `phase` | `Established` when the kind is served, `Invalid` with the reason in `conditions`, `Terminating` while marked for deletion with instances left. |
 | `observedGeneration` | Generation of the definition the control plane applied. |
-| `instanceCount` | Live objects of the kind; refreshed when they are created or deleted. |
-| `conditions` | `Established`: `True`/`Established`, or `False`/`Invalid` with the collision or schema message. |
+| `instanceCount` | Live objects of the kind; refreshed when they are created or deleted, and re-counted on the controller's 30 s resync. |
+| `conditions` | `Established`: `True`/`Established`, `False`/`Invalid` with the collision or schema message, or `False`/`Terminating` with the instance count while the object is being removed. |
 
 ## Instance manifests
 

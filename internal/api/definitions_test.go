@@ -253,6 +253,37 @@ func TestDefinitionDeleteIsRefusedWhileInstancesExist(t *testing.T) {
 	}
 }
 
+func TestTerminatingDefinitionStaysServedUntilFinalized(t *testing.T) {
+	server, client := testServer(t)
+	handler := server.Handler()
+	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io", nil)); rec.Code != http.StatusCreated {
+		t.Fatalf("create definition = %d: %s", rec.Code, rec.Body.String())
+	}
+	snapshot, err := client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io")
+	if err != nil {
+		t.Fatalf("get definition: %v", err)
+	}
+	definition := snapshot.Object.(*v1alpha1.ResourceDefinition)
+	definition.ObjectMeta.AddFinalizer("territory.io/resourcedefinition-protect")
+	if _, err := client.Update(t.Context(), definition, snapshot.Revision); err != nil {
+		t.Fatalf("add finalizer: %v", err)
+	}
+
+	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io", nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete definition = %d: %s", rec.Code, rec.Body.String())
+	}
+	snapshot, err = client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io")
+	if err != nil {
+		t.Fatalf("definition disappeared despite its finalizer: %v", err)
+	}
+	if snapshot.Object.(*v1alpha1.ResourceDefinition).ObjectMeta.DeletionTimestamp == nil {
+		t.Error("definition is not marked for deletion")
+	}
+	if rec := do(t, handler, http.MethodGet, "/apis/networking.io/v1/proxygroups", nil); rec.Code != http.StatusOK {
+		t.Errorf("terminating kind is no longer served: %d", rec.Code)
+	}
+}
+
 func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()

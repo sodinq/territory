@@ -196,6 +196,30 @@ func TestRemoveDefinition(t *testing.T) {
 	}
 }
 
+func TestDefinitionPrefix(t *testing.T) {
+	valid := v1alpha1.ResourceDefinitionSpec{Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"}
+	if got := DefinitionPrefix(valid); got != "/territory/resources/networking.io/v1/proxygroups/" {
+		t.Errorf("DefinitionPrefix(valid) = %q", got)
+	}
+	tests := map[string]v1alpha1.ResourceDefinitionSpec{
+		"built-in group":  {Group: v1alpha1.GroupName, Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
+		"no dot":          {Group: "networking", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
+		"bad version":     {Group: "networking.io", Version: "V1", Kind: "ProxyGroup", Plural: "proxygroups"},
+		"bad plural":      {Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "../x"},
+		"bad kind":        {Group: "networking.io", Version: "v1", Kind: "proxygroup", Plural: "proxygroups"},
+		"upper group":     {Group: "Networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
+		"empty plural":    {Group: "networking.io", Version: "v1", Kind: "ProxyGroup"},
+		"slash in plural": {Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "a/b"},
+	}
+	for name, spec := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := DefinitionPrefix(spec); got != "" {
+				t.Errorf("DefinitionPrefix(%s) = %q, want empty", name, got)
+			}
+		})
+	}
+}
+
 func TestValidateAppliesTheDefinitionSchema(t *testing.T) {
 	r := New()
 	if err := r.AddDefinition(definition(nil)); err != nil {

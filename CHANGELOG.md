@@ -42,6 +42,14 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- ResourceDefinition lifecycle controller: adds the protection finalizer
+  `territory.io/resourcedefinition-protect` to every definition, finishes
+  deletions once no instances remain (phase `Terminating`, condition
+  `Established=False/Terminating` with the count while instances exist, and
+  the kind stays served during termination so its instances remain
+  deletable), re-counts `instanceCount` on a 30 s resync, and removes the kind
+  from the shared registry when the object is gone. A delete that races an
+  instance create can no longer orphan instances.
 - Agent extension status writeback: the agent sends each extension host
   transition (`ExtensionStatus` on the agent session); the control plane merges
   per-node reports into `Extension.status` — `installedNodes`, `phase`

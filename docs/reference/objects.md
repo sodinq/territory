@@ -176,7 +176,7 @@ and limits are on [Kinds defined at runtime](kinds.md).
 
 | `status` field | Type | Meaning |
 | --- | --- | --- |
-| `phase` | string | `Established` when the kind is served, `Invalid` with the reason in `conditions`. |
+| `phase` | string | `Established` when the kind is served, `Invalid` with the reason in `conditions`, `Terminating` while marked for deletion with instances left. |
 | `observedGeneration` | int64 | Definition generation the control plane applied. |
 | `instanceCount` | int32 | Live instances of the kind; refreshed when instances are created or deleted. |
 | `conditions` | list | `Established`: `True`/`Established` or `False`/`Invalid`. |

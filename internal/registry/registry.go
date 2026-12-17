@@ -58,6 +58,23 @@ func (k Kind) Prefix() string {
 	return storage.DynamicPrefix(k.Group, k.Version, k.Plural)
 }
 
+// DefinitionPrefix is where a definition's instances live, or "" when its
+// identity fields could not have produced any (an invalid definition).
+// Controllers use it to count instances of a kind the registry no longer
+// serves, for example while the definition is terminating.
+func DefinitionPrefix(spec v1alpha1.ResourceDefinitionSpec) string {
+	if spec.Group == v1alpha1.GroupName || !strings.Contains(spec.Group, ".") {
+		return ""
+	}
+	if v1alpha1.ValidateName(spec.Group) != nil {
+		return ""
+	}
+	if !versionPattern.MatchString(spec.Version) || !pluralPattern.MatchString(spec.Plural) || !kindPattern.MatchString(spec.Kind) {
+		return ""
+	}
+	return storage.DynamicPrefix(spec.Group, spec.Version, spec.Plural)
+}
+
 // GroupVersion is one served group/version pair.
 type GroupVersion struct {
 	Group   string

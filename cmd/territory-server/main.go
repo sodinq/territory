@@ -149,6 +149,7 @@ func run(parent context.Context, opts *options) error {
 		controller.NewNodeReconciler(resources),
 		workloadReconciler,
 		allocationReconciler,
+		controller.NewDefinitionReconciler(resources),
 	}
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger, Metrics: instruments})
 	if err != nil {
