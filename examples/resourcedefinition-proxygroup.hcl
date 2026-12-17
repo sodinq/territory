@@ -7,6 +7,7 @@ resourcedefinition "proxygroups.networking.io" {
   short_names        = ["pg"]
   scope              = "Cluster"
   status_subresource = true
+  owner_extension    = "networking.proxy"
 
   schema = {
     type                 = "object"

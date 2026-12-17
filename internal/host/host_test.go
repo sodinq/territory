@@ -3,7 +3,6 @@ package host
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,10 +14,11 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/sodinq/territory/api/v1alpha1"
-	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
+	"github.com/sodinq/territory/internal/controllerhost"
 	"github.com/sodinq/territory/internal/extension"
+	"github.com/sodinq/territory/internal/proxygroup"
 )
 
 type fakeExtension struct {
@@ -94,11 +94,6 @@ func serveFakeExtension(socket string) {
 			_ = os.WriteFile(report, data, 0o600)
 		}
 	}
-	_ = os.Remove(socket)
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		os.Exit(3)
-	}
 	name := os.Getenv("FAKE_NAME")
 	if name == "" {
 		name = os.Getenv(EnvID)
@@ -112,82 +107,23 @@ func serveFakeExtension(socket string) {
 		// manifest declares, like a real extension would.
 		capabilities = manifest.Capabilities
 	}
-	server := grpc.NewServer()
 	if manifest != nil && len(manifest.Resources) > 0 {
-		controllerv1.RegisterControllerServiceServer(server, &fakeController{name: name, capabilities: capabilities})
-	} else {
-		runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
+		// A controller extension is served by the shipped example reconciler.
+		identity := controllerhost.Identity{Name: name, Version: "1.2.3", Capabilities: capabilities}
+		if err := controllerhost.Serve(context.Background(), identity, proxygroup.Reconcile, controllerhost.Options{Socket: socket}); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
 	}
+	_ = os.Remove(socket)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		os.Exit(3)
+	}
+	server := grpc.NewServer()
+	runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
 	_ = server.Serve(listener)
 	os.Exit(0)
-}
-
-// fakeController is the controller-extension side of the test binary: a
-// ProxyGroup becomes one Workload named "proxy-<group>", and its deletion
-// removes that Workload.
-type fakeController struct {
-	controllerv1.UnimplementedControllerServiceServer
-	name         string
-	capabilities []string
-}
-
-func (f *fakeController) Describe(context.Context, *controllerv1.DescribeRequest) (*controllerv1.DescribeResponse, error) {
-	return &controllerv1.DescribeResponse{
-		Name:           f.name,
-		Version:        "1.2.3",
-		Capabilities:   f.capabilities,
-		HostApiVersion: "v1",
-	}, nil
-}
-
-func (f *fakeController) Reconcile(_ context.Context, req *controllerv1.ReconcileRequest) (*controllerv1.ReconcileResponse, error) {
-	if req.GetKind() != "ProxyGroup" {
-		return &controllerv1.ReconcileResponse{Message: "nothing to do for " + req.GetKind()}, nil
-	}
-	workloadName := "proxy-" + req.GetName()
-	if req.GetDeleted() {
-		body, _ := json.Marshal(map[string]any{
-			"apiVersion": v1alpha1.GroupVersion,
-			"kind":       v1alpha1.KindWorkload,
-			"metadata":   map[string]any{"name": workloadName},
-		})
-		return &controllerv1.ReconcileResponse{Writes: []*controllerv1.ResourceWrite{{
-			Operation:  controllerv1.ResourceWrite_OPERATION_DELETE,
-			ObjectJson: body,
-		}}}, nil
-	}
-	var group struct {
-		Spec struct {
-			Members []string `json:"members"`
-		} `json:"spec"`
-	}
-	_ = json.Unmarshal(req.GetObjectJson(), &group)
-	body, _ := json.Marshal(map[string]any{
-		"apiVersion": v1alpha1.GroupVersion,
-		"kind":       v1alpha1.KindWorkload,
-		"metadata": map[string]any{
-			"name": workloadName,
-			"ownerReferences": []map[string]any{{
-				"apiVersion": "networking.io/v1",
-				"kind":       "ProxyGroup",
-				"name":       req.GetName(),
-				"controller": true,
-			}},
-		},
-		"spec": map[string]any{
-			"runtime":  "minecraft.paper",
-			"replicas": 1,
-			"server": map[string]any{
-				"version": "1.21.11",
-				"eula":    true,
-				"motd":    fmt.Sprintf("%d members", len(group.Spec.Members)),
-			},
-		},
-	})
-	return &controllerv1.ReconcileResponse{Writes: []*controllerv1.ResourceWrite{{
-		Operation:  controllerv1.ResourceWrite_OPERATION_APPLY,
-		ObjectJson: body,
-	}}}, nil
 }
 
 func testManifest(t *testing.T, capabilities ...string) *extension.Manifest {

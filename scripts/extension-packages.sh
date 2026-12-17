@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the runtime extension packages from the example manifests:
+# Build the extension packages from the example manifests:
 #
 #   dist/extensions/<id>/<version>/extension.hcl
 #   dist/extensions/<id>/<version>/<entrypoint>
@@ -15,9 +15,11 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 go build -o "$tmp/territory-runtime" ./cmd/territory-runtime
+go build -o "$tmp/territory-extension-proxygroup" ./cmd/territory-extension-proxygroup
 
 package() {
   manifest="$1"
+  binary="$2"
   id="$(sed -n 's/^extension "\(.*\)".*/\1/p' "$manifest" | head -n1)"
   version="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n1)"
   entrypoint="$(sed -n 's/^[[:space:]]*entrypoint[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n1)"
@@ -29,10 +31,11 @@ package() {
   rm -rf "$dir"
   mkdir -p "$dir"
   cp "$manifest" "$dir/extension.hcl"
-  cp "$tmp/territory-runtime" "$dir/$entrypoint"
+  cp "$binary" "$dir/$entrypoint"
   chmod 0755 "$dir/$entrypoint"
   echo "packaged $id $version -> $dir"
 }
 
-package "$root/examples/extension-paper.hcl"
-package "$root/examples/extension-vanilla.hcl"
+package "$root/examples/extension-paper.hcl" "$tmp/territory-runtime"
+package "$root/examples/extension-vanilla.hcl" "$tmp/territory-runtime"
+package "$root/examples/extension-proxygroup.hcl" "$tmp/territory-extension-proxygroup"

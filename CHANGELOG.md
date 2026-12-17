@@ -42,6 +42,15 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Example controller extension: `cmd/territory-extension-proxygroup` answers
+  `ProxyGroup` changes through `internal/controllerhost` and the reconciler in
+  `internal/proxygroup` — a group with members becomes one `Workload`
+  (`proxy-<group>`, owner reference, `network.proxyGroup`, member count in the
+  MOTD), an empty group only logs why it made nothing, a deleted group deletes
+  its Workload. `just extension-packages` also builds
+  `dist/extensions/networking.proxy/0.1.0/`, and
+  `examples/resourcedefinition-proxygroup.hcl` now records
+  `owner_extension = "networking.proxy"`.
 - Controller extensions: `proto/territory/controller/v1` (`ControllerService`
   with `Describe` and `Reconcile`), a controller loop in the control-plane
   supervisor that watches the kinds an extension's `resource` blocks declare,

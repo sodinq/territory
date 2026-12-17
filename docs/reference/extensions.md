@@ -127,6 +127,30 @@ failure stops that answer. `Reconcile` is called one at a time per extension.
 The `resources.read` and `resources.watch` grants are in the catalogue but no
 read RPC exists yet in 0.2: controllers see the watched object in the request.
 
+### Example: ProxyGroup
+
+`cmd/territory-extension-proxygroup` (built into
+`dist/extensions/networking.proxy/0.1.0/` by `just extension-packages`) serves
+`examples/extension-proxygroup.hcl` using `internal/controllerhost` and the
+reconciler in `internal/proxygroup`:
+
+```console
+$ trctl apply -f examples/resourcedefinition-proxygroup.hcl
+$ trctl extension install networking.proxy --source dist/extensions/networking.proxy/0.1.0
+$ trctl apply -f examples/proxygroup-tennismatch.hcl
+$ trctl get workloads            # proxy-tennismatch appears
+```
+
+| ProxyGroup change | The controller answers |
+| --- | --- |
+| Created or updated with members | `APPLY` a `Workload` named `proxy-<group>`: owner reference `ProxyGroup`/`<group>` (controller), `runtime: minecraft.paper`, one replica, `server.version: 1.21.11`, `motd: "<n> members"`, `network.proxyGroup: <group>`. |
+| Created or updated without members | No write; a message naming the group is logged. |
+| Deleted | `DELETE` the `Workload` named `proxy-<group>`. |
+
+The example definition sets `owner_extension = "networking.proxy"`, so
+uninstalling the extension is refused while the kind exists, and deleting the
+definition is refused while any ProxyGroup object exists.
+
 ## Control-plane extensions
 
 A package with `platform = "control-plane"` is started by the control plane
