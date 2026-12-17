@@ -42,6 +42,12 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Docs: `docs/authoring-extensions.md` walks through writing a runtime
+  extension (`runtimehost`), a controller extension (`controllerhost` +
+  `writes = [...]`), packaging via `just extension-packages`, installing with
+  `trctl extension`, and testing locally; the capability catalogue on
+  `docs/reference/extensions.md` marks which grants are enforced and which are
+  reserved in 0.2.
 - ResourceDefinition lifecycle controller: adds the protection finalizer
   `territory.io/resourcedefinition-protect` to every definition, finishes
   deletions once no instances remain (phase `Terminating`, condition

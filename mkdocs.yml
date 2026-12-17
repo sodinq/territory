@@ -63,4 +63,6 @@ nav:
       - Architecture: explanation/architecture.md
       - Glossary: explanation/glossary.md
       - Roadmap: explanation/roadmap.md
-  - Contributing: contributing.md
+  - Contributing:
+      - Contributing: contributing.md
+      - Authoring extensions: authoring-extensions.md

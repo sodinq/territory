@@ -51,13 +51,16 @@ extension "minecraft.paper" {
 | --- | --- |
 | `filesystem.workload-dirs` | Read and write the `WorkDir` of the allocations handed to it. Required for any runtime extension (`Prepare`/`Stop`/`Cleanup` refuse without it). |
 | `filesystem.artifact-cache` | See the node-wide `ArtifactDir` and `RuntimeDir`. Without it those fields are sent empty. |
-| `resources.read` | Read resources through a controller extension's service (T15). |
-| `resources.write` | Write resources through that service (T15). |
-| `resources.watch` | Watch resources through that service (T15). |
+| `resources.read` | Reserved: in the catalogue, no read RPC exists in 0.2; controllers receive the watched object in the request. |
+| `resources.write` | Required for every controller write (`APPLY`, `UPDATE_STATUS`, `DELETE`); refused without it. |
+| `resources.watch` | Reserved: in the catalogue, no watch RPC exists in 0.2; the host watches the `resource` kinds for the controller. |
 
 A `requires` entry outside the catalogue makes the manifest invalid. A binary
 that reports a capability the manifest does not declare for it is refused at
 handshake, and so is a binary that omits one the manifest declares.
+
+For the task walkthrough — building a runtime or controller, packaging it and
+testing it — see [Authoring extensions](../authoring-extensions.md).
 
 ## Runtime extensions
 
