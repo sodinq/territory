@@ -20,17 +20,30 @@ import (
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/api"
 	"github.com/sodinq/territory/internal/client"
+	"github.com/sodinq/territory/internal/controllerhost"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/host"
+	"github.com/sodinq/territory/internal/proxygroup"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// TestMain lets the test binary act as a runtime extension: the agent's
-// extension host launches a copy of it with TERRITORY_EXTENSION_SOCKET set.
+// TestMain lets the test binary act as an extension: the host launches a copy
+// of it with TERRITORY_EXTENSION_SOCKET set. A package whose manifest declares
+// resource blocks is served as a controller (the shipped ProxyGroup
+// reconciler); anything else is served as a runtime.
 func TestMain(m *testing.M) {
 	if socket := os.Getenv(host.EnvSocket); socket != "" {
-		serveFakeRuntimeExtension(socket)
+		name := os.Getenv(host.EnvID)
+		capabilities := []string{"runtime." + name}
+		if manifest, err := extension.Load(filepath.Join(os.Getenv(host.EnvDir), extension.ManifestFileName)); err == nil && len(manifest.Resources) > 0 {
+			identity := controllerhost.Identity{Name: name, Version: "1.2.3", Capabilities: manifest.Capabilities}
+			if err := controllerhost.Serve(context.Background(), identity, proxygroup.Reconcile, controllerhost.Options{Socket: socket}); err != nil {
+				os.Exit(4)
+			}
+			os.Exit(0)
+		}
+		serveFakeRuntimeExtensionFor(socket, name, capabilities)
 		return
 	}
 	os.Exit(m.Run())
@@ -67,14 +80,14 @@ func (f *syncTestExtension) Cleanup(context.Context, *runtimev1.CleanupRequest) 
 	return &runtimev1.CleanupResponse{}, nil
 }
 
-func serveFakeRuntimeExtension(socket string) {
+func serveFakeRuntimeExtensionFor(socket, name string, capabilities []string) {
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		os.Exit(3)
 	}
 	server := grpc.NewServer()
-	runtimev1.RegisterRuntimeServiceServer(server, &syncTestExtension{name: os.Getenv(host.EnvID)})
+	runtimev1.RegisterRuntimeServiceServer(server, &syncTestExtension{name: name})
 	_ = server.Serve(listener)
 	os.Exit(0)
 }

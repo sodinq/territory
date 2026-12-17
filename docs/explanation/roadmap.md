@@ -16,11 +16,9 @@ server running `1/1`, kill it and watch it restart.
 - Cluster CA, client certificates, join tokens.
 - `trctl init/join/token/apply/get/describe/logs`.
 
-Current state: the loop runs end to end - `trctl init`, `trctl join`, a
-workload, a real Paper server started and restarted by the agent. What is
-still missing: log streaming and events (T16), the transactional scheduler
-bind (T06), and release packaging (T18). The [tutorial](../tutorial.md) covers
-the dev path.
+Current state: shipped as v0.1.0 - `trctl init`, `trctl join`, a workload, a
+real Paper server started and restarted by the agent, log streaming, events
+and release archives. The [tutorial](../tutorial.md) covers the dev path.
 
 ## 0.1.x — Hardening
 
@@ -31,13 +29,27 @@ No new features; what usage demands.
 - `trctl apply` for JSON objects with server-side dry-run.
 - API rate limits and request budgets.
 
-## 0.2 — Extensions
+## 0.2 - Extensions
+
+**Demo:** install a runtime and a controller extension from the CLI; the
+runtime runs Minecraft servers out of process, the controller registers a new
+kind with JSON Schema validation and reconciles it into a Workload.
 
 - Runtimes as out-of-process extensions behind the existing gRPC contract.
 - Dynamic resource kinds: extensions register kinds, the API serves them with
   JSON Schema validation.
 - Extension host: install, upgrade, rollback, capability grants.
 - A second runtime, proving the contract is real.
+
+Current state: shipped as v0.2.0 - `ResourceDefinition` kinds with JSON Schema
+validation, `trctl extension install|upgrade|uninstall`, the extension host on
+both control plane and agent (runtime and controller extensions, capability
+grants, status writeback), `minecraft.vanilla` as the second runtime, and the
+ProxyGroup example controller. What waits for 0.3 or hardening: controller read
+and watch RPCs, per-extension users or sandboxes, multi-control-plane
+coordination, and per-kind RBAC. The reference is
+[Extensions](../reference/extensions.md); the task guide is
+[Authoring extensions](../authoring-extensions.md).
 
 ## 0.3 — Operations
 

@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased - 0.2.0
+## v0.2.0 - 2026-12-17
 
-Kinds defined at runtime.
+Extensions become real: kinds defined at runtime, and runtime and controller
+extensions as separate processes that `trctl extension` installs, upgrades and
+removes.
 
 **Works**
 
@@ -115,6 +117,33 @@ Kinds defined at runtime.
 - `trctl` on Windows walked the process table before every command (cobra's
   mousetrap check), costing a few hundred milliseconds per invocation and
   printing a splash screen on a double-click launch; disabled.
+
+**Known limitations**
+
+- Single control plane only: one API server, scheduler and controller process;
+  no leader election and no HA etcd management. A second control plane does
+  not pick up `ResourceDefinition` or `Extension` changes made on the first.
+- Extensions run as the host's user, in their own process group over a Unix
+  socket, but without a separate user or filesystem sandbox; a controller
+  extension has no read or watch RPC yet beyond the object it is asked about.
+- Extension packages are flat directories (no subdirectories).
+- `platform = "control-plane"` extensions run only on the control plane that
+  installed them; agents fetch `platform = "agent"` packages from the API.
+- Resource kinds defined at runtime are cluster-scoped only; RBAC has no
+  per-kind rules, so writing them needs cluster-admin.
+- `trctl upgrade` / `trctl reset` are not implemented.
+- Windows/macOS nodes are untested for the agent (Linux is the target); the
+  control plane, CLI and extension host build and test on all three.
+- No rate limiting on the API or the join endpoint.
+- The etcd integration tests are not run in CI; run `just test-etcd` locally.
+
+**Prerequisites**
+
+- Go 1.25+ to build; `just` optional.
+- A JDK on each node (21+ for Minecraft 1.21.x); the runtimes do not install
+  one. `minecraft.vanilla` and `minecraft.paper` download their server jar
+  from Mojang/PaperMC unless a jar is pre-placed.
+- etcd for anything durable; `--dev` uses an in-memory store and says so.
 
 ## v0.1.0 - 2026-12-16
 
