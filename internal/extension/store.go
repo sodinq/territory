@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,19 @@ var (
 )
 
 var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
+
+// ResolveEntrypoint finds the entrypoint file in dir. The manifest names a
+// platform-neutral file; on Windows an executable needs its .exe suffix, so a
+// package built for Windows carries <entrypoint>.exe next to extension.hcl.
+func ResolveEntrypoint(dir, entrypoint string) string {
+	path := filepath.Join(dir, entrypoint)
+	if goruntime.GOOS == "windows" && filepath.Ext(path) == "" {
+		if _, err := os.Stat(path + ".exe"); err == nil {
+			return path + ".exe"
+		}
+	}
+	return path
+}
 
 func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
@@ -238,7 +252,7 @@ func (st *Staging) Commit(manifestSrc []byte, entrypoint string) (Installed, err
 	if err := checkFileName(entrypoint); err != nil {
 		return Installed{}, invalidf("entrypoint: %v", err)
 	}
-	entrypointPath := filepath.Join(st.dir, entrypoint)
+	entrypointPath := ResolveEntrypoint(st.dir, entrypoint)
 	info, err := os.Stat(entrypointPath)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -264,7 +278,7 @@ func (st *Staging) Commit(manifestSrc []byte, entrypoint string) (Installed, err
 	defer st.store.mu.Unlock()
 	finalDir := st.store.VersionDir(st.id, st.version)
 	if _, err := os.Stat(finalDir); err == nil {
-		existingEntrypoint := filepath.Join(finalDir, entrypoint)
+		existingEntrypoint := ResolveEntrypoint(finalDir, entrypoint)
 		existingChecksum, err := fileChecksum(existingEntrypoint)
 		if err != nil {
 			return Installed{}, fmt.Errorf("extension: version %s/%s exists but its entrypoint cannot be read: %w", st.id, st.version, err)

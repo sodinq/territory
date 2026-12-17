@@ -186,7 +186,6 @@ func readPackage(dir, id string) (*extension.Manifest, []byte, []client.PackageF
 	}
 	var files []client.PackageFile
 	total := int64(len(manifestSrc))
-	entrypointFound := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == extension.ManifestFileName {
@@ -194,9 +193,6 @@ func readPackage(dir, id string) (*extension.Manifest, []byte, []client.PackageF
 		}
 		if entry.IsDir() {
 			return nil, nil, nil, fmt.Errorf("%s: package subdirectories are not supported in 0.2 (%s is a directory)", dir, name)
-		}
-		if name == manifest.Entrypoint {
-			entrypointFound = true
 		}
 		content, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -208,7 +204,7 @@ func readPackage(dir, id string) (*extension.Manifest, []byte, []client.PackageF
 		}
 		files = append(files, client.PackageFile{Name: name, Content: content})
 	}
-	if !entrypointFound {
+	if _, err := os.Stat(extension.ResolveEntrypoint(dir, manifest.Entrypoint)); err != nil {
 		return nil, nil, nil, fmt.Errorf("%s has no entrypoint file %q named by %s", dir, manifest.Entrypoint, extension.ManifestFileName)
 	}
 	return manifest, manifestSrc, files, nil

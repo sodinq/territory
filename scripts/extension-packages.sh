@@ -17,6 +17,13 @@ trap 'rm -rf "$tmp"' EXIT
 go build -o "$tmp/territory-runtime" ./cmd/territory-runtime
 go build -o "$tmp/territory-extension-proxygroup" ./cmd/territory-extension-proxygroup
 
+# Windows executables need their .exe suffix; the manifest entrypoint stays
+# platform-neutral and the host resolves <entrypoint>.exe on Windows.
+suffix=""
+case "$(uname -s 2>/dev/null || echo unknown)" in
+  MINGW*|MSYS*|CYGWIN*) suffix=".exe" ;;
+esac
+
 package() {
   manifest="$1"
   binary="$2"
@@ -31,8 +38,8 @@ package() {
   rm -rf "$dir"
   mkdir -p "$dir"
   cp "$manifest" "$dir/extension.hcl"
-  cp "$binary" "$dir/$entrypoint"
-  chmod 0755 "$dir/$entrypoint"
+  cp "$binary" "$dir/$entrypoint$suffix"
+  chmod 0755 "$dir/$entrypoint$suffix"
   echo "packaged $id $version -> $dir"
 }
 

@@ -84,9 +84,10 @@ type Options struct {
 }
 
 type Host struct {
-	opts   Options
-	log    *zap.Logger
-	socket string
+	opts       Options
+	log        *zap.Logger
+	socket     string
+	entrypoint string
 
 	mu         sync.Mutex
 	runtime    *Runtime
@@ -112,14 +113,21 @@ func New(opts Options) (*Host, error) {
 	if strings.TrimSpace(opts.PackageDir) == "" {
 		return nil, fmt.Errorf("host: extension %s: PackageDir is required", opts.Manifest.ID)
 	}
+	// Both the executable path and the child's working directory must be
+	// absolute: Windows resolves a relative executable against the child's
+	// directory, not the host's.
+	if absolute, err := filepath.Abs(opts.PackageDir); err == nil {
+		opts.PackageDir = absolute
+	}
 	if info, err := os.Stat(opts.PackageDir); err != nil || !info.IsDir() {
 		if err == nil {
 			err = errors.New("not a directory")
 		}
 		return nil, fmt.Errorf("host: extension %s: package directory %s: %w", opts.Manifest.ID, opts.PackageDir, err)
 	}
+	entrypoint := ""
 	if len(opts.Command) == 0 {
-		entrypoint := filepath.Join(opts.PackageDir, opts.Manifest.Entrypoint)
+		entrypoint = extension.ResolveEntrypoint(opts.PackageDir, opts.Manifest.Entrypoint)
 		info, err := os.Stat(entrypoint)
 		if err != nil {
 			return nil, fmt.Errorf("host: extension %s: entrypoint %s: %w", opts.Manifest.ID, opts.Manifest.Entrypoint, err)
@@ -130,6 +138,9 @@ func New(opts Options) (*Host, error) {
 	}
 	if opts.SocketDir == "" {
 		opts.SocketDir = filepath.Join(os.TempDir(), "territory-extensions")
+	}
+	if absolute, err := filepath.Abs(opts.SocketDir); err == nil {
+		opts.SocketDir = absolute
 	}
 	if err := os.MkdirAll(opts.SocketDir, 0o700); err != nil {
 		return nil, fmt.Errorf("host: create socket directory %s: %w", opts.SocketDir, err)
@@ -153,7 +164,7 @@ func New(opts Options) (*Host, error) {
 	// Unix socket path is limited to about a hundred bytes on most systems.
 	sum := sha256.Sum256([]byte(opts.Manifest.ID))
 	socket := filepath.Join(opts.SocketDir, "e-"+hex.EncodeToString(sum[:4])+".sock")
-	return &Host{opts: opts, log: opts.Logger, socket: socket}, nil
+	return &Host{opts: opts, log: opts.Logger, socket: socket, entrypoint: entrypoint}, nil
 }
 
 // SocketPath is the Unix socket the extension is told to listen on.
@@ -241,7 +252,7 @@ func (h *Host) runOnce(ctx context.Context) error {
 	_ = os.Remove(h.socket)
 	command := h.opts.Command
 	if len(command) == 0 {
-		command = []string{filepath.Join(h.opts.PackageDir, h.opts.Manifest.Entrypoint)}
+		command = []string{h.entrypoint}
 	}
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = h.opts.PackageDir

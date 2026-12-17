@@ -117,6 +117,10 @@ removes.
 - `trctl` on Windows walked the process table before every command (cobra's
   mousetrap check), costing a few hundred milliseconds per invocation and
   printing a splash screen on a double-click launch; disabled.
+- Extension packages on Windows: the host resolves `<entrypoint>.exe` for the
+  platform-neutral manifest name (package build, store commit, CLI check and
+  process launch all agree), and the host resolves package and socket
+  directories to absolute paths so a relative `extensions_dir` works.
 
 **Known limitations**
 

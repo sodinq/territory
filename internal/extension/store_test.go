@@ -175,6 +175,30 @@ func TestStoreRejectsUnsafePackages(t *testing.T) {
 	}
 }
 
+func TestResolveEntrypoint(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "tool"), []byte("x"), 0o755); err != nil {
+		t.Fatalf("write tool: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tool.exe"), []byte("x"), 0o755); err != nil {
+		t.Fatalf("write tool.exe: %v", err)
+	}
+	want := filepath.Join(dir, "tool")
+	if runtime.GOOS == "windows" {
+		want += ".exe"
+	}
+	if got := ResolveEntrypoint(dir, "tool"); got != want {
+		t.Errorf("ResolveEntrypoint = %q, want %q", got, want)
+	}
+	onlyBare := t.TempDir()
+	if err := os.WriteFile(filepath.Join(onlyBare, "tool"), []byte("x"), 0o755); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if got := ResolveEntrypoint(onlyBare, "tool"); got != filepath.Join(onlyBare, "tool") {
+		t.Errorf("ResolveEntrypoint without .exe = %q", got)
+	}
+}
+
 func TestStoreRead(t *testing.T) {
 	store := newStore(t)
 	staging, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", map[string]string{"b.txt": "b", "a.txt": "a"})
