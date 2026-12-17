@@ -31,6 +31,14 @@ type Options struct {
 	ErrOut   io.Writer
 }
 
+func init() {
+	// On Windows cobra's pre-run hook walks the process table to detect a
+	// double-click before every command, which costs a few hundred
+	// milliseconds per invocation and prints a splash screen nobody asked
+	// for. trctl is a command-line tool.
+	cobra.MousetrapHelpText = ""
+}
+
 func New(opts Options) *cobra.Command {
 	if opts.Out == nil {
 		opts.Out = os.Stdout
@@ -90,6 +98,7 @@ environment:
 		newInitCommand(&opts),
 		newJoinCommand(&opts),
 		newTokenCommand(&opts),
+		newExtensionCommand(&opts),
 		newLifecycleCommand(&opts),
 	)
 	return root
