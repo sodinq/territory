@@ -42,6 +42,13 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Control-plane extensions: `territory-server` supervises every `Extension`
+  with `platform = ControlPlane` from its extensions store — starts the
+  package entrypoint under the extension host, restarts it with backoff, and
+  writes the process state back (`Running` with `pid N`, `Degraded` with the
+  reason and message, `observedGeneration` tracking the spec) — and stops it
+  when the object is deleted or upgraded. Invalid or missing packages are
+  reported `Degraded`/`Invalid`/`StartFailed` with the cause.
 - Package distribution: `GET /apis/territory.io/v1alpha1/extensions/{name}/package`
   streams an installed version back in the upload's multipart layout
   (`?version=` for older versions). The agent syncs `platform = Agent`

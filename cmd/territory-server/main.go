@@ -29,6 +29,7 @@ import (
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/extension"
+	"github.com/sodinq/territory/internal/host"
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/pki"
@@ -129,6 +130,10 @@ func run(parent context.Context, opts *options) error {
 	defer closeStore()
 
 	resources := resource.NewClient(store)
+	extensionStore, err := openExtensionStore(cfg, opts, logger)
+	if err != nil {
+		return err
+	}
 
 	instruments := metrics.New()
 	placement := scheduler.New(scheduler.Options{
@@ -152,12 +157,21 @@ func run(parent context.Context, opts *options) error {
 	if err := manager.Register(reconcilerList...); err != nil {
 		return err
 	}
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 4)
 	go func() {
 		if err := manager.Run(ctx); err != nil {
 			errCh <- fmt.Errorf("controllers: %w", err)
 		}
 	}()
+
+	if extensionStore != nil {
+		plane := &host.ControlPlane{Resources: resources, Store: extensionStore, Logger: logger}
+		go func() {
+			if err := plane.Run(ctx); err != nil {
+				errCh <- fmt.Errorf("control-plane extensions: %w", err)
+			}
+		}()
+	}
 
 	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, logger)
 	if err != nil {
@@ -169,10 +183,6 @@ func run(parent context.Context, opts *options) error {
 
 	if !opts.noAPI {
 		ca, err := loadCA(opts, logger)
-		if err != nil {
-			return err
-		}
-		extensionStore, err := openExtensionStore(cfg, opts, logger)
 		if err != nil {
 			return err
 		}

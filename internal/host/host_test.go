@@ -19,8 +19,6 @@ import (
 	"github.com/sodinq/territory/internal/extension"
 )
 
-const helperEnv = "TERRITORY_HOST_HELPER"
-
 type fakeExtension struct {
 	runtimev1.UnimplementedRuntimeServiceServer
 	name         string
@@ -66,13 +64,17 @@ func (f *fakeExtension) Cleanup(context.Context, *runtimev1.CleanupRequest) (*ru
 	return &runtimev1.CleanupResponse{}, nil
 }
 
-// TestHelperExtension is the fake extension process: the host test re-executes
-// the test binary with helperEnv set, and this serves RuntimeService on the
-// socket the host handed over.
-func TestHelperExtension(t *testing.T) {
-	if os.Getenv(helperEnv) == "" {
+// TestMain lets the test binary double as a fake extension: the host launches
+// a copy of it (or itself) with TERRITORY_EXTENSION_SOCKET set.
+func TestMain(m *testing.M) {
+	if socket := os.Getenv(EnvSocket); socket != "" {
+		serveFakeExtension(socket)
 		return
 	}
+	os.Exit(m.Run())
+}
+
+func serveFakeExtension(socket string) {
 	if marker := os.Getenv("FAKE_EXIT_UNTIL_FILE"); marker != "" {
 		if _, err := os.Stat(marker); err != nil {
 			_ = os.WriteFile(marker, []byte("exited"), 0o600)
@@ -90,7 +92,6 @@ func TestHelperExtension(t *testing.T) {
 			_ = os.WriteFile(report, data, 0o600)
 		}
 	}
-	socket := os.Getenv(EnvSocket)
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -100,7 +101,14 @@ func TestHelperExtension(t *testing.T) {
 	if name == "" {
 		name = os.Getenv(EnvID)
 	}
-	capabilities := strings.Split(os.Getenv("FAKE_CAPABILITIES"), ",")
+	var capabilities []string
+	if override := os.Getenv("FAKE_CAPABILITIES"); override != "" {
+		capabilities = strings.Split(override, ",")
+	} else if manifest, err := extension.Load(filepath.Join(os.Getenv(EnvDir), extension.ManifestFileName)); err == nil {
+		// A package launched without test overrides reports what its own
+		// manifest declares, like a real extension would.
+		capabilities = manifest.Capabilities
+	}
 	server := grpc.NewServer()
 	runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
 	_ = server.Serve(listener)
@@ -146,14 +154,14 @@ func startHost(t *testing.T, manifest *extension.Manifest, extraEnv ...string) *
 	if len(extraEnv) == 0 {
 		extraEnv = []string{"FAKE_CAPABILITIES=" + strings.Join(manifest.Capabilities, ",")}
 	}
-	extraEnv = append([]string{helperEnv + "=1"}, extraEnv...)
+	extraEnv = append([]string{}, extraEnv...)
 	statuses := make(chan Status, 32)
 	host, err := New(Options{
 		PackageDir:       t.TempDir(),
 		Manifest:         manifest,
 		SocketDir:        socketDir,
 		OnStatus:         func(status Status) { statuses <- status },
-		Command:          []string{self, "-test.run=TestHelperExtension"},
+		Command:          []string{self},
 		Env:              extraEnv,
 		HandshakeTimeout: 5 * time.Second,
 		StopTimeout:      3 * time.Second,

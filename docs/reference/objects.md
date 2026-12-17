@@ -133,7 +133,7 @@ An installed package. Cluster-scoped.
 | `phase` | string | `Pending`, `Installed`, `Running`, `Degraded`, `Failed`. |
 | `observedGeneration` | int64 | Extension generation the host applied. |
 | `installedNodes` | list(string) | Nodes that reported the extension loaded. |
-| `conditions` | list | `Ready`: `True`/`Installed` once the package is on disk, `True`/`Running` from the host handshake. |
+| `conditions` | list | `Ready`: `True`/`Installed` once the package is on disk, `True`/`Running` from the host handshake, `False` with reason `Invalid`, `StartFailed`, `HandshakeFailed` or `Exited` when the process cannot serve (control-plane extensions). |
 | `message` | string | Progress note or last error. |
 
 The manifest schema is `examples/extension-paper.hcl` in the repository; each

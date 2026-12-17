@@ -77,7 +77,21 @@ Packages reach the node two ways:
 | `territory-agent --api-server` | derived from `--control-plane` (same host, port 9443, scheme follows `--insecure`) | Control-plane HTTP API used for listing and downloading packages; `TERRITORY_SERVER` sets it too. |
 | `territory-agent` config `ExtensionSyncInterval` | 15 s | How often the node re-checks the control plane. |
 
-### Process contract
+### Control-plane extensions
+
+A package with `platform = "control-plane"` is started by the control plane
+itself from its extensions store (`<extensions_dir>/<id>/<version>/`, sockets
+in `<extensions_dir>/.run/`). The control plane's extension supervisor lists
+and watches `Extension` objects:
+
+| Situation | Behaviour |
+| --- | --- |
+| Installed or upgraded | The process starts from the version directory named by `spec.version`; `status.phase` becomes `Running` (condition `Ready`/`Running`, `observedGeneration` = the object's generation, message `pid N`). An upgrade stops the old process first. |
+| Process exits or handshake fails | The host restarts it with backoff and `status` becomes `Degraded` with the reason in `conditions` (`HandshakeFailed`, `Exited`, ...). |
+| Package missing on disk or `spec.manifest` invalid | `status` becomes `Degraded`, condition `Ready=False`, reason `StartFailed` or `Invalid`, message naming the cause. |
+| Deleted or `platform` changed | The process is stopped and the status is left to the new owner. |
+
+## Process contract
 
 The host launches `<packageDir>/<entrypoint>` in its own process group with an
 environment built from scratch:
@@ -109,8 +123,6 @@ the group, then SIGKILL after the stop timeout) and removes the socket.
 - Extensions run as the agent's user, in their own process group but without a
   separate user or filesystem sandbox.
 - Subdirectories inside a package are refused.
-- Host state (`Running`/`Degraded`) is logged on the node; `Extension.status`
-  currently records only the install (`Installed`, or `Invalid`), not the
-  process state.
-- Control-plane extensions are installed and served as `Extension` objects but
-  are not started by the control plane yet.
+- Agent-platform extensions: host process state (`Running`/`Degraded`) is
+  logged on the node and not written back to `Extension.status`; only
+  control-plane extensions get process state written back.
