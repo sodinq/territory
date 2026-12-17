@@ -15,7 +15,11 @@ extension "networking.proxy" {
   host_api   = "v1"
 
   capabilities = ["controller.proxygroup"]
-  requires     = ["resources.read"]
+  requires     = ["resources.read", "resources.write"]
+
+  # Kinds the controller may write beyond the ones it registers below: a
+  # ProxyGroup becomes one Workload.
+  writes = ["Workload"]
 
   resource {
     group   = "networking.io"

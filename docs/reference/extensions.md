@@ -42,7 +42,8 @@ extension "minecraft.paper" {
 | `host_api` | `v1` or empty. |
 | `capabilities` | What the binary provides: `runtime.<name>` or `controller.<name>`. |
 | `requires` | Grants it needs, drawn from the catalogue below. |
-| `resource` blocks | Kinds the extension registers (`group`, `version`, `kind`, `plural`, optional `scope`). |
+| `writes` | Kind names a controller extension may write beyond its own `resource` blocks, e.g. `["Workload"]`; each must look like a kind name. |
+| `resource` blocks | Kinds the extension registers (`group`, `version`, `kind`, `plural`, optional `scope`). A controller extension is called for every change of these kinds. |
 
 ### Capability grant catalogue
 
@@ -99,6 +100,32 @@ Both runtimes write `eula.txt`, `server.properties` and `logs/` through the
 shared `internal/agent/runtime/minecraft` helpers and launch `java ... -jar
 <absolute jar> nogui`. When no extension provides `minecraft.paper`, the
 agent's compiled-in runtime is still used as the fallback.
+
+## Controller extensions
+
+A control-plane extension with `resource` blocks is a controller: the control
+plane watches the declared kinds and calls the extension's gRPC service
+(`territory.controller.v1.ControllerService`) for each change.
+
+| RPC | Contract |
+| --- | --- |
+| `Describe` | Identity and capabilities, checked against the manifest exactly like a runtime extension: `name` must equal the manifest id, `capabilities` must equal the manifest's set, `host_api_version` must be `v1`. |
+| `Reconcile` | Called once per object change with `kind`, `name`, `generation`, the complete object as JSON, and `deleted=true` (without the object) for the removal observation. Answers ordered `writes`, an optional `message` that is logged, and `requeue` (retried after one second). |
+
+Each write is `{operation, object_json}`:
+
+| Operation | Effect |
+| --- | --- |
+| `OPERATION_APPLY` | Create, or update the existing object under the same name (the host adopts the stored `resourceVersion` and retries an `AlreadyExists` race once). |
+| `OPERATION_UPDATE_STATUS` | Write the object's status subresource; the spec is left alone. |
+| `OPERATION_DELETE` | Delete the object unconditionally. |
+
+Every write needs the `resources.write` grant, and its kind must be declared by
+the manifest (a `resource` block or a `writes` entry); anything else is refused
+with a logged message and no write. Writes are applied in order and the first
+failure stops that answer. `Reconcile` is called one at a time per extension.
+The `resources.read` and `resources.watch` grants are in the catalogue but no
+read RPC exists yet in 0.2: controllers see the watched object in the request.
 
 ## Control-plane extensions
 

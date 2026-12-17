@@ -4,6 +4,7 @@ package extension
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 )
 
 const ManifestFileName = "extension.hcl"
+
+var kindPattern = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
 
 const HostAPIVersion = "v1"
 
@@ -24,6 +27,7 @@ type Manifest struct {
 	HostAPI      string          `hcl:"host_api,optional"`
 	Capabilities []string        `hcl:"capabilities,optional"`
 	Requires     []string        `hcl:"requires,optional"`
+	Writes       []string        `hcl:"writes,optional"`
 	Resources    []ResourceBlock `hcl:"resource,block"`
 }
 
@@ -77,6 +81,11 @@ func (m *Manifest) Validate() error {
 			return err
 		}
 	}
+	for _, kind := range m.Writes {
+		if !kindPattern.MatchString(kind) {
+			return fmt.Errorf("writes entry %q must be a kind name like \"Workload\"", kind)
+		}
+	}
 	return nil
 }
 
@@ -107,6 +116,7 @@ func (m *Manifest) ToAPI() *v1alpha1.ExtensionManifest {
 		Entrypoint:     m.Entrypoint,
 		Capabilities:   slices.Clone(m.Capabilities),
 		Requires:       slices.Clone(m.Requires),
+		Writes:         slices.Clone(m.Writes),
 		HostAPIVersion: m.HostAPI,
 	}
 	for _, block := range m.Resources {
@@ -141,6 +151,7 @@ func FromAPI(in *v1alpha1.ExtensionManifest) *Manifest {
 		HostAPI:      in.HostAPIVersion,
 		Capabilities: slices.Clone(in.Capabilities),
 		Requires:     slices.Clone(in.Requires),
+		Writes:       slices.Clone(in.Writes),
 	}
 	for _, resource := range in.Resources {
 		out.Resources = append(out.Resources, ResourceBlock{

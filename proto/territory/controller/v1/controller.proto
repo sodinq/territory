@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+// Package territory.controller.v1 is the contract between the territory
+// control plane and a controller extension: an out-of-process program that
+// watches the kinds its manifest declares and answers writes for them.
+//
+// Security: the extension runs unprivileged, is reachable only over a Unix
+// socket in the control plane's run directory, never sees etcd, and every
+// write it asks for is checked against the manifest's grant (`resources.write`)
+// and the kinds it declares before the host performs it.
+package territory.controller.v1;
+
+option go_package = "github.com/sodinq/territory/gen/go/territory/controller/v1;controllerv1";
+
+// ControllerService is served by the extension and called by the control
+// plane's extension host.
+service ControllerService {
+  // Describe returns the extension's identity and capabilities. It is called
+  // before Reconcile and validated against the installed manifest.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+
+  // Reconcile is called for one object of a watched kind. The extension
+  // answers with the writes it wants; the host applies them, within the
+  // manifest's grants.
+  rpc Reconcile(ReconcileRequest) returns (ReconcileResponse);
+}
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  // name is the extension id, e.g. "networking.proxy".
+  string name = 1;
+  // version is the extension implementation version.
+  string version = 2;
+  // capabilities are the capability IDs it provides.
+  repeated string capabilities = 3;
+  // host_api_version is the protocol version it was built against.
+  string host_api_version = 4;
+}
+
+message ReconcileRequest {
+  // kind is the object's kind, e.g. "ProxyGroup".
+  string kind = 1;
+  // name is the object's metadata.name.
+  string name = 2;
+  // object_json is the complete object; empty when deleted is true.
+  bytes object_json = 3;
+  // deleted is true for the final observation of an object being removed.
+  bool deleted = 4;
+  // generation is the object's metadata.generation.
+  int64 generation = 5;
+}
+
+message ResourceWrite {
+  enum Operation {
+    OPERATION_UNSPECIFIED = 0;
+    // APPLY creates the object or replaces its spec and metadata.
+    OPERATION_APPLY = 1;
+    // OPERATION_UPDATE_STATUS writes the object's status subresource.
+    OPERATION_UPDATE_STATUS = 2;
+    // OPERATION_DELETE removes the object.
+    OPERATION_DELETE = 3;
+  }
+  Operation operation = 1;
+  // object_json is the object to write, or at least its kind and name.
+  bytes object_json = 2;
+}
+
+message ReconcileResponse {
+  // writes are applied in order; the first failure is reported and the rest
+  // of that answer is skipped.
+  repeated ResourceWrite writes = 1;
+  // message is recorded in the log, for example why no write was made.
+  string message = 2;
+  // requeue asks the host to call Reconcile again for the same object.
+  bool requeue = 3;
+}

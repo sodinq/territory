@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
@@ -101,18 +103,91 @@ func serveFakeExtension(socket string) {
 	if name == "" {
 		name = os.Getenv(EnvID)
 	}
+	manifest, _ := extension.Load(filepath.Join(os.Getenv(EnvDir), extension.ManifestFileName))
 	var capabilities []string
 	if override := os.Getenv("FAKE_CAPABILITIES"); override != "" {
 		capabilities = strings.Split(override, ",")
-	} else if manifest, err := extension.Load(filepath.Join(os.Getenv(EnvDir), extension.ManifestFileName)); err == nil {
+	} else if manifest != nil {
 		// A package launched without test overrides reports what its own
 		// manifest declares, like a real extension would.
 		capabilities = manifest.Capabilities
 	}
 	server := grpc.NewServer()
-	runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
+	if manifest != nil && len(manifest.Resources) > 0 {
+		controllerv1.RegisterControllerServiceServer(server, &fakeController{name: name, capabilities: capabilities})
+	} else {
+		runtimev1.RegisterRuntimeServiceServer(server, &fakeExtension{name: name, capabilities: capabilities})
+	}
 	_ = server.Serve(listener)
 	os.Exit(0)
+}
+
+// fakeController is the controller-extension side of the test binary: a
+// ProxyGroup becomes one Workload named "proxy-<group>", and its deletion
+// removes that Workload.
+type fakeController struct {
+	controllerv1.UnimplementedControllerServiceServer
+	name         string
+	capabilities []string
+}
+
+func (f *fakeController) Describe(context.Context, *controllerv1.DescribeRequest) (*controllerv1.DescribeResponse, error) {
+	return &controllerv1.DescribeResponse{
+		Name:           f.name,
+		Version:        "1.2.3",
+		Capabilities:   f.capabilities,
+		HostApiVersion: "v1",
+	}, nil
+}
+
+func (f *fakeController) Reconcile(_ context.Context, req *controllerv1.ReconcileRequest) (*controllerv1.ReconcileResponse, error) {
+	if req.GetKind() != "ProxyGroup" {
+		return &controllerv1.ReconcileResponse{Message: "nothing to do for " + req.GetKind()}, nil
+	}
+	workloadName := "proxy-" + req.GetName()
+	if req.GetDeleted() {
+		body, _ := json.Marshal(map[string]any{
+			"apiVersion": v1alpha1.GroupVersion,
+			"kind":       v1alpha1.KindWorkload,
+			"metadata":   map[string]any{"name": workloadName},
+		})
+		return &controllerv1.ReconcileResponse{Writes: []*controllerv1.ResourceWrite{{
+			Operation:  controllerv1.ResourceWrite_OPERATION_DELETE,
+			ObjectJson: body,
+		}}}, nil
+	}
+	var group struct {
+		Spec struct {
+			Members []string `json:"members"`
+		} `json:"spec"`
+	}
+	_ = json.Unmarshal(req.GetObjectJson(), &group)
+	body, _ := json.Marshal(map[string]any{
+		"apiVersion": v1alpha1.GroupVersion,
+		"kind":       v1alpha1.KindWorkload,
+		"metadata": map[string]any{
+			"name": workloadName,
+			"ownerReferences": []map[string]any{{
+				"apiVersion": "networking.io/v1",
+				"kind":       "ProxyGroup",
+				"name":       req.GetName(),
+				"controller": true,
+			}},
+		},
+		"spec": map[string]any{
+			"runtime":  "minecraft.paper",
+			"replicas": 1,
+			"server": map[string]any{
+				"version": "1.21.11",
+				"eula":    true,
+				"motd":    fmt.Sprintf("%d members", len(group.Spec.Members)),
+			},
+		},
+	})
+	return &controllerv1.ReconcileResponse{Writes: []*controllerv1.ResourceWrite{{
+		Operation:  controllerv1.ResourceWrite_OPERATION_APPLY,
+		ObjectJson: body,
+	}}}, nil
 }
 
 func testManifest(t *testing.T, capabilities ...string) *extension.Manifest {
@@ -416,7 +491,7 @@ func TestHostRefusesAnIdentityMismatch(t *testing.T) {
 	if degraded.Reason != "HandshakeFailed" {
 		t.Errorf("reason = %q, want HandshakeFailed", degraded.Reason)
 	}
-	if !strings.Contains(degraded.Message, `process reports runtime "someone.else"`) {
+	if !strings.Contains(degraded.Message, `process reports "someone.else"`) {
 		t.Errorf("message = %q", degraded.Message)
 	}
 	if _, ok := rig.host.Runtime(); ok {

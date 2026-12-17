@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
@@ -71,6 +72,10 @@ type Options struct {
 	// Env appends variables to the extension environment; tests use it. A
 	// real extension gets only the TERRITORY_EXTENSION_* contract.
 	Env []string
+	// Controller runs the extension as a controller: it serves
+	// territory.controller.v1.ControllerService instead of the runtime
+	// service, and its handshake is checked the same way.
+	Controller bool
 
 	HandshakeTimeout time.Duration
 	StopTimeout      time.Duration
@@ -83,9 +88,20 @@ type Host struct {
 	log    *zap.Logger
 	socket string
 
-	mu      sync.Mutex
-	runtime *Runtime
-	attempt int32
+	mu         sync.Mutex
+	runtime    *Runtime
+	controller controllerv1.ControllerServiceClient
+	info       describeInfo
+	attempt    int32
+}
+
+// describeInfo is the verified identity of the running process, whichever
+// service it serves.
+type describeInfo struct {
+	name         string
+	version      string
+	hostAPI      string
+	capabilities []string
 }
 
 // New validates the package and prepares a host. It does not start anything.
@@ -155,6 +171,17 @@ func (h *Host) Runtime() (agentruntime.Runtime, bool) {
 		return nil, false
 	}
 	return h.runtime, true
+}
+
+// Controller returns the controller client of the current process, once it has
+// passed its handshake.
+func (h *Host) Controller() (controllerv1.ControllerServiceClient, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.controller == nil {
+		return nil, false
+	}
+	return h.controller, true
 }
 
 // Run supervises the extension until ctx is cancelled: it starts the process,
@@ -231,7 +258,7 @@ func (h *Host) runOnce(ctx context.Context) error {
 		close(waiter.done)
 	}()
 
-	conn, runtime, err := h.handshake(ctx, waiter)
+	conn, info, err := h.handshake(ctx, waiter)
 	if err != nil {
 		terminateProcess(cmd)
 		select {
@@ -242,18 +269,14 @@ func (h *Host) runOnce(ctx context.Context) error {
 		}
 		return err
 	}
-	h.mu.Lock()
-	h.runtime = runtime
-	h.mu.Unlock()
-	describe := runtime.describe
 	h.emit(Status{
 		Phase:        v1alpha1.ExtensionPhaseRunning,
 		Reason:       "Running",
 		Message:      fmt.Sprintf("pid %d", cmd.Process.Pid),
 		RestartCount: h.attempt,
 		PID:          cmd.Process.Pid,
-		Version:      describe.GetVersion(),
-		Capabilities: slices.Clone(describe.GetCapabilities()),
+		Version:      info.version,
+		Capabilities: slices.Clone(info.capabilities),
 	})
 
 	select {
@@ -266,12 +289,12 @@ func (h *Host) runOnce(ctx context.Context) error {
 			<-waiter.done
 		}
 		_ = conn.Close()
-		h.clearRuntime()
+		h.clearService()
 		_ = os.Remove(h.socket)
 		return nil
 	case <-waiter.done:
 		_ = conn.Close()
-		h.clearRuntime()
+		h.clearService()
 		_ = os.Remove(h.socket)
 		if waiter.err != nil {
 			return fmt.Errorf("process exited: %v", waiter.err)
@@ -287,9 +310,11 @@ type processWait struct {
 	err  error
 }
 
-func (h *Host) clearRuntime() {
+func (h *Host) clearService() {
 	h.mu.Lock()
 	h.runtime = nil
+	h.controller = nil
+	h.info = describeInfo{}
 	h.mu.Unlock()
 }
 
@@ -306,8 +331,10 @@ func (h *Host) environment() []string {
 }
 
 // handshake waits for the extension to serve its socket and calls Describe,
-// refusing a process that is not the extension the manifest declares.
-func (h *Host) handshake(ctx context.Context, waiter *processWait) (*grpc.ClientConn, *Runtime, error) {
+// refusing a process that is not the extension the manifest declares. When
+// the Host is in Controller mode the controller service is asked instead of
+// the runtime service.
+func (h *Host) handshake(ctx context.Context, waiter *processWait) (*grpc.ClientConn, describeInfo, error) {
 	deadline := time.Now().Add(h.opts.HandshakeTimeout)
 	conn, err := grpc.NewClient("passthrough:///territory-extension",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -317,55 +344,100 @@ func (h *Host) handshake(ctx context.Context, waiter *processWait) (*grpc.Client
 		}),
 	)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %v", errHandshake, err)
+		return nil, describeInfo{}, fmt.Errorf("%w: %v", errHandshake, err)
 	}
-	client := runtimev1.NewRuntimeServiceClient(conn)
+	runtimeClient := runtimev1.NewRuntimeServiceClient(conn)
+	controllerClient := controllerv1.NewControllerServiceClient(conn)
 	var lastErr error
 	for {
 		attemptCtx, cancel := context.WithTimeout(ctx, time.Second)
-		describe, err := client.Describe(attemptCtx, &runtimev1.DescribeRequest{})
+		info, err := h.describe(attemptCtx, runtimeClient, controllerClient)
 		cancel()
 		if err == nil {
-			if err := h.verify(describe); err != nil {
+			if err := h.verify(info); err != nil {
 				_ = conn.Close()
-				return nil, nil, err
+				return nil, describeInfo{}, err
 			}
-			return conn, &Runtime{manifest: h.opts.Manifest, describe: describe, client: client}, nil
+			h.mu.Lock()
+			h.info = info
+			if h.opts.Controller {
+				h.controller = controllerClient
+				h.runtime = nil
+			} else {
+				h.controller = nil
+				h.runtime = &Runtime{
+					manifest: h.opts.Manifest,
+					describe: &runtimev1.DescribeResponse{
+						Name:           info.name,
+						Version:        info.version,
+						Capabilities:   info.capabilities,
+						HostApiVersion: info.hostAPI,
+					},
+					client: runtimeClient,
+				}
+			}
+			h.mu.Unlock()
+			return conn, info, nil
 		}
 		lastErr = err
 		select {
 		case <-waiter.done:
 			_ = conn.Close()
 			if waiter.err != nil {
-				return nil, nil, fmt.Errorf("%w: process exited before serving: %v", errHandshake, waiter.err)
+				return nil, describeInfo{}, fmt.Errorf("%w: process exited before serving: %v", errHandshake, waiter.err)
 			}
-			return nil, nil, fmt.Errorf("%w: process exited before serving", errHandshake)
+			return nil, describeInfo{}, fmt.Errorf("%w: process exited before serving", errHandshake)
 		case <-ctx.Done():
 			_ = conn.Close()
-			return nil, nil, ctx.Err()
+			return nil, describeInfo{}, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
 			_ = conn.Close()
-			return nil, nil, fmt.Errorf("%w: no Describe answer within %s: %v", errHandshake, h.opts.HandshakeTimeout, lastErr)
+			return nil, describeInfo{}, fmt.Errorf("%w: no Describe answer within %s: %v", errHandshake, h.opts.HandshakeTimeout, lastErr)
 		}
 	}
+}
+
+func (h *Host) describe(ctx context.Context, runtimeClient runtimev1.RuntimeServiceClient, controllerClient controllerv1.ControllerServiceClient) (describeInfo, error) {
+	if h.opts.Controller {
+		describe, err := controllerClient.Describe(ctx, &controllerv1.DescribeRequest{})
+		if err != nil {
+			return describeInfo{}, err
+		}
+		return describeInfo{
+			name:         describe.GetName(),
+			version:      describe.GetVersion(),
+			hostAPI:      describe.GetHostApiVersion(),
+			capabilities: describe.GetCapabilities(),
+		}, nil
+	}
+	describe, err := runtimeClient.Describe(ctx, &runtimev1.DescribeRequest{})
+	if err != nil {
+		return describeInfo{}, err
+	}
+	return describeInfo{
+		name:         describe.GetName(),
+		version:      describe.GetVersion(),
+		hostAPI:      describe.GetHostApiVersion(),
+		capabilities: describe.GetCapabilities(),
+	}, nil
 }
 
 // verify compares what the process says it is with what the manifest says it
 // must be. A capability the binary reports but the manifest does not declare
 // would be a grant the operator never reviewed, so it is refused.
-func (h *Host) verify(describe *runtimev1.DescribeResponse) error {
+func (h *Host) verify(describe describeInfo) error {
 	manifest := h.opts.Manifest
-	if describe.GetName() != manifest.ID {
-		return fmt.Errorf("%w: process reports runtime %q, manifest declares %q", errHandshake, describe.GetName(), manifest.ID)
+	if describe.name != manifest.ID {
+		return fmt.Errorf("%w: process reports %q, manifest declares %q", errHandshake, describe.name, manifest.ID)
 	}
-	if hostAPI := describe.GetHostApiVersion(); hostAPI != "" && hostAPI != extension.HostAPIVersion {
-		return fmt.Errorf("%w: process speaks host API %q, this host speaks %q", errHandshake, hostAPI, extension.HostAPIVersion)
+	if describe.hostAPI != "" && describe.hostAPI != extension.HostAPIVersion {
+		return fmt.Errorf("%w: process speaks host API %q, this host speaks %q", errHandshake, describe.hostAPI, extension.HostAPIVersion)
 	}
 	declared := slices.Clone(manifest.Capabilities)
 	slices.Sort(declared)
-	reported := slices.Clone(describe.GetCapabilities())
+	reported := slices.Clone(describe.capabilities)
 	slices.Sort(reported)
 	for _, capability := range reported {
 		if !slices.Contains(declared, capability) {

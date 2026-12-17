@@ -39,13 +39,16 @@ type ControlPlane struct {
 }
 
 type planeExtension struct {
-	name       string
-	version    string
-	generation int64
-	host       *Host
-	cancel     context.CancelFunc
-	done       chan struct{}
-	stopOnce   sync.Once
+	name              string
+	version           string
+	generation        int64
+	manifest          *extension.Manifest
+	runCtx            context.Context
+	controllerStarted bool
+	host              *Host
+	cancel            context.CancelFunc
+	done              chan struct{}
+	stopOnce          sync.Once
 }
 
 func (p *planeExtension) stop() {
@@ -194,23 +197,30 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 	}
 	c.stopOne(name)
 
-	entry := &planeExtension{name: name, version: version, generation: generation}
+	runCtx, cancel := context.WithCancel(ctx)
+	entry := &planeExtension{name: name, version: version, generation: generation, manifest: manifest, runCtx: runCtx}
 	extensionHost, err := New(Options{
 		PackageDir:       c.Store.VersionDir(name, version),
 		Manifest:         manifest,
 		SocketDir:        c.SocketDir,
 		Logger:           c.Logger,
+		Controller:       len(manifest.Resources) > 0,
 		HandshakeTimeout: c.HandshakeTimeout,
 		StopTimeout:      c.StopTimeout,
 		RestartBaseDelay: c.RestartBaseDelay,
 		RestartMaxDelay:  c.RestartMaxDelay,
-		OnStatus:         func(status Status) { c.recordStatus(ctx, entry, status) },
+		OnStatus: func(status Status) {
+			c.recordStatus(ctx, entry, status)
+			if status.Phase == v1alpha1.ExtensionPhaseRunning {
+				c.startController(entry)
+			}
+		},
 	})
 	if err != nil {
+		cancel()
 		c.degrade(ctx, name, generation, "StartFailed", err)
 		return
 	}
-	runCtx, cancel := context.WithCancel(ctx)
 	entry.host = extensionHost
 	entry.cancel = cancel
 	entry.done = make(chan struct{})
@@ -225,6 +235,44 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 			c.Logger.Warn("control-plane extension host ended", zap.String("extension", name), zap.Error(err))
 		}
 	}()
+}
+
+// startController begins the reconcile loop for a controller extension once
+// its process has passed the handshake: it watches the kinds the manifest
+// declares and applies the writes the extension answers, within the kinds
+// and the resources.write grant the manifest carries.
+func (c *ControlPlane) startController(entry *planeExtension) {
+	if len(entry.manifest.Resources) == 0 {
+		return
+	}
+	c.mu.Lock()
+	if entry.controllerStarted || c.running[entry.name] != entry {
+		c.mu.Unlock()
+		return
+	}
+	entry.controllerStarted = true
+	c.mu.Unlock()
+	client, ok := entry.host.Controller()
+	if !ok {
+		return
+	}
+	allowed := map[string]bool{}
+	for _, block := range entry.manifest.Resources {
+		if kind, err := c.Resources.Registry().ByResource(block.Group, block.Version, block.Plural); err == nil {
+			allowed[kind.Kind] = true
+		}
+	}
+	for _, write := range entry.manifest.Writes {
+		allowed[write] = true
+	}
+	loop := &controllerLoop{
+		resources:    c.Resources,
+		manifest:     entry.manifest,
+		client:       client,
+		allowedKinds: allowed,
+		logger:       c.Logger,
+	}
+	go loop.run(entry.runCtx)
 }
 
 // recordStatus writes a host transition back to the Extension object, unless

@@ -42,6 +42,14 @@ Kinds defined at runtime.
   takes the highest version per id, registers it under the manifest id
   (superseding a built-in runtime of the same name), and starts its host;
   the node reports the runtime name in `status.agent.runtimes`.
+- Controller extensions: `proto/territory/controller/v1` (`ControllerService`
+  with `Describe` and `Reconcile`), a controller loop in the control-plane
+  supervisor that watches the kinds an extension's `resource` blocks declare,
+  calls `Reconcile` one object change at a time and applies the answered writes
+  (`APPLY` create-or-update, `UPDATE_STATUS`, `DELETE`). Writes are refused
+  without the `resources.write` grant and for kinds the manifest does not
+  declare; `writes = ["Kind"]` in `extension.hcl` grants extra kinds; `requeue`
+  retries after a second.
 - Runtime extensions as processes: `internal/runtimehost` serves a
   `runtime.Runtime` over the extension socket (the mirror of the host's gRPC
   client), and `cmd/territory-runtime` serves `minecraft.paper` or

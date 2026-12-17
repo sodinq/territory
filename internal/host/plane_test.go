@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,15 +30,16 @@ func planeControlPlane(t *testing.T) (*ControlPlane, *resource.Client, *extensio
 		t.Fatalf("MkdirTemp: %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(socketDir) })
+	resources := resource.NewClient(store)
 	return &ControlPlane{
-		Resources:        resource.NewClient(store),
+		Resources:        resources,
 		Store:            extensionStore,
 		SocketDir:        socketDir,
 		HandshakeTimeout: 5 * time.Second,
 		StopTimeout:      2 * time.Second,
 		RestartBaseDelay: 50 * time.Millisecond,
 		RestartMaxDelay:  200 * time.Millisecond,
-	}, resource.NewClient(store), extensionStore
+	}, resources, extensionStore
 }
 
 func controlPlaneManifestText(id, version, entrypoint string) string {
@@ -52,15 +54,44 @@ extension %q {
 `, id, version, entrypoint, id)
 }
 
+func controlPlaneEntrypoint() string {
+	if filepath.Ext(os.Args[0]) == ".exe" {
+		return "test-ext.exe"
+	}
+	return "test-ext"
+}
+
+func controllerManifestText(id, version, entrypoint string) string {
+	return fmt.Sprintf(`
+extension %q {
+  version      = %q
+  platform     = "control-plane"
+  entrypoint   = %q
+  capabilities = ["controller.proxygroup"]
+  requires     = ["resources.read", "resources.write"]
+  writes       = ["Workload"]
+  resource {
+    group   = "networking.io"
+    version = "v1"
+    kind    = "ProxyGroup"
+    plural  = "proxygroups"
+    scope   = "Cluster"
+  }
+}
+`, id, version, entrypoint)
+}
+
 // installControlPlanePackage writes a package whose entrypoint is a copy of
 // this test binary and records the Extension object that references it.
 func installControlPlanePackage(t *testing.T, resources *resource.Client, store *extension.Store, id, version string) {
 	t.Helper()
-	entrypoint := "test-ext"
-	if filepath.Ext(os.Args[0]) == ".exe" {
-		entrypoint = "test-ext.exe"
-	}
-	manifestSrc := controlPlaneManifestText(id, version, entrypoint)
+	dir := installControlPlanePackageSource(t, resources, store, id, version, controlPlaneManifestText(id, version, controlPlaneEntrypoint()))
+	_ = dir
+}
+
+func installControlPlanePackageSource(t *testing.T, resources *resource.Client, store *extension.Store, id, version, manifestSrc string) string {
+	t.Helper()
+	entrypoint := controlPlaneEntrypoint()
 	manifest, err := extension.DecodeString(extension.ManifestFileName, []byte(manifestSrc))
 	if err != nil {
 		t.Fatalf("decode manifest: %v", err)
@@ -107,6 +138,7 @@ func installControlPlanePackage(t *testing.T, resources *resource.Client, store 
 			ObservedGeneration: object.ObjectMeta.Generation,
 		}},
 	})
+	return committed.Dir
 }
 
 func setExtensionStatus(t *testing.T, resources *resource.Client, object *v1alpha1.Extension, status v1alpha1.ExtensionStatus) {
@@ -228,6 +260,63 @@ func TestControlPlaneStartsAndUpgradesExtensions(t *testing.T) {
 		plane.mu.Lock()
 		defer plane.mu.Unlock()
 		return plane.running[id] == nil
+	})
+}
+
+func TestControlPlaneRunsControllerExtension(t *testing.T) {
+	plane, resources, extensionStore := planeControlPlane(t)
+	definition := &v1alpha1.ResourceDefinition{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindResourceDefinition}}
+	definition.ObjectMeta.Name = "proxygroups.networking.io"
+	definition.Spec = v1alpha1.ResourceDefinitionSpec{
+		Group:             "networking.io",
+		Version:           "v1",
+		Kind:              "ProxyGroup",
+		Plural:            "proxygroups",
+		StatusSubresource: true,
+		Schema:            []byte(`{"type":"object"}`),
+	}
+	if err := resources.Registry().AddDefinition(definition); err != nil {
+		t.Fatalf("AddDefinition: %v", err)
+	}
+
+	const id = "networking.proxy"
+	installControlPlanePackageSource(t, resources, extensionStore, id, "0.1.0",
+		controllerManifestText(id, "0.1.0", controlPlaneEntrypoint()))
+	runPlane(t, plane)
+	waitForPlane(t, "controller extension Running", func() bool {
+		object := getExtension(t, resources, id)
+		return object.Status.Phase == v1alpha1.ExtensionPhaseRunning
+	})
+
+	group := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	group.ObjectMeta.Name = "tennismatch"
+	group.Spec = []byte(`{"members":["alice","bob"]}`)
+	if _, err := resources.Create(t.Context(), group); err != nil {
+		t.Fatalf("create ProxyGroup: %v", err)
+	}
+
+	var workload *v1alpha1.Workload
+	waitForPlane(t, "controller-created Workload", func() bool {
+		snapshot, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "proxy-tennismatch")
+		if err != nil {
+			return false
+		}
+		workload, _ = snapshot.Object.(*v1alpha1.Workload)
+		return workload != nil
+	})
+	if workload.Spec.Runtime != "minecraft.paper" || workload.Spec.Server.MOTD != "2 members" {
+		t.Errorf("workload spec = %+v", workload.Spec)
+	}
+	if len(workload.ObjectMeta.OwnerReferences) != 1 || workload.ObjectMeta.OwnerReferences[0].Kind != "ProxyGroup" || workload.ObjectMeta.OwnerReferences[0].Name != "tennismatch" {
+		t.Errorf("owner references = %+v", workload.ObjectMeta.OwnerReferences)
+	}
+
+	if err := resources.Delete(t.Context(), "proxygroups", "tennismatch", 0); err != nil {
+		t.Fatalf("delete ProxyGroup: %v", err)
+	}
+	waitForPlane(t, "workload removed on ProxyGroup delete", func() bool {
+		_, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "proxy-tennismatch")
+		return errors.Is(err, storage.ErrNotFound)
 	})
 }
 
