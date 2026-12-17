@@ -218,6 +218,16 @@ func run(parent context.Context, opts *options) error {
 		defer grpcServer.Stop()
 	}
 
+	if opts.noAPI {
+		// No API server here to run the watcher; keep this replica's registry
+		// (used by the controllers it leads) in step with the definitions.
+		go func() {
+			if err := api.WatchDefinitions(ctx, resources, logger); err != nil && ctx.Err() == nil {
+				logger.Warn("resource definition watcher stopped", zap.Error(err))
+			}
+		}()
+	}
+
 	if !opts.noAPI {
 		ca, err := loadCA(opts, logger)
 		if err != nil {

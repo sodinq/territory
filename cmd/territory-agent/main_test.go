@@ -15,6 +15,8 @@ func TestAPIServerEndpoint(t *testing.T) {
 		{"derived insecure", "", "cp.example:9444", true, "http://cp.example:9443"},
 		{"control plane without a port", "", "127.0.0.1", true, "http://127.0.0.1:9443"},
 		{"ipv6 control plane", "", "[::1]:9444", true, "http://[::1]:9443"},
+		{"several control planes derive several APIs", "", "cp1:9444, cp2:9544", false, "https://cp1:9443,https://cp2:9443"},
+		{"explicit API list wins", "https://api1:9443,https://api2:9443", "cp1:9444", false, "https://api1:9443,https://api2:9443"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

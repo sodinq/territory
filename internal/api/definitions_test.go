@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/resource"
+	"github.com/sodinq/territory/internal/storage"
 )
 
 const apiProxyGroupSchema = `{
@@ -250,6 +254,67 @@ func TestDefinitionDeleteIsRefusedWhileInstancesExist(t *testing.T) {
 		if group.Name == "networking.io" {
 			t.Errorf("group still discovered after its only definition was deleted: %+v", group)
 		}
+	}
+}
+
+func TestDefinitionsWatchSyncsReplicas(t *testing.T) {
+	store := storage.NewMemStore()
+	t.Cleanup(func() { _ = store.Close() })
+	// Two API servers on one store, each with its own resource client and so
+	// its own kind registry: exactly the two-replica situation.
+	clientA := resource.NewClient(store)
+	clientB := resource.NewClient(store)
+	serverA, err := New(Options{Addr: "127.0.0.1:0", Resources: clientA, Insecure: true})
+	if err != nil {
+		t.Fatalf("New A: %v", err)
+	}
+	serverB, err := New(Options{Addr: "127.0.0.1:0", Resources: clientB, Insecure: true})
+	if err != nil {
+		t.Fatalf("New B: %v", err)
+	}
+	handlerA, handlerB := serverA.Handler(), serverB.Handler()
+	watchCtx, stopWatch := context.WithCancel(t.Context())
+	defer stopWatch()
+	go func() { _ = WatchDefinitions(watchCtx, clientB, nil) }()
+
+	// A writes the definition; B must serve the kind without a restart.
+	if rec := do(t, handlerA, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io", nil)); rec.Code != http.StatusCreated {
+		t.Fatalf("create definition on A = %d: %s", rec.Code, rec.Body.String())
+	}
+	waitFor(t, "replica B to serve the kind", func() bool {
+		return do(t, handlerB, http.MethodGet, "/apis/networking.io/v1", nil).Code == http.StatusOK
+	})
+
+	// Instances written through A are readable through B.
+	group := proxyGroupBody(t, "tennismatch", map[string]any{"members": []string{"alice"}})
+	if rec := do(t, handlerA, http.MethodPost, "/apis/networking.io/v1/proxygroups", group); rec.Code != http.StatusCreated {
+		t.Fatalf("create instance on A = %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec := do(t, handlerB, http.MethodGet, "/apis/networking.io/v1/proxygroups/tennismatch", nil); rec.Code != http.StatusOK {
+		t.Errorf("read instance through B = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Deleting the definition (and its sole instance first) unserves the kind
+	// on B as well.
+	if rec := do(t, handlerA, http.MethodDelete, "/apis/networking.io/v1/proxygroups/tennismatch", nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete instance on A = %d", rec.Code)
+	}
+	if rec := do(t, handlerA, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io", nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete definition on A = %d", rec.Code)
+	}
+	waitFor(t, "replica B to forget the kind", func() bool {
+		return do(t, handlerB, http.MethodGet, "/apis/networking.io/v1", nil).Code == http.StatusNotFound
+	})
+}
+
+func waitFor(t *testing.T, what string, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	goruntime "runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -74,12 +75,16 @@ type Options struct {
 type Agent struct {
 	instanceID string
 	cfg        Config
-	runtimes   *runtime.Registry
-	super      *supervisor.Supervisor
-	log        *zap.Logger
-	now        func() time.Time
-	logs       chan logChunk
-	started    time.Time
+	// endpointIndex cycles the control-plane gRPC endpoints on each attempt;
+	// activeEndpoint is the one the current session is on.
+	endpointIndex  int
+	activeEndpoint string
+	runtimes       *runtime.Registry
+	super          *supervisor.Supervisor
+	log            *zap.Logger
+	now            func() time.Time
+	logs           chan logChunk
+	started        time.Time
 
 	extensionReports chan extensionReport
 	extensionMu      sync.Mutex
@@ -216,7 +221,7 @@ func (a *Agent) Node() *v1alpha1.Node {
 		Region:               a.cfg.Region,
 		Zone:                 a.cfg.Zone,
 		Capacity:             a.Capacity(),
-		Address:              a.cfg.ControlPlane,
+		Address:              a.controlPlaneAddress(),
 		LeaseDurationSeconds: int32(a.cfg.LeaseDuration.Seconds()),
 	}
 	node.Status = v1alpha1.NodeStatus{
@@ -224,6 +229,29 @@ func (a *Agent) Node() *v1alpha1.Node {
 		Agent: a.Info(),
 	}
 	return node
+}
+
+// controlPlaneEndpoints splits the configured addresses; several replicas are
+// given as a comma-separated list and tried in turn, so an agent survives one
+// replica going away.
+func controlPlaneEndpoints(raw string) []string {
+	var endpoints []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			endpoints = append(endpoints, part)
+		}
+	}
+	if len(endpoints) == 0 {
+		return []string{raw}
+	}
+	return endpoints
+}
+
+func (a *Agent) controlPlaneAddress() string {
+	if a.activeEndpoint != "" {
+		return a.activeEndpoint
+	}
+	return controlPlaneEndpoints(a.cfg.ControlPlane)[0]
 }
 
 func (a *Agent) Capacity() v1alpha1.NodeCapacity {

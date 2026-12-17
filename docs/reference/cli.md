@@ -225,17 +225,17 @@ yet. Everything else on the API requires one.
 Not part of `trctl`; shipped as its own binary.
 
 ```
-territory-agent --control-plane <endpoint> [--cert <path>] [--key <path>] [--ca <path>] [--data-dir <path>]
+territory-agent --control-plane <endpoint>[,<endpoint>...] [--cert <path>] [--key <path>] [--ca <path>] [--data-dir <path>]
 ```
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--control-plane` | — (required) | gRPC endpoint of the agent service, e.g. `cp1:9444`. |
+| `--control-plane` | - (required) | Agent service gRPC endpoint(s), e.g. `cp1:9444`; comma-separated replicas are tried in turn on every reconnect. |
 | `--cert`, `--key` | `/etc/territory/pki/agent.crt`, `.key` | Node certificate from `trctl join`. |
 | `--ca` | `/etc/territory/pki/ca.crt` | CA bundle used to verify the control plane. |
 | `--data-dir` | `/var/lib/territory` | Workload directories, artifacts, runtimes. |
 | `--extensions-dir` | `<data-dir>/extensions` | Installed runtime extension packages, laid out as `<id>/<version>/`. |
-| `--api-server` | derived from `--control-plane` (`:9443`) | Control-plane HTTP API for listing and downloading extension packages (env `TERRITORY_SERVER`). |
+| `--api-server` | derived from `--control-plane` (`:9443`) | Control-plane HTTP API endpoint(s) for listing and downloading extension packages, comma-separated for failover (env `TERRITORY_SERVER`). |
 | `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
 | `--labels k=v,...` | — | Node labels; the scheduler uses them. |
 | `--cpu`, `--memory` | detected / unknown | Advertised capacity. |

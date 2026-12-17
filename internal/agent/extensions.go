@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,10 +48,14 @@ type extensionManager struct {
 	dir       string
 	socketDir string
 	store     *extension.Store
-	api       *client.Client
-	log       *zap.Logger
-	runtimes  *runtime.Registry
-	report    func(extensionReport)
+	// apis are the control-plane HTTP endpoints, tried in turn until one
+	// answers; active is the last one that did.
+	apis     []*client.Client
+	apiIndex int
+	active   *client.Client
+	log      *zap.Logger
+	runtimes *runtime.Registry
+	report   func(extensionReport)
 
 	mu      sync.Mutex
 	local   map[string]*runningExtension
@@ -100,22 +105,25 @@ func (a *Agent) StartExtensions(ctx context.Context) (func(), error) {
 	if err := manager.loadLocal(installed); err != nil {
 		return nil, err
 	}
-	if a.cfg.APIServer == "" {
+	apiEndpoints := splitAPIEndpoints(a.cfg.APIServer)
+	if len(apiEndpoints) == 0 {
 		return func() { manager.close() }, nil
 	}
-	apiClient, err := client.New(client.Config{
-		Endpoint:   a.cfg.APIServer,
-		CACertFile: a.cfg.CACertFile,
-		CertFile:   a.cfg.CertFile,
-		KeyFile:    a.cfg.KeyFile,
-		Insecure:   a.cfg.Insecure,
-		Timeout:    30 * time.Second,
-	})
-	if err != nil {
-		manager.close()
-		return nil, fmt.Errorf("agent: extension API client: %w", err)
+	for _, endpoint := range apiEndpoints {
+		apiClient, err := client.New(client.Config{
+			Endpoint:   endpoint,
+			CACertFile: a.cfg.CACertFile,
+			CertFile:   a.cfg.CertFile,
+			KeyFile:    a.cfg.KeyFile,
+			Insecure:   a.cfg.Insecure,
+			Timeout:    30 * time.Second,
+		})
+		if err != nil {
+			manager.close()
+			return nil, fmt.Errorf("agent: extension API client for %s: %w", endpoint, err)
+		}
+		manager.apis = append(manager.apis, apiClient)
 	}
-	manager.api = apiClient
 
 	interval := a.cfg.ExtensionSyncInterval
 	if interval <= 0 {
@@ -203,12 +211,25 @@ type desiredExtension struct {
 // control plane. It runs in the single sync goroutine; close waits for that
 // goroutine before stopping anything, so the two never overlap.
 func (m *extensionManager) Sync(ctx context.Context) error {
-	if m.api == nil {
+	if len(m.apis) == 0 {
 		return nil
 	}
-	list, err := m.api.ListQuery(ctx, "extensions", nil)
-	if err != nil {
-		return fmt.Errorf("list extensions: %w", err)
+	var list *client.List
+	var lastErr error
+	for offset := range m.apis {
+		index := (m.apiIndex + offset) % len(m.apis)
+		candidate := m.apis[index]
+		result, err := candidate.ListQuery(ctx, "extensions", nil)
+		if err == nil {
+			list = result
+			m.apiIndex = index
+			m.active = candidate
+			break
+		}
+		lastErr = err
+	}
+	if list == nil {
+		return fmt.Errorf("list extensions: %w", lastErr)
 	}
 	desired := map[string]desiredExtension{}
 	for _, raw := range list.Items {
@@ -277,7 +298,10 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 // install downloads one package version and writes it to the extensions
 // directory. An identical version already on disk is reused.
 func (m *extensionManager) install(ctx context.Context, id, version string) (host.Installed, error) {
-	pkg, err := m.api.DownloadExtension(ctx, id, version)
+	if m.active == nil {
+		return host.Installed{}, fmt.Errorf("no control-plane API endpoint is reachable")
+	}
+	pkg, err := m.active.DownloadExtension(ctx, id, version)
 	if err != nil {
 		return host.Installed{}, err
 	}
@@ -303,6 +327,18 @@ func (m *extensionManager) install(ctx context.Context, id, version string) (hos
 		return host.Installed{}, err
 	}
 	return host.Installed{Dir: committed.Dir, Manifest: manifest}, nil
+}
+
+// splitAPIEndpoints parses --api-server: one URL, or several separated by
+// commas for failover.
+func splitAPIEndpoints(raw string) []string {
+	var endpoints []string
+	for part := range strings.SplitSeq(raw, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			endpoints = append(endpoints, part)
+		}
+	}
+	return endpoints
 }
 
 // close stops every extension process and waits for them to exit.

@@ -4,6 +4,18 @@
 
 **Works**
 
+- Multi-replica correctness: every API server (and every `--no-api` control
+  plane) runs `api.WatchDefinitions`, a list+watch loop that keeps its kind
+  registry in step with `ResourceDefinition` changes made through any replica;
+  a kind created on one replica is served by all without a restart.
+- Agent failover across replicas: `--control-plane` accepts a comma-separated
+  list of agent gRPC endpoints (sessions cycle through them on each
+  reconnect), and `--api-server` a list of HTTP endpoints (extension listing
+  and package download fail over to the next reachable one).
+- Fixed: an agent session whose stream broke (control plane killed or
+  partitioned) hung forever because the receive loop did not cancel the
+  session — it now ends the session, logs the error and reconnects, moving to
+  the next control-plane endpoint when one is configured.
 - Leader election: `internal/election` (`Elector`, `Drive`, `Single`) with an
   etcd session-lease elector (`clientv3/concurrency`, key
   `/territory/election/control-plane`, 15 s TTL). `territory-server` runs the

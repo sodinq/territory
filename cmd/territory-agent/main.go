@@ -73,8 +73,8 @@ running servers alive while the control plane is unreachable.`,
 	}
 	flags := cmd.Flags()
 	flags.StringVar(&opts.nodeName, "node-name", "", "node identity (default: hostname)")
-	flags.StringVar(&opts.controlPlane, "control-plane", envOr("TERRITORY_CONTROL_PLANE", ""), "control plane endpoint, host:port (env TERRITORY_CONTROL_PLANE)")
-	flags.StringVar(&opts.apiServer, "api-server", envOr("TERRITORY_SERVER", ""), "control plane HTTP API for downloading extension packages (default: derived from --control-plane)")
+	flags.StringVar(&opts.controlPlane, "control-plane", envOr("TERRITORY_CONTROL_PLANE", ""), "control plane agent gRPC endpoint(s), host:port; comma-separated for failover (env TERRITORY_CONTROL_PLANE)")
+	flags.StringVar(&opts.apiServer, "api-server", envOr("TERRITORY_SERVER", ""), "control plane HTTP API endpoint(s) for extension packages, comma-separated for failover (default: derived from --control-plane)")
 	flags.StringVar(&opts.dataDir, "data-dir", agentpkg.DefaultDataDir, "data directory for workloads, artifacts and runtimes")
 	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory holding installed runtime extension packages (default <data-dir>/extensions)")
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
@@ -178,15 +178,23 @@ func apiServerEndpoint(explicit, controlPlane string, insecure bool) string {
 	if explicit != "" {
 		return explicit
 	}
-	host := controlPlane
-	if splitHost, _, err := net.SplitHostPort(controlPlane); err == nil {
-		host = splitHost
-	}
 	scheme := "https"
 	if insecure {
 		scheme = "http"
 	}
-	return scheme + "://" + net.JoinHostPort(host, "9443")
+	var derived []string
+	for part := range strings.SplitSeq(controlPlane, ",") {
+		endpoint := strings.TrimSpace(part)
+		if endpoint == "" {
+			continue
+		}
+		host := endpoint
+		if splitHost, _, err := net.SplitHostPort(endpoint); err == nil {
+			host = splitHost
+		}
+		derived = append(derived, scheme+"://"+net.JoinHostPort(host, "9443"))
+	}
+	return strings.Join(derived, ",")
 }
 
 func parseLabels(values []string) (map[string]string, error) {

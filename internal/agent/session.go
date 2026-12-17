@@ -27,9 +27,11 @@ const (
 	maxReconnectDelay = 60 * time.Second
 )
 
-// runSession holds one connection to the control plane until it breaks.
-func (a *Agent) runSession(ctx context.Context) error {
-	connection, err := a.dial()
+// runSession holds one connection to one control-plane replica until it
+// breaks.
+func (a *Agent) runSession(ctx context.Context, endpoint string) error {
+	a.activeEndpoint = endpoint
+	connection, err := a.dial(endpoint)
 	if err != nil {
 		return err
 	}
@@ -58,14 +60,27 @@ func (a *Agent) runSession(ctx context.Context) error {
 	go a.reportStatus(sessionCtx, stream)
 	go a.forwardLogs(sessionCtx, stream)
 	go a.forwardExtensionReports(sessionCtx, stream)
-	go a.consume(sessionCtx, stream)
+	// The receive loop sees a lost replica first: its exit ends the session,
+	// and run() reconnects (to the next replica when several are configured).
+	streamErr := make(chan error, 1)
+	go func() {
+		streamErr <- a.consume(sessionCtx, stream)
+		cancel()
+	}()
 
 	<-sessionCtx.Done()
+	select {
+	case err := <-streamErr:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return err
+		}
+	default:
+	}
 	return sessionCtx.Err()
 }
 
 // dial opens the gRPC connection, with mTLS unless the agent runs insecure.
-func (a *Agent) dial() (*grpc.ClientConn, error) {
+func (a *Agent) dial(endpoint string) (*grpc.ClientConn, error) {
 	options := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:                30 * time.Second,
@@ -82,9 +97,9 @@ func (a *Agent) dial() (*grpc.ClientConn, error) {
 		}
 		options = append(options, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
 	}
-	connection, err := grpc.NewClient(a.cfg.ControlPlane, options...)
+	connection, err := grpc.NewClient(endpoint, options...)
 	if err != nil {
-		return nil, fmt.Errorf("agent: dial %s: %w", a.cfg.ControlPlane, err)
+		return nil, fmt.Errorf("agent: dial %s: %w", endpoint, err)
 	}
 	return connection, nil
 }
@@ -167,11 +182,14 @@ func (a *Agent) heartbeat(ctx context.Context, stream agentv1.AgentService_Conne
 }
 
 // consume applies desired state and reports what happened.
-func (a *Agent) consume(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
+func (a *Agent) consume(ctx context.Context, stream agentv1.AgentService_ConnectClient) error {
 	for {
 		message, err := stream.Recv()
 		if err != nil {
-			return
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("session stream: %w", err)
 		}
 		switch payload := message.Message.(type) {
 		case *agentv1.ControlPlaneMessage_AllocationUpdate:
@@ -338,8 +356,11 @@ func allocationPhase(state supervisor.State) v1alpha1.AllocationPhase {
 // a control plane restart does not bring every agent back at once.
 func (a *Agent) run(ctx context.Context) error {
 	delay := minReconnectDelay
+	endpoints := controlPlaneEndpoints(a.cfg.ControlPlane)
 	for {
-		err := a.runSession(ctx)
+		endpoint := endpoints[a.endpointIndex]
+		a.endpointIndex = (a.endpointIndex + 1) % len(endpoints)
+		err := a.runSession(ctx, endpoint)
 		if ctx.Err() != nil {
 			return nil
 		}

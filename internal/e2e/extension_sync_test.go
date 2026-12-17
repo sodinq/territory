@@ -308,3 +308,70 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 		return os.IsNotExist(err)
 	})
 }
+
+func TestAgentExtensionSyncFailsOverBetweenAPIServers(t *testing.T) {
+	store := storage.NewMemStore()
+	t.Cleanup(func() { _ = store.Close() })
+	controlStore, err := extension.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("extension.NewStore: %v", err)
+	}
+	server, err := api.New(api.Options{
+		Addr:       "127.0.0.1:0",
+		Resources:  resource.NewClient(store),
+		Insecure:   true,
+		Extensions: controlStore,
+	})
+	if err != nil {
+		t.Fatalf("api.New: %v", err)
+	}
+	live := httptest.NewServer(server.Handler())
+	t.Cleanup(live.Close)
+	dead := httptest.NewServer(server.Handler())
+	deadURL := dead.URL
+	dead.Close()
+
+	apiClient, err := client.New(client.Config{Endpoint: live.URL, Insecure: true, Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatalf("client.New: %v", err)
+	}
+	source := t.TempDir()
+	pkg := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
+	uploadSyncTestPackage(t, apiClient, pkg, "minecraft.test")
+
+	dataDir := shortTempDir(t, "ag")
+	runtimes := agentruntime.NewRegistry()
+	node, err := agent.New(agent.Config{
+		NodeName:              "node-01",
+		ControlPlane:          "127.0.0.1:1",
+		APIServer:             deadURL + "," + live.URL,
+		DataDir:               dataDir,
+		Insecure:              true,
+		ExtensionSyncInterval: 50 * time.Millisecond,
+	}, agent.Options{Runtimes: runtimes, Logger: zap.NewNop()})
+	if err != nil {
+		t.Fatalf("agent.New: %v", err)
+	}
+	stop, err := node.StartExtensions(t.Context())
+	if err != nil {
+		t.Fatalf("StartExtensions: %v", err)
+	}
+	t.Cleanup(stop)
+
+	allocation := &v1alpha1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+	request := agentruntime.PrepareRequest{
+		Allocation:  allocation,
+		WorkDir:     filepath.Join(t.TempDir(), "work"),
+		ArtifactDir: filepath.Join(t.TempDir(), "artifacts"),
+		RuntimeDir:  filepath.Join(t.TempDir(), "runtimes"),
+	}
+	waitForCondition(t, "extension served via the second API endpoint", func() bool {
+		registered, err := runtimes.Get("minecraft.test")
+		if err != nil || registered.Version() != "0.1.0" {
+			return false
+		}
+		_, err = registered.Prepare(t.Context(), request)
+		return err == nil
+	})
+}

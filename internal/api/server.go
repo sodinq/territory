@@ -134,6 +134,15 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) Registry() *prometheus.Registry { return s.registry }
 
 func (s *Server) Run(ctx context.Context) error {
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	// Every replica follows the definitions: a kind created through another
+	// replica must be served here too.
+	go func() {
+		if err := WatchDefinitions(watchCtx, s.opts.Resources, s.log); err != nil && watchCtx.Err() == nil {
+			s.log.Warn("resource definition watcher stopped", zap.Error(err))
+		}
+	}()
 	handler := s.Handler()
 	httpServer := &http.Server{
 		Addr:              s.opts.Addr,
