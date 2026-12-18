@@ -4,13 +4,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 var defaults = BackoffDefaults{Base: 5 * time.Second, Max: 5 * time.Minute}
 
 func TestRestartDelayBacksOffExponentially(t *testing.T) {
-	policy := v1alpha1.RestartPolicy{Policy: v1alpha1.RestartAlways}
+	policy := v1.RestartPolicy{Policy: v1.RestartAlways}
 	want := []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 40 * time.Second}
 	for attempts := int32(0); attempts < int32(len(want)); attempts++ {
 		delay, allowed := RestartDelay(policy, attempts, defaults)
@@ -24,8 +24,8 @@ func TestRestartDelayBacksOffExponentially(t *testing.T) {
 }
 
 func TestRestartDelayHonoursCap(t *testing.T) {
-	policy := v1alpha1.RestartPolicy{
-		Policy:            v1alpha1.RestartAlways,
+	policy := v1.RestartPolicy{
+		Policy:            v1.RestartAlways,
 		BackoffSeconds:    2,
 		MaxBackoffSeconds: 10,
 	}
@@ -39,7 +39,7 @@ func TestRestartDelayHonoursCap(t *testing.T) {
 }
 
 func TestRestartDelayGivesUp(t *testing.T) {
-	policy := v1alpha1.RestartPolicy{Policy: v1alpha1.RestartAlways, MaxAttempts: 3}
+	policy := v1.RestartPolicy{Policy: v1.RestartAlways, MaxAttempts: 3}
 	if _, allowed := RestartDelay(policy, 2, defaults); !allowed {
 		t.Error("attempt 2 of 3 should be allowed")
 	}
@@ -49,7 +49,7 @@ func TestRestartDelayGivesUp(t *testing.T) {
 }
 
 func TestRestartDelayNeverPolicy(t *testing.T) {
-	policy := v1alpha1.RestartPolicy{Policy: v1alpha1.RestartNever}
+	policy := v1.RestartPolicy{Policy: v1.RestartNever}
 	if _, allowed := RestartDelay(policy, 0, defaults); allowed {
 		t.Error("RestartNever must not schedule a restart")
 	}
@@ -57,16 +57,16 @@ func TestRestartDelayNeverPolicy(t *testing.T) {
 
 func TestShouldRestart(t *testing.T) {
 	tests := []struct {
-		policy   v1alpha1.RestartPolicyType
+		policy   v1.RestartPolicyType
 		exitCode int32
 		want     bool
 	}{
-		{v1alpha1.RestartAlways, 0, true},
-		{v1alpha1.RestartAlways, 1, true},
-		{v1alpha1.RestartOnFailure, 0, false},
-		{v1alpha1.RestartOnFailure, 137, true},
-		{v1alpha1.RestartNever, 0, false},
-		{v1alpha1.RestartNever, 1, false},
+		{v1.RestartAlways, 0, true},
+		{v1.RestartAlways, 1, true},
+		{v1.RestartOnFailure, 0, false},
+		{v1.RestartOnFailure, 137, true},
+		{v1.RestartNever, 0, false},
+		{v1.RestartNever, 1, false},
 		{"", 1, true}, // unset means the default policy, Always
 	}
 	for _, tc := range tests {
@@ -83,7 +83,7 @@ func TestNewRequiresRuntimesAndDataDir(t *testing.T) {
 }
 
 func TestDeadDefaultsBackoffIsUsable(t *testing.T) {
-	delay, allowed := RestartDelay(v1alpha1.RestartPolicy{}, 0, BackoffDefaults{})
+	delay, allowed := RestartDelay(v1.RestartPolicy{}, 0, BackoffDefaults{})
 	if !allowed || delay != DefaultRestartBackoff {
 		t.Errorf("delay = %s (allowed=%v), want %s", delay, allowed, DefaultRestartBackoff)
 	}

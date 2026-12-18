@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/bootstrap"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
@@ -44,17 +44,17 @@ func newJoinFixture(t *testing.T) *joinFixture {
 }
 
 // issueToken stores a BootstrapToken and returns its plaintext.
-func (f *joinFixture) issueToken(t *testing.T, mutate func(*v1alpha1.BootstrapToken)) string {
+func (f *joinFixture) issueToken(t *testing.T, mutate func(*v1.BootstrapToken)) string {
 	t.Helper()
 	plaintext, name, hash, err := bootstrap.New()
 	if err != nil {
 		t.Fatalf("bootstrap.New: %v", err)
 	}
-	token := &v1alpha1.BootstrapToken{}
+	token := &v1.BootstrapToken{}
 	token.ObjectMeta.Name = name
 	token.Spec.TokenHash = hash
-	token.Spec.Usages = []v1alpha1.BootstrapTokenUsage{v1alpha1.UsageJoinAgent}
-	token.Spec.ExpiresAt = v1alpha1.NewTimestamp(time.Now().Add(time.Hour))
+	token.Spec.Usages = []v1.BootstrapTokenUsage{v1.UsageJoinAgent}
+	token.Spec.ExpiresAt = v1.NewTimestamp(time.Now().Add(time.Hour))
 	if mutate != nil {
 		mutate(token)
 	}
@@ -99,11 +99,11 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 		t.Errorf("groups = %v", identity.Groups)
 	}
 
-	node, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-01")
+	node, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("node was not registered: %v", err)
 	}
-	registered := node.Object.(*v1alpha1.Node)
+	registered := node.Object.(*v1.Node)
 	if registered.ObjectMeta.Labels["region"] != "cn" {
 		t.Errorf("labels = %v", registered.ObjectMeta.Labels)
 	}
@@ -111,11 +111,11 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 		t.Errorf("region = %q", registered.Spec.Region)
 	}
 
-	used, err := f.client.Get(t.Context(), v1alpha1.KindBootstrapToken, strings.Split(token, ".")[0])
+	used, err := f.client.Get(t.Context(), v1.KindBootstrapToken, strings.Split(token, ".")[0])
 	if err != nil {
 		t.Fatalf("token: %v", err)
 	}
-	if uses := used.Object.(*v1alpha1.BootstrapToken).Status.Uses; uses != 1 {
+	if uses := used.Object.(*v1.BootstrapToken).Status.Uses; uses != 1 {
 		t.Errorf("uses = %d, want 1", uses)
 	}
 }
@@ -123,7 +123,7 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 func TestJoinRejectsBadTokens(t *testing.T) {
 	tests := []struct {
 		name   string
-		mutate func(*v1alpha1.BootstrapToken)
+		mutate func(*v1.BootstrapToken)
 		token  func(string) string
 		body   string
 		want   int
@@ -142,21 +142,21 @@ func TestJoinRejectsBadTokens(t *testing.T) {
 		},
 		{
 			name: "expired",
-			mutate: func(tok *v1alpha1.BootstrapToken) {
-				tok.Spec.ExpiresAt = v1alpha1.NewTimestamp(time.Now().Add(-time.Minute))
+			mutate: func(tok *v1.BootstrapToken) {
+				tok.Spec.ExpiresAt = v1.NewTimestamp(time.Now().Add(-time.Minute))
 			},
 			body: `{"token":"%s","nodeName":"node-01"}`,
 			want: http.StatusUnauthorized,
 		},
 		{
 			name:   "revoked",
-			mutate: func(tok *v1alpha1.BootstrapToken) { tok.Spec.Revoked = true },
+			mutate: func(tok *v1.BootstrapToken) { tok.Spec.Revoked = true },
 			body:   `{"token":"%s","nodeName":"node-01"}`,
 			want:   http.StatusUnauthorized,
 		},
 		{
 			name:   "bound to another node",
-			mutate: func(tok *v1alpha1.BootstrapToken) { tok.Spec.NodeName = "node-02" },
+			mutate: func(tok *v1.BootstrapToken) { tok.Spec.NodeName = "node-02" },
 			body:   `{"token":"%s","nodeName":"node-01"}`,
 			want:   http.StatusUnauthorized,
 		},
@@ -184,7 +184,7 @@ func TestJoinRejectsBadTokens(t *testing.T) {
 			if recorder.Code != tc.want {
 				t.Fatalf("join = %d, want %d: %s", recorder.Code, tc.want, recorder.Body.String())
 			}
-			if _, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-01"); err == nil {
+			if _, err := f.client.Get(t.Context(), v1.KindNode, "node-01"); err == nil {
 				t.Error("a rejected join registered a node")
 			}
 		})

@@ -1,0 +1,20 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "kind": "Workload",
+  "metadata": {
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "generation": 1,
+    "name": "survival",
+    "resourceVersion": 43,
+    "uid": "uid-survival"
+  },
+  "status": {
+    "allocations": [
+      "survival-0"
+    ],
+    "observedGeneration": 1,
+    "phase": "Running",
+    "readyReplicas": 1,
+    "replicas": 1
+  }
+}

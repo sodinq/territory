@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -107,17 +107,17 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("install = %d: %s", rec.Code, rec.Body.String())
 	}
-	installed := decodeBodyInto[v1alpha1.Extension](t, rec.Body.Bytes())
-	if installed.Spec.Version != "0.1.0" || installed.Spec.Platform != v1alpha1.PlatformAgent || installed.Spec.ExecutablePath != "test-ext" || installed.Spec.Checksum == "" {
+	installed := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
+	if installed.Spec.Version != "0.1.0" || installed.Spec.Platform != v1.PlatformAgent || installed.Spec.ExecutablePath != "test-ext" || installed.Spec.Checksum == "" {
 		t.Errorf("installed spec = %+v", installed.Spec)
 	}
 	if installed.Spec.Manifest == nil || installed.Spec.Manifest.ID != "minecraft.test" || len(installed.Spec.Capabilities) != 1 {
 		t.Errorf("installed manifest = %+v", installed.Spec.Manifest)
 	}
-	if installed.Status.Phase != v1alpha1.ExtensionPhaseInstalled || installed.Status.ObservedGeneration != installed.ObjectMeta.Generation {
+	if installed.Status.Phase != v1.ExtensionPhaseInstalled || installed.Status.ObservedGeneration != installed.ObjectMeta.Generation {
 		t.Errorf("installed status = %+v", installed.Status)
 	}
-	if len(installed.Status.Conditions) != 1 || installed.Status.Conditions[0].Type != v1alpha1.ConditionReady || installed.Status.Conditions[0].Reason != "Installed" {
+	if len(installed.Status.Conditions) != 1 || installed.Status.Conditions[0].Type != v1.ConditionReady || installed.Status.Conditions[0].Reason != "Installed" {
 		t.Errorf("installed conditions = %+v", installed.Status.Conditions)
 	}
 	for _, name := range []string{"test-ext", "extension.hcl"} {
@@ -137,7 +137,7 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("re-install = %d: %s", rec.Code, rec.Body.String())
 	}
-	again := decodeBodyInto[v1alpha1.Extension](t, rec.Body.Bytes())
+	again := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
 	if again.ObjectMeta.Generation != installed.ObjectMeta.Generation {
 		t.Errorf("generation changed on an identical re-install: %d -> %d", installed.ObjectMeta.Generation, again.ObjectMeta.Generation)
 	}
@@ -149,7 +149,7 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("upgrade = %d: %s", rec.Code, rec.Body.String())
 	}
-	upgraded := decodeBodyInto[v1alpha1.Extension](t, rec.Body.Bytes())
+	upgraded := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
 	if upgraded.Spec.Version != "0.2.0" || upgraded.ObjectMeta.Generation != 2 {
 		t.Errorf("upgraded = version %s generation %d", upgraded.Spec.Version, upgraded.ObjectMeta.Generation)
 	}
@@ -169,7 +169,7 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("rollback = %d: %s", rec.Code, rec.Body.String())
 	}
-	rolledBack := decodeBodyInto[v1alpha1.Extension](t, rec.Body.Bytes())
+	rolledBack := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
 	if rolledBack.Spec.Version != "0.1.0" {
 		t.Errorf("rollback version = %s", rolledBack.Spec.Version)
 	}
@@ -380,7 +380,7 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 		t.Fatalf("install = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	workload := &v1alpha1.Workload{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindWorkload}}
+	workload := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	workload.ObjectMeta.Name = "uses-runtime"
 	workload.Spec.Runtime = "minecraft.test"
 	workload.Spec.Replicas = 1
@@ -406,18 +406,18 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	}
 
 	// A workload requiring the extension by name blocks deletion too.
-	requiring := &v1alpha1.Workload{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindWorkload}}
+	requiring := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	requiring.ObjectMeta.Name = "requires-ext"
 	requiring.Spec.Runtime = "minecraft.paper"
 	requiring.Spec.Replicas = 1
 	requiring.Spec.Server.Version = "1.21.11"
-	requiring.Spec.Extensions = map[string]v1alpha1.ExtensionRequirement{"minecraft.test": {Version: "0.1.0"}}
+	requiring.Spec.Extensions = map[string]v1.ExtensionRequirement{"minecraft.test": {Version: "0.1.0"}}
 	body, _ = json.Marshal(requiring)
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/workloads", body); rec.Code != http.StatusCreated {
 		t.Fatalf("create requiring workload = %d: %s", rec.Code, rec.Body.String())
 	}
 	// A resource definition owned by the extension blocks deletion too.
-	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1alpha1.ResourceDefinitionSpec) {
+	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1.ResourceDefinitionSpec) {
 		spec.OwnerExtension = "minecraft.test"
 	})); rec.Code != http.StatusCreated {
 		t.Fatalf("create definition = %d: %s", rec.Code, rec.Body.String())

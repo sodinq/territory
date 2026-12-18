@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -23,9 +23,9 @@ const proxyGroupSchema = `{
 func dynamicClient(t *testing.T) *Client {
 	t.Helper()
 	kinds := registry.New()
-	definition := &v1alpha1.ResourceDefinition{}
+	definition := &v1.ResourceDefinition{}
 	definition.Name = "proxygroups.networking.io.github.sodinq.territory"
-	definition.Spec = v1alpha1.ResourceDefinitionSpec{
+	definition.Spec = v1.ResourceDefinitionSpec{
 		Group:             "networking.io.github.sodinq.territory",
 		Version:           "v1",
 		Kind:              "ProxyGroup",
@@ -41,8 +41,8 @@ func dynamicClient(t *testing.T) *Client {
 	return NewClient(store).WithRegistry(kinds)
 }
 
-func proxyGroup(name, spec string) *v1alpha1.Unstructured {
-	object := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
+func proxyGroup(name, spec string) *v1.Unstructured {
+	object := v1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	object.ObjectMeta.Name = name
 	object.Spec = []byte(spec)
 	return object
@@ -59,7 +59,7 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 	if created.Meta().Generation != 1 {
 		t.Errorf("Generation = %d, want 1", created.Meta().Generation)
 	}
-	object := created.Object.(*v1alpha1.Unstructured)
+	object := created.Object.(*v1.Unstructured)
 	for _, want := range []string{`"x-custom":"kept"`, `"members":["alice","bob"]`} {
 		if !strings.Contains(string(object.Spec), want) {
 			t.Errorf("spec = %s, want it to keep %s", object.Spec, want)
@@ -78,7 +78,7 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	fetchedObject := fetched.Object.(*v1alpha1.Unstructured)
+	fetchedObject := fetched.Object.(*v1.Unstructured)
 	if fetchedObject.GetTypeMeta().APIVersion != "networking.io.github.sodinq.territory/v1" || fetchedObject.GetTypeMeta().Kind != "ProxyGroup" {
 		t.Errorf("TypeMeta = %+v", fetchedObject.GetTypeMeta())
 	}
@@ -120,7 +120,7 @@ func TestDynamicKindStatusSubresource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	object := created.Object.(*v1alpha1.Unstructured)
+	object := created.Object.(*v1.Unstructured)
 	if err := object.SetStatusJSON([]byte(`{"ready":true}`)); err != nil {
 		t.Fatalf("SetStatusJSON: %v", err)
 	}
@@ -131,14 +131,14 @@ func TestDynamicKindStatusSubresource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	status := string(fetched.Object.(*v1alpha1.Unstructured).Status)
+	status := string(fetched.Object.(*v1.Unstructured).Status)
 	if status != `{"ready":true}` {
 		t.Errorf("status = %s", status)
 	}
 	if fetched.StatusRevision == 0 {
 		t.Error("StatusRevision is 0 after a status write")
 	}
-	if string(fetched.Object.(*v1alpha1.Unstructured).Spec) == "" {
+	if string(fetched.Object.(*v1.Unstructured).Spec) == "" {
 		t.Error("spec was lost on status read")
 	}
 }

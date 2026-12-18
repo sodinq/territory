@@ -14,7 +14,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/client"
 	"github.com/sodinq/territory/internal/extension"
@@ -238,14 +238,14 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 				Name string `json:"name"`
 			} `json:"metadata"`
 			Spec struct {
-				Version  string                     `json:"version"`
-				Platform v1alpha1.ExtensionPlatform `json:"platform"`
+				Version  string               `json:"version"`
+				Platform v1.ExtensionPlatform `json:"platform"`
 			} `json:"spec"`
 		}
 		if err := json.Unmarshal(raw, &object); err != nil {
 			continue
 		}
-		if object.Spec.Platform != v1alpha1.PlatformAgent || object.Metadata.Name == "" || object.Spec.Version == "" {
+		if object.Spec.Platform != v1.PlatformAgent || object.Metadata.Name == "" || object.Spec.Version == "" {
 			continue
 		}
 		desired[object.Metadata.Name] = desiredExtension{id: object.Metadata.Name, version: object.Spec.Version}
@@ -408,7 +408,7 @@ func (m *extensionManager) statusLogger(id, version string) func(host.Status) {
 		if status.Version != "" {
 			fields = append(fields, zap.String("version", status.Version))
 		}
-		if status.Phase == v1alpha1.ExtensionPhaseDegraded || status.Phase == v1alpha1.ExtensionPhaseFailed {
+		if status.Phase == v1.ExtensionPhaseDegraded || status.Phase == v1.ExtensionPhaseFailed {
 			m.log.Warn("extension status", fields...)
 			return
 		}

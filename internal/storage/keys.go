@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 const RootPrefix = "/territory"
@@ -85,7 +85,7 @@ func KeyIn(prefix, name string, section Section) (string, error) {
 	if !strings.HasSuffix(prefix, "/") {
 		return "", fmt.Errorf("storage: prefix %q must end with /", prefix)
 	}
-	if err := v1alpha1.ValidateName(name); err != nil {
+	if err := v1.ValidateName(name); err != nil {
 		return "", fmt.Errorf("storage: %w", err)
 	}
 	if section == SectionObject {
@@ -109,7 +109,7 @@ func PrefixFor(kind string, section Section) (string, error) {
 	if _, err := checkSection(section); err != nil {
 		return "", err
 	}
-	info, err := v1alpha1.LookupKind(kind)
+	info, err := v1.LookupKind(kind)
 	if err != nil {
 		return "", fmt.Errorf("storage: %w", err)
 	}

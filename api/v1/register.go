@@ -1,4 +1,4 @@
-package v1alpha1
+package v1
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 
 const (
 	GroupName    = "io.github.sodinq.territory"
-	Version      = "v1alpha1"
+	Version      = "v1"
 	GroupVersion = GroupName + "/" + Version
 )
 

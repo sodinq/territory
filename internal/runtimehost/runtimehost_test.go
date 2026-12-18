@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
@@ -124,9 +124,9 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 		t.Errorf("capabilities = %v", describe.GetCapabilities())
 	}
 
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
-	allocation.Spec = v1alpha1.AllocationSpec{Runtime: "minecraft.stub", WorkloadName: "survival", NodeName: "node-01"}
+	allocation.Spec = v1.AllocationSpec{Runtime: "minecraft.stub", WorkloadName: "survival", NodeName: "node-01"}
 	allocationJSON, err := json.Marshal(allocation)
 	if err != nil {
 		t.Fatalf("marshal allocation: %v", err)

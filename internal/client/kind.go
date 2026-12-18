@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -31,7 +32,10 @@ func (k Kind) Path() string {
 }
 
 type discoveryGroup struct {
-	Name     string `json:"name"`
+	Name             string `json:"name"`
+	PreferredVersion struct {
+		Version string `json:"version"`
+	} `json:"preferredVersion"`
 	Versions []struct {
 		Version string `json:"version"`
 	} `json:"versions"`
@@ -100,8 +104,28 @@ func (c *Client) loadDiscoveryLocked(ctx context.Context) error {
 	}
 	kinds := map[string]Kind{}
 	var list []Kind
+	seenGroupResources := map[string]bool{}
 	for _, group := range groups.Groups {
-		for _, version := range group.Versions {
+		versions := append([]struct {
+			Version string `json:"version"`
+		}(nil), group.Versions...)
+		if preferred := group.PreferredVersion.Version; preferred != "" {
+			// The preferred version goes first so its aliases win and kinds
+			// are listed once, even while a deprecated version is served.
+			slices.SortStableFunc(versions, func(a, b struct {
+				Version string `json:"version"`
+			}) int {
+				switch {
+				case a.Version == preferred:
+					return -1
+				case b.Version == preferred:
+					return 1
+				default:
+					return 0
+				}
+			})
+		}
+		for _, version := range versions {
 			body, err := c.do(ctx, http.MethodGet, "/apis/"+group.Name+"/"+version.Version, nil)
 			if err != nil {
 				return err
@@ -125,7 +149,11 @@ func (c *Client) loadDiscoveryLocked(ctx context.Context) error {
 					Namespaced:        resource.Namespaced,
 					StatusSubresource: resource.StatusSubresource,
 				}
-				list = append(list, kind)
+				resourceKey := kind.Group + "/" + kind.Plural
+				if !seenGroupResources[resourceKey] {
+					seenGroupResources[resourceKey] = true
+					list = append(list, kind)
+				}
 				for _, alias := range kindAliases(kind) {
 					if _, exists := kinds[alias]; !exists {
 						kinds[alias] = kind

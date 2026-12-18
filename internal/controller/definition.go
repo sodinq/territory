@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -39,7 +39,7 @@ func NewDefinitionReconciler(client *resource.Client) *DefinitionReconciler {
 func (d *DefinitionReconciler) Name() string { return "resourcedefinition" }
 
 func (d *DefinitionReconciler) Watches() []Watch {
-	return []Watch{{Kind: v1alpha1.KindResourceDefinition, Section: storage.SectionObject}}
+	return []Watch{{Kind: v1.KindResourceDefinition, Section: storage.SectionObject}}
 }
 
 func (d *DefinitionReconciler) resyncInterval() time.Duration {
@@ -50,7 +50,7 @@ func (d *DefinitionReconciler) resyncInterval() time.Duration {
 }
 
 func (d *DefinitionReconciler) Reconcile(ctx context.Context, req Request) (Result, error) {
-	snapshot, err := d.Resources.Get(ctx, v1alpha1.KindResourceDefinition, req.Name)
+	snapshot, err := d.Resources.Get(ctx, v1.KindResourceDefinition, req.Name)
 	if errors.Is(err, storage.ErrNotFound) {
 		// The object is gone: make sure the shared registry no longer serves
 		// its kind (covers a crash between the storage delete and this pass).
@@ -60,7 +60,7 @@ func (d *DefinitionReconciler) Reconcile(ctx context.Context, req Request) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	definition, ok := snapshot.Object.(*v1alpha1.ResourceDefinition)
+	definition, ok := snapshot.Object.(*v1.ResourceDefinition)
 	if !ok {
 		return Result{}, nil
 	}
@@ -82,10 +82,10 @@ func (d *DefinitionReconciler) Reconcile(ctx context.Context, req Request) (Resu
 		if err != nil {
 			return Result{}, err
 		}
-		definition = updated.Object.(*v1alpha1.ResourceDefinition)
+		definition = updated.Object.(*v1.ResourceDefinition)
 	}
 
-	if definition.Status.Phase == v1alpha1.DefinitionPhaseTerminating {
+	if definition.Status.Phase == v1.DefinitionPhaseTerminating {
 		return Result{RequeueAfter: interval}, nil
 	}
 	if definition.Status.InstanceCount == int32(instances) {
@@ -99,7 +99,7 @@ func (d *DefinitionReconciler) Reconcile(ctx context.Context, req Request) (Resu
 	return Result{RequeueAfter: interval}, nil
 }
 
-func (d *DefinitionReconciler) finalizeDeletion(ctx context.Context, definition *v1alpha1.ResourceDefinition, revision int64, instances int, interval time.Duration) (Result, error) {
+func (d *DefinitionReconciler) finalizeDeletion(ctx context.Context, definition *v1.ResourceDefinition, revision int64, instances int, interval time.Duration) (Result, error) {
 	if !definition.ObjectMeta.HasFinalizer(FinalizerDefinitionProtect) {
 		// Nothing to release; storage finishes the delete on its own.
 		return Result{}, nil
@@ -115,12 +115,12 @@ func (d *DefinitionReconciler) finalizeDeletion(ctx context.Context, definition 
 			message = fmt.Sprintf("1 %s instance still exists; delete it before the definition can be removed", definition.Spec.Kind)
 		}
 		updated := definition.Status
-		updated.Phase = v1alpha1.DefinitionPhaseTerminating
+		updated.Phase = v1.DefinitionPhaseTerminating
 		updated.ObservedGeneration = generation
 		updated.InstanceCount = int32(instances)
-		updated.Conditions = v1alpha1.SetCondition(updated.Conditions, v1alpha1.Condition{
+		updated.Conditions = v1.SetCondition(updated.Conditions, v1.Condition{
 			Type:               "Established",
-			Status:             v1alpha1.ConditionFalse,
+			Status:             v1.ConditionFalse,
 			Reason:             "Terminating",
 			Message:            message,
 			ObservedGeneration: generation,
@@ -148,7 +148,7 @@ func (d *DefinitionReconciler) finalizeDeletion(ctx context.Context, definition 
 // used when the kind is served; a definition whose kind is not served any
 // more (invalid, or terminating and already unregistered) is counted by its
 // own storage prefix so deletion cannot race past live instances.
-func (d *DefinitionReconciler) countInstances(ctx context.Context, definition *v1alpha1.ResourceDefinition) (int, error) {
+func (d *DefinitionReconciler) countInstances(ctx context.Context, definition *v1.ResourceDefinition) (int, error) {
 	if kind, err := d.Resources.Registry().ByResource(definition.Spec.Group, definition.Spec.Version, definition.Spec.Plural); err == nil {
 		snapshots, err := d.Resources.List(ctx, kind.Plural, resource.ListOptions{})
 		if err != nil {

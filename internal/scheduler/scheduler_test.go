@@ -3,32 +3,32 @@ package scheduler
 import (
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 func readyNode(name string, cpuMillicores, memoryGiB int64, labels map[string]string) NodeInfo {
-	node := &v1alpha1.Node{}
+	node := &v1.Node{}
 	node.ObjectMeta.Name = name
 	node.ObjectMeta.Labels = labels
-	node.Spec.Capacity = v1alpha1.NodeCapacity{CPUMillicores: cpuMillicores, MemoryBytes: memoryGiB << 30}
-	node.Status.Phase = v1alpha1.NodePhaseReady
+	node.Spec.Capacity = v1.NodeCapacity{CPUMillicores: cpuMillicores, MemoryBytes: memoryGiB << 30}
+	node.Status.Phase = v1.NodePhaseReady
 	node.Status.Allocatable = node.Spec.Capacity
 	return NodeInfo{Node: node}
 }
 
-func workload(replicas int32, cpu, memory string) *v1alpha1.Workload {
-	wl := &v1alpha1.Workload{}
+func workload(replicas int32, cpu, memory string) *v1.Workload {
+	wl := &v1.Workload{}
 	wl.ObjectMeta.Name = "survival"
 	wl.Spec.Runtime = "minecraft.paper"
 	wl.Spec.Replicas = replicas
-	wl.Spec.Resources = v1alpha1.ResourceRequirements{CPU: v1alpha1.Quantity(cpu), Memory: v1alpha1.Quantity(memory)}
+	wl.Spec.Resources = v1.ResourceRequirements{CPU: v1.Quantity(cpu), Memory: v1.Quantity(memory)}
 	return wl
 }
 
 func TestPlanSkipsNotReadyAndCordonedNodes(t *testing.T) {
 	scheduler := New(Options{})
 	notReady := readyNode("not-ready", 4000, 8, nil)
-	notReady.Node.Status.Phase = v1alpha1.NodePhaseNotReady
+	notReady.Node.Status.Phase = v1.NodePhaseNotReady
 	cordoned := readyNode("cordoned", 4000, 8, nil)
 	cordoned.Node.Spec.Unschedulable = true
 	healthy := readyNode("healthy", 4000, 8, nil)
@@ -125,12 +125,12 @@ func TestPlanIsDeterministic(t *testing.T) {
 func TestPlanKeepsExistingOrdinals(t *testing.T) {
 	scheduler := New(Options{})
 	node := readyNode("node-a", 8000, 16, nil)
-	existing := &v1alpha1.Allocation{Spec: v1alpha1.AllocationSpec{Ordinal: 0, WorkloadName: "survival"}}
+	existing := &v1.Allocation{Spec: v1.AllocationSpec{Ordinal: 0, WorkloadName: "survival"}}
 
 	result, err := scheduler.Plan(&Frame{
 		Workload:            workload(2, "1", "1Gi"),
 		Nodes:               []NodeInfo{node},
-		ExistingAllocations: []*v1alpha1.Allocation{existing},
+		ExistingAllocations: []*v1.Allocation{existing},
 	})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -147,7 +147,7 @@ func TestNewAllocationCopiesWorkloadSpec(t *testing.T) {
 	wl := workload(1, "4", "8Gi")
 	wl.ObjectMeta.UID = "uid-1"
 	wl.ObjectMeta.Generation = 3
-	wl.Spec.Server = v1alpha1.ServerSpec{Version: "1.21.11", Port: 25565, EULA: true}
+	wl.Spec.Server = v1.ServerSpec{Version: "1.21.11", Port: 25565, EULA: true}
 	node := readyNode("node-a", 8000, 16, nil)
 
 	allocation := NewAllocation(wl, Decision{Ordinal: 1, Node: node.Node})

@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/papermc"
 )
@@ -43,14 +43,14 @@ func (f fakeJava) Locate(context.Context, string) (string, bool, error) {
 	return f.path, f.path != "", nil
 }
 
-func prepare(t *testing.T, spec v1alpha1.AllocationSpec, opts ...func(*Runtime)) (*runtime.LaunchSpec, string) {
+func prepare(t *testing.T, spec v1.AllocationSpec, opts ...func(*Runtime)) (*runtime.LaunchSpec, string) {
 	t.Helper()
 	workDir := t.TempDir()
 	rt := &Runtime{Downloader: &fakeDownloader{}, JavaLocator: fakeJava{path: "/usr/bin/java"}}
 	for _, opt := range opts {
 		opt(rt)
 	}
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	allocation.Spec = spec
 	launch, err := rt.Prepare(t.Context(), runtime.PrepareRequest{
@@ -64,12 +64,12 @@ func prepare(t *testing.T, spec v1alpha1.AllocationSpec, opts ...func(*Runtime))
 	return launch, workDir
 }
 
-func baseSpec() v1alpha1.AllocationSpec {
-	return v1alpha1.AllocationSpec{
+func baseSpec() v1.AllocationSpec {
+	return v1.AllocationSpec{
 		Runtime: Name,
-		Server:  v1alpha1.ServerSpec{Version: "1.21.11", EULA: true, Port: 25565, MOTD: "territory survival"},
-		Java:    v1alpha1.JavaSpec{Version: "21", Memory: "4Gi", Flags: []string{"-XX:+UseG1GC"}},
-		Network: v1alpha1.NetworkSpec{Port: 25565},
+		Server:  v1.ServerSpec{Version: "1.21.11", EULA: true, Port: 25565, MOTD: "territory survival"},
+		Java:    v1.JavaSpec{Version: "21", Memory: "4Gi", Flags: []string{"-XX:+UseG1GC"}},
+		Network: v1.NetworkSpec{Port: 25565},
 	}
 }
 
@@ -150,12 +150,12 @@ func TestPrepareIsIdempotentAndPreservesTheWorld(t *testing.T) {
 func TestPrepareRefusesBadConfigBeforeDownloading(t *testing.T) {
 	tests := []struct {
 		name   string
-		mutate func(*v1alpha1.AllocationSpec)
+		mutate func(*v1.AllocationSpec)
 	}{
-		{name: "eula not accepted", mutate: func(s *v1alpha1.AllocationSpec) { s.Server.EULA = false }},
-		{name: "no server version", mutate: func(s *v1alpha1.AllocationSpec) { s.Server.Version = "" }},
-		{name: "port out of range", mutate: func(s *v1alpha1.AllocationSpec) { s.Server.Port = 70000 }},
-		{name: "wrong runtime", mutate: func(s *v1alpha1.AllocationSpec) { s.Runtime = "minecraft.forge" }},
+		{name: "eula not accepted", mutate: func(s *v1.AllocationSpec) { s.Server.EULA = false }},
+		{name: "no server version", mutate: func(s *v1.AllocationSpec) { s.Server.Version = "" }},
+		{name: "port out of range", mutate: func(s *v1.AllocationSpec) { s.Server.Port = 70000 }},
+		{name: "wrong runtime", mutate: func(s *v1.AllocationSpec) { s.Runtime = "minecraft.forge" }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -163,7 +163,7 @@ func TestPrepareRefusesBadConfigBeforeDownloading(t *testing.T) {
 			tc.mutate(&spec)
 			downloader := &fakeDownloader{}
 			rt := &Runtime{Downloader: downloader, JavaLocator: fakeJava{}}
-			allocation := &v1alpha1.Allocation{}
+			allocation := &v1.Allocation{}
 			allocation.ObjectMeta.Name = "survival-0"
 			allocation.Spec = spec
 			if _, err := rt.Prepare(t.Context(), runtime.PrepareRequest{Allocation: allocation, WorkDir: t.TempDir(), ArtifactDir: t.TempDir()}); err == nil {
@@ -179,7 +179,7 @@ func TestPrepareRefusesBadConfigBeforeDownloading(t *testing.T) {
 func TestCleanupPurge(t *testing.T) {
 	workDir := t.TempDir()
 	rt := &Runtime{}
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.Spec = baseSpec()
 	if err := rt.Cleanup(t.Context(), runtime.CleanupRequest{Allocation: allocation, WorkDir: workDir}); err != nil {
 		t.Fatalf("Cleanup: %v", err)

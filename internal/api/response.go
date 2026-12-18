@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -119,7 +120,7 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 	writeJSON(w, code, statusResponse{
 		Kind:       "Status",
-		APIVersion: "io.github.sodinq.territory/v1alpha1",
+		APIVersion: v1.GroupVersion,
 		Status:     "Failure",
 		Message:    message,
 		Reason:     reason,

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/storage"
 )
 
 // GetLease reads a node's heartbeat document.
-func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1alpha1.Lease, int64, error) {
+func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1.Lease, int64, error) {
 	node, err := c.nodeKind()
 	if err != nil {
 		return nil, 0, err
@@ -20,7 +20,7 @@ func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1alpha1.Lease
 	if err != nil {
 		return nil, 0, err
 	}
-	lease := &v1alpha1.Lease{}
+	lease := &v1.Lease{}
 	if err := json.Unmarshal(record.Data, lease); err != nil {
 		return nil, 0, fmt.Errorf("resource: decode lease of %s: %w", nodeName, err)
 	}
@@ -29,7 +29,7 @@ func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1alpha1.Lease
 
 // PutLease writes a node's heartbeat. It touches only the lease document, so a
 // renewal never contends with the controller writing the node's status.
-func (c *Client) PutLease(ctx context.Context, nodeName string, lease *v1alpha1.Lease) (int64, error) {
+func (c *Client) PutLease(ctx context.Context, nodeName string, lease *v1.Lease) (int64, error) {
 	node, err := c.nodeKind()
 	if err != nil {
 		return 0, err

@@ -81,10 +81,13 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
 
 ## Adding a resource kind
 
-1. `api/v1alpha1/<kind>.go`: types with `ObjectMeta`, `Spec`, `Status`.
+1. `api/v1/<kind>.go`: types with `ObjectMeta`, `Spec`, `Status`.
 2. Implement `Object`, `DeepCopy`/`DeepCopyObject` and `StatusCarrier`
-   (`api/v1alpha1/status.go`).
-3. Register it in `api/v1alpha1/register.go` (`kinds` and `kindOrder`).
+   (`api/v1/status.go`).
+3. Register it in `api/v1/register.go` (`kinds` and `kindOrder`), add the
+   alias and conversion arm in `api/v1alpha1/`, and add a golden snapshot in
+   `api/v1/testdata/golden/` (`UPDATE_GOLDEN=1 go test ./api/v1 -run
+   TestGoldenV1JSON`).
 4. Add `Validate()`, discovery entries (`internal/api/discovery.go`) and
    CLI columns (`internal/cli/get.go`).
 5. Document it in `docs/reference/objects.md`.

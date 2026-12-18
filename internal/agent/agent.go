@@ -20,7 +20,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
 	"github.com/sodinq/territory/internal/version"
@@ -45,7 +45,7 @@ type Config struct {
 	Labels            map[string]string
 	Region            string
 	Zone              string
-	Capacity          v1alpha1.NodeCapacity
+	Capacity          v1.NodeCapacity
 	HeartbeatInterval time.Duration
 	LeaseDuration     time.Duration
 	StatusInterval    time.Duration
@@ -194,38 +194,38 @@ func newInstanceID() string {
 	return hex.EncodeToString(buf)
 }
 
-func (a *Agent) Info() v1alpha1.AgentInfo {
-	info := v1alpha1.AgentInfo{
+func (a *Agent) Info() v1.AgentInfo {
+	info := v1.AgentInfo{
 		Version:  version.Version,
 		OS:       goruntime.GOOS,
 		Arch:     goruntime.GOARCH,
 		Runtimes: a.runtimes.Names(),
 	}
-	info.StartedAt = v1alpha1.NewTimestamp(a.started)
+	info.StartedAt = v1.NewTimestamp(a.started)
 	if major := detectJavaMajor(); major != "" {
 		info.JavaVersions = []string{major}
 	}
 	return info
 }
 
-func (a *Agent) Node() *v1alpha1.Node {
-	node := &v1alpha1.Node{
-		TypeMeta: v1alpha1.TypeMeta{
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindNode,
+func (a *Agent) Node() *v1.Node {
+	node := &v1.Node{
+		TypeMeta: v1.TypeMeta{
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindNode,
 		},
 	}
 	node.ObjectMeta.Name = a.cfg.NodeName
 	node.ObjectMeta.Labels = a.cfg.Labels
-	node.Spec = v1alpha1.NodeSpec{
+	node.Spec = v1.NodeSpec{
 		Region:               a.cfg.Region,
 		Zone:                 a.cfg.Zone,
 		Capacity:             a.Capacity(),
 		Address:              a.controlPlaneAddress(),
 		LeaseDurationSeconds: int32(a.cfg.LeaseDuration.Seconds()),
 	}
-	node.Status = v1alpha1.NodeStatus{
-		Phase: v1alpha1.NodePhaseReady,
+	node.Status = v1.NodeStatus{
+		Phase: v1.NodePhaseReady,
 		Agent: a.Info(),
 	}
 	return node
@@ -254,7 +254,7 @@ func (a *Agent) controlPlaneAddress() string {
 	return controlPlaneEndpoints(a.cfg.ControlPlane)[0]
 }
 
-func (a *Agent) Capacity() v1alpha1.NodeCapacity {
+func (a *Agent) Capacity() v1.NodeCapacity {
 	capacity := a.cfg.Capacity
 	if capacity.CPUMillicores == 0 {
 		capacity.CPUMillicores = int64(goruntime.NumCPU()) * 1000

@@ -10,20 +10,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/quantity"
 	"github.com/sodinq/territory/internal/resource"
 )
 
 type Frame struct {
-	Workload            *v1alpha1.Workload
+	Workload            *v1.Workload
 	Nodes               []NodeInfo
-	ExistingAllocations []*v1alpha1.Allocation
+	ExistingAllocations []*v1.Allocation
 }
 
 type NodeInfo struct {
-	Node        *v1alpha1.Node
-	Allocations []*v1alpha1.Allocation
+	Node        *v1.Node
+	Allocations []*v1.Allocation
 }
 
 type Filter interface {
@@ -40,7 +40,7 @@ const maxNodeScore = 100
 
 type Decision struct {
 	Ordinal int32
-	Node    *v1alpha1.Node
+	Node    *v1.Node
 	Score   int64
 }
 
@@ -194,17 +194,17 @@ func (s *Scheduler) rejects(frame *Frame, node *NodeInfo) []string {
 // cannot exist half written and a duplicate ordinal fails the whole batch.
 // Over-commit between concurrent schedulers is prevented by single-writer
 // election, not by a node reservation document.
-func (s *Scheduler) Bind(ctx context.Context, workload *v1alpha1.Workload, decisions []Decision) ([]*v1alpha1.Allocation, error) {
+func (s *Scheduler) Bind(ctx context.Context, workload *v1.Workload, decisions []Decision) ([]*v1.Allocation, error) {
 	if s.client == nil {
 		return nil, fmt.Errorf("scheduler: Bind requires a resource client")
 	}
 	if len(decisions) == 0 {
 		return nil, nil
 	}
-	created := make([]*v1alpha1.Allocation, 0, len(decisions))
+	created := make([]*v1.Allocation, 0, len(decisions))
 	for start := 0; start < len(decisions); start += bindBatchSize {
 		batch := decisions[start:min(start+bindBatchSize, len(decisions))]
-		allocations := make([]*v1alpha1.Allocation, 0, len(batch))
+		allocations := make([]*v1.Allocation, 0, len(batch))
 		requests := make([]resource.BindRequest, 0, len(batch))
 		for _, decision := range batch {
 			allocation := NewAllocation(workload, decision)
@@ -224,12 +224,12 @@ const bindBatchSize = 32
 
 // The allocation copies the parts of the workload spec the agent needs, so
 // that starting a replica never depends on reading the workload.
-func NewAllocation(workload *v1alpha1.Workload, decision Decision) *v1alpha1.Allocation {
+func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 	workloadName := workload.GetObjectMeta().Name
-	allocation := &v1alpha1.Allocation{
-		TypeMeta: v1alpha1.TypeMeta{
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindAllocation,
+	allocation := &v1.Allocation{
+		TypeMeta: v1.TypeMeta{
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindAllocation,
 		},
 	}
 	allocation.ObjectMeta.Name = fmt.Sprintf("%s-%d", workloadName, decision.Ordinal)
@@ -237,14 +237,14 @@ func NewAllocation(workload *v1alpha1.Workload, decision Decision) *v1alpha1.All
 		"io.github.sodinq.territory/workload": workloadName,
 		"io.github.sodinq.territory/node":     decision.Node.GetObjectMeta().Name,
 	}
-	allocation.ObjectMeta.OwnerReferences = []v1alpha1.OwnerReference{{
-		APIVersion: v1alpha1.GroupVersion,
-		Kind:       v1alpha1.KindWorkload,
+	allocation.ObjectMeta.OwnerReferences = []v1.OwnerReference{{
+		APIVersion: v1.GroupVersion,
+		Kind:       v1.KindWorkload,
 		Name:       workloadName,
 		UID:        workload.GetObjectMeta().UID,
 		Controller: true,
 	}}
-	allocation.Spec = v1alpha1.AllocationSpec{
+	allocation.Spec = v1.AllocationSpec{
 		WorkloadName:       workloadName,
 		NodeName:           decision.Node.GetObjectMeta().Name,
 		Ordinal:            decision.Ordinal,
@@ -258,21 +258,21 @@ func NewAllocation(workload *v1alpha1.Workload, decision Decision) *v1alpha1.All
 		Restart:            workload.Spec.Restart,
 		Extensions:         workload.Spec.Extensions,
 	}
-	allocation.Status.Phase = v1alpha1.AllocationPhasePending
+	allocation.Status.Phase = v1.AllocationPhasePending
 	return allocation
 }
 
-func reserve(node *NodeInfo, workload *v1alpha1.Workload) {
+func reserve(node *NodeInfo, workload *v1.Workload) {
 	if _, _, err := footprint(workload.Spec.Resources); err != nil {
 		return
 	}
-	planned := &v1alpha1.Allocation{}
+	planned := &v1.Allocation{}
 	planned.Spec.WorkloadName = workload.GetObjectMeta().Name
 	planned.Spec.Resources = workload.Spec.Resources
 	node.Allocations = append(node.Allocations, planned)
 }
 
-func footprint(requests v1alpha1.ResourceRequirements) (cpuMillicores, memoryBytes int64, err error) {
+func footprint(requests v1.ResourceRequirements) (cpuMillicores, memoryBytes int64, err error) {
 	if requests.CPU != "" {
 		cpuMillicores, err = quantity.ParseMilliCPU(string(requests.CPU))
 		if err != nil {

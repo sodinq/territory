@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -32,7 +32,7 @@ func WatchDefinitions(ctx context.Context, resources *resource.Client, logger *z
 		if ctx.Err() != nil {
 			return nil
 		}
-		snapshots, err := resources.List(ctx, v1alpha1.KindResourceDefinition, resource.ListOptions{})
+		snapshots, err := resources.List(ctx, v1.KindResourceDefinition, resource.ListOptions{})
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -52,7 +52,7 @@ func WatchDefinitions(ctx context.Context, resources *resource.Client, logger *z
 			logger.Warn("sync resource definitions", zap.Error(err))
 		}
 
-		events, stop, err := resources.Watch(ctx, v1alpha1.KindResourceDefinition, resource.WatchOptions{AfterRevision: after})
+		events, stop, err := resources.Watch(ctx, v1.KindResourceDefinition, resource.WatchOptions{AfterRevision: after})
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -104,13 +104,13 @@ func sleepContext(ctx context.Context, delay time.Duration) bool {
 // the WatchDefinitions loop all come here.
 func syncDefinitions(ctx context.Context, resources *resource.Client) error {
 	kinds := resources.Registry()
-	definitions, err := resources.List(ctx, v1alpha1.KindResourceDefinition, resource.ListOptions{})
+	definitions, err := resources.List(ctx, v1.KindResourceDefinition, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
 	live := map[string]bool{}
 	for _, snap := range definitions {
-		definition, ok := snap.Object.(*v1alpha1.ResourceDefinition)
+		definition, ok := snap.Object.(*v1.ResourceDefinition)
 		if !ok {
 			continue
 		}
@@ -141,29 +141,29 @@ func syncDefinitions(ctx context.Context, resources *resource.Client) error {
 	return nil
 }
 
-func establishDefinition(ctx context.Context, resources *resource.Client, definition *v1alpha1.ResourceDefinition) v1alpha1.ResourceDefinitionStatus {
-	status := v1alpha1.ResourceDefinitionStatus{
+func establishDefinition(ctx context.Context, resources *resource.Client, definition *v1.ResourceDefinition) v1.ResourceDefinitionStatus {
+	status := v1.ResourceDefinitionStatus{
 		ObservedGeneration: definition.Generation,
 	}
-	condition := v1alpha1.Condition{Type: "Established", ObservedGeneration: definition.Generation}
+	condition := v1.Condition{Type: "Established", ObservedGeneration: definition.Generation}
 	if err := resources.Registry().AddDefinition(definition); err != nil {
-		status.Phase = v1alpha1.DefinitionPhaseInvalid
-		condition.Status = v1alpha1.ConditionFalse
+		status.Phase = v1.DefinitionPhaseInvalid
+		condition.Status = v1.ConditionFalse
 		condition.Reason = "Invalid"
 		condition.Message = err.Error()
-		status.Conditions = []v1alpha1.Condition{condition}
+		status.Conditions = []v1.Condition{condition}
 		return status
 	}
-	status.Phase = v1alpha1.DefinitionPhaseEstablished
-	condition.Status = v1alpha1.ConditionTrue
+	status.Phase = v1.DefinitionPhaseEstablished
+	condition.Status = v1.ConditionTrue
 	condition.Reason = "Established"
-	status.Conditions = []v1alpha1.Condition{condition}
+	status.Conditions = []v1.Condition{condition}
 	instances, err := resources.List(ctx, definition.Spec.Plural, resource.ListOptions{})
 	if err != nil {
-		condition.Status = v1alpha1.ConditionFalse
+		condition.Status = v1.ConditionFalse
 		condition.Reason = "CountFailed"
 		condition.Message = err.Error()
-		status.Conditions = []v1alpha1.Condition{condition}
+		status.Conditions = []v1.Condition{condition}
 		return status
 	}
 	status.InstanceCount = int32(len(instances))
@@ -177,12 +177,12 @@ func refreshDefinitionsFor(ctx context.Context, resources *resource.Client, kind
 	if kind.Builtin {
 		return nil
 	}
-	definitions, err := resources.List(ctx, v1alpha1.KindResourceDefinition, resource.ListOptions{})
+	definitions, err := resources.List(ctx, v1.KindResourceDefinition, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
 	for _, snap := range definitions {
-		definition, ok := snap.Object.(*v1alpha1.ResourceDefinition)
+		definition, ok := snap.Object.(*v1.ResourceDefinition)
 		if !ok || definition.DeletionTimestamp != nil {
 			continue
 		}
@@ -213,14 +213,14 @@ func (s *Server) refreshDefinitionsFor(ctx context.Context, kind registry.Kind) 
 // the definition first would leave the instances with no schema and no way
 // to read them.
 func (s *Server) refuseDefinitionDelete(ctx context.Context, name string) error {
-	snap, err := s.opts.Resources.Get(ctx, v1alpha1.KindResourceDefinition, name)
+	snap, err := s.opts.Resources.Get(ctx, v1.KindResourceDefinition, name)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			return nil
 		}
 		return err
 	}
-	definition, ok := snap.Object.(*v1alpha1.ResourceDefinition)
+	definition, ok := snap.Object.(*v1.ResourceDefinition)
 	if !ok || definition.DeletionTimestamp != nil {
 		return nil
 	}

@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/agent/supervisor"
 	"github.com/sodinq/territory/internal/version"
@@ -264,7 +264,7 @@ func (a *Agent) forwardExtensionReports(ctx context.Context, stream agentv1.Agen
 }
 
 func (a *Agent) applyAllocation(ctx context.Context, update *agentv1.AllocationUpdate) {
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	if err := json.Unmarshal(update.GetAllocationJson(), allocation); err != nil {
 		a.log.Warn("decode allocation", zap.Error(err))
 		return
@@ -335,20 +335,20 @@ func (a *Agent) statusReport() *agentv1.StatusReport {
 }
 
 // allocationPhase maps a supervisor state onto the API's phases.
-func allocationPhase(state supervisor.State) v1alpha1.AllocationPhase {
+func allocationPhase(state supervisor.State) v1.AllocationPhase {
 	switch state {
 	case supervisor.StatePending, supervisor.StatePreparing:
-		return v1alpha1.AllocationPhasePreparing
+		return v1.AllocationPhasePreparing
 	case supervisor.StateRunning:
-		return v1alpha1.AllocationPhaseRunning
+		return v1.AllocationPhaseRunning
 	case supervisor.StateStopping:
-		return v1alpha1.AllocationPhaseTerminating
+		return v1.AllocationPhaseTerminating
 	case supervisor.StateStopped:
-		return v1alpha1.AllocationPhaseSucceeded
+		return v1.AllocationPhaseSucceeded
 	case supervisor.StateFailed:
-		return v1alpha1.AllocationPhaseFailed
+		return v1.AllocationPhaseFailed
 	default:
-		return v1alpha1.AllocationPhasePending
+		return v1.AllocationPhasePending
 	}
 }
 

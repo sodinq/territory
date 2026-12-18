@@ -13,7 +13,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -27,7 +27,7 @@ const maxManifestBytes = 64 << 10
 // previous version directories stay on disk.
 func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if err := v1alpha1.ValidateName(name); err != nil {
+	if err := v1.ValidateName(name); err != nil {
 		writeError(w, ErrInvalid(fmt.Sprintf("extension name: %v", err)))
 		return
 	}
@@ -37,7 +37,7 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 			"extension package installs are disabled: this control plane has no extension directory configured", nil))
 		return
 	}
-	existing, err := s.opts.Resources.Get(r.Context(), v1alpha1.KindExtension, name)
+	existing, err := s.opts.Resources.Get(r.Context(), v1.KindExtension, name)
 	verb := VerbCreate
 	switch {
 	case err == nil:
@@ -46,7 +46,7 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: verb, Kind: v1alpha1.KindExtension, Name: name}) {
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: verb, Kind: v1.KindExtension, Name: name}) {
 		return
 	}
 
@@ -147,7 +147,7 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 // the operator uploaded.
 func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if err := v1alpha1.ValidateName(name); err != nil {
+	if err := v1.ValidateName(name); err != nil {
 		writeError(w, ErrInvalid(fmt.Sprintf("extension name: %v", err)))
 		return
 	}
@@ -157,11 +157,11 @@ func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.R
 			"extension downloads are disabled: this control plane has no extension directory configured", nil))
 		return
 	}
-	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbGet, Kind: v1alpha1.KindExtension, Name: name, Subresource: "package"}) {
+	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbGet, Kind: v1.KindExtension, Name: name, Subresource: "package"}) {
 		return
 	}
 	version := r.URL.Query().Get("version")
-	snap, err := s.opts.Resources.Get(r.Context(), v1alpha1.KindExtension, name)
+	snap, err := s.opts.Resources.Get(r.Context(), v1.KindExtension, name)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(w, newError(http.StatusNotFound, reasonNotFound, fmt.Sprintf("extension %q is not installed", name), nil))
@@ -171,7 +171,7 @@ func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.R
 		return
 	}
 	if version == "" {
-		extensionObject, ok := snap.Object.(*v1alpha1.Extension)
+		extensionObject, ok := snap.Object.(*v1.Extension)
 		if !ok {
 			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "extension object has an unexpected type", nil))
 			return
@@ -220,11 +220,11 @@ func packageError(err error) error {
 	}
 }
 
-func (s *Server) recordInstalledExtension(ctx context.Context, existing *resource.Snapshot, manifest *extension.Manifest, installed extension.Installed) (*v1alpha1.Extension, error) {
+func (s *Server) recordInstalledExtension(ctx context.Context, existing *resource.Snapshot, manifest *extension.Manifest, installed extension.Installed) (*v1.Extension, error) {
 	manifestAPI := manifest.ToAPI()
-	object := &v1alpha1.Extension{
-		TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindExtension},
-		Spec: v1alpha1.ExtensionSpec{
+	object := &v1.Extension{
+		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension},
+		Spec: v1.ExtensionSpec{
 			Version:        manifest.Version,
 			Platform:       manifestAPI.Platform,
 			Capabilities:   slices.Clone(manifest.Capabilities),
@@ -242,7 +242,7 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 		if err != nil {
 			return nil, err
 		}
-		object = snap.Object.(*v1alpha1.Extension)
+		object = snap.Object.(*v1.Extension)
 	} else {
 		object.ObjectMeta.ResourceVersion = existing.Revision
 		var snap *resource.Snapshot
@@ -250,15 +250,15 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 		if err != nil {
 			return nil, err
 		}
-		object = snap.Object.(*v1alpha1.Extension)
+		object = snap.Object.(*v1.Extension)
 	}
 	generation := object.ObjectMeta.Generation
-	object.Status = v1alpha1.ExtensionStatus{
-		Phase:              v1alpha1.ExtensionPhaseInstalled,
+	object.Status = v1.ExtensionStatus{
+		Phase:              v1.ExtensionPhaseInstalled,
 		ObservedGeneration: generation,
-		Conditions: []v1alpha1.Condition{{
-			Type:               v1alpha1.ConditionReady,
-			Status:             v1alpha1.ConditionTrue,
+		Conditions: []v1.Condition{{
+			Type:               v1.ConditionReady,
+			Status:             v1.ConditionTrue,
 			Reason:             "Installed",
 			Message:            fmt.Sprintf("package %s installed", manifest.Version),
 			ObservedGeneration: generation,
@@ -274,12 +274,12 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 // resource definitions still depend on.
 func (s *Server) refuseExtensionDelete(ctx context.Context, name string) error {
 	var users []string
-	workloads, err := s.opts.Resources.List(ctx, v1alpha1.KindWorkload, resource.ListOptions{})
+	workloads, err := s.opts.Resources.List(ctx, v1.KindWorkload, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
 	for _, snap := range workloads {
-		workload, ok := snap.Object.(*v1alpha1.Workload)
+		workload, ok := snap.Object.(*v1.Workload)
 		if !ok {
 			continue
 		}
@@ -288,12 +288,12 @@ func (s *Server) refuseExtensionDelete(ctx context.Context, name string) error {
 			users = append(users, "workload "+workload.ObjectMeta.Name)
 		}
 	}
-	definitions, err := s.opts.Resources.List(ctx, v1alpha1.KindResourceDefinition, resource.ListOptions{})
+	definitions, err := s.opts.Resources.List(ctx, v1.KindResourceDefinition, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
 	for _, snap := range definitions {
-		definition, ok := snap.Object.(*v1alpha1.ResourceDefinition)
+		definition, ok := snap.Object.(*v1.ResourceDefinition)
 		if !ok || definition.DeletionTimestamp != nil {
 			continue
 		}

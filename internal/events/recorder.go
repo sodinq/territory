@@ -12,7 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -34,21 +34,21 @@ func NewRecorder(resources *resource.Client, log *zap.Logger) *Recorder {
 }
 
 // Normal records a routine lifecycle step.
-func (r *Recorder) Normal(ctx context.Context, source string, object v1alpha1.Object, reason, message string) {
-	r.record(ctx, source, v1alpha1.EventNormal, object, reason, message)
+func (r *Recorder) Normal(ctx context.Context, source string, object v1.Object, reason, message string) {
+	r.record(ctx, source, v1.EventNormal, object, reason, message)
 }
 
 // Warning records something that needs attention.
-func (r *Recorder) Warning(ctx context.Context, source string, object v1alpha1.Object, reason, message string) {
-	r.record(ctx, source, v1alpha1.EventWarning, object, reason, message)
+func (r *Recorder) Warning(ctx context.Context, source string, object v1.Object, reason, message string) {
+	r.record(ctx, source, v1.EventWarning, object, reason, message)
 }
 
 // record upserts the event for (object, reason).
-func (r *Recorder) record(ctx context.Context, source string, eventType v1alpha1.EventType, object v1alpha1.Object, reason, message string) {
+func (r *Recorder) record(ctx context.Context, source string, eventType v1.EventType, object v1.Object, reason, message string) {
 	if r == nil || r.resources == nil || object == nil {
 		return
 	}
-	involved := v1alpha1.ObjectReference{Kind: object.GetTypeMeta().Kind, Name: object.GetObjectMeta().Name}
+	involved := v1.ObjectReference{Kind: object.GetTypeMeta().Kind, Name: object.GetObjectMeta().Name}
 	if involved.Name == "" {
 		return
 	}
@@ -58,11 +58,11 @@ func (r *Recorder) record(ctx context.Context, source string, eventType v1alpha1
 		involved.Kind = kindName(object)
 	}
 	name := EventName(involved.Name, reason)
-	now := v1alpha1.NewTimestamp(r.now())
+	now := v1.NewTimestamp(r.now())
 
-	snapshot, err := r.resources.Get(ctx, v1alpha1.KindEvent, name)
+	snapshot, err := r.resources.Get(ctx, v1.KindEvent, name)
 	if errors.Is(err, storage.ErrNotFound) {
-		event := &v1alpha1.Event{}
+		event := &v1.Event{}
 		event.ObjectMeta.Name = name
 		event.InvolvedObject = involved
 		event.Type = eventType
@@ -82,7 +82,7 @@ func (r *Recorder) record(ctx context.Context, source string, eventType v1alpha1
 		return
 	}
 
-	event := snapshot.Object.(*v1alpha1.Event)
+	event := snapshot.Object.(*v1.Event)
 	event.Count++
 	event.Type = eventType
 	event.Message = message
@@ -120,22 +120,22 @@ func sanitize(value string) string {
 
 // kindName recovers a kind from the concrete type for objects that were
 // constructed without TypeMeta.
-func kindName(object v1alpha1.Object) string {
+func kindName(object v1.Object) string {
 	switch object.(type) {
-	case *v1alpha1.Node:
-		return v1alpha1.KindNode
-	case *v1alpha1.Workload:
-		return v1alpha1.KindWorkload
-	case *v1alpha1.Allocation:
-		return v1alpha1.KindAllocation
-	case *v1alpha1.Extension:
-		return v1alpha1.KindExtension
-	case *v1alpha1.BootstrapToken:
-		return v1alpha1.KindBootstrapToken
-	case *v1alpha1.ResourceDefinition:
-		return v1alpha1.KindResourceDefinition
-	case *v1alpha1.Event:
-		return v1alpha1.KindEvent
+	case *v1.Node:
+		return v1.KindNode
+	case *v1.Workload:
+		return v1.KindWorkload
+	case *v1.Allocation:
+		return v1.KindAllocation
+	case *v1.Extension:
+		return v1.KindExtension
+	case *v1.BootstrapToken:
+		return v1.KindBootstrapToken
+	case *v1.ResourceDefinition:
+		return v1.KindResourceDefinition
+	case *v1.Event:
+		return v1.KindEvent
 	default:
 		return fmt.Sprintf("%T", object)
 	}

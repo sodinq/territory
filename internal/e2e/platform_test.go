@@ -15,7 +15,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/api"
@@ -178,15 +178,15 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	t.Cleanup(stopExtensions)
 
 	// 1. A dynamic kind, owned by the controller extension.
-	definition := &v1alpha1.ResourceDefinition{
-		TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindResourceDefinition},
-		Spec: v1alpha1.ResourceDefinitionSpec{
+	definition := &v1.ResourceDefinition{
+		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindResourceDefinition},
+		Spec: v1.ResourceDefinitionSpec{
 			Group:             "networking.io.github.sodinq.territory",
 			Version:           "v1",
 			Kind:              "ProxyGroup",
 			Plural:            "proxygroups",
 			ShortNames:        []string{"pg"},
-			Scope:             v1alpha1.ScopeCluster,
+			Scope:             v1.ScopeCluster,
 			StatusSubresource: true,
 			OwnerExtension:    "networking.proxy",
 			Schema:            []byte(`{"type":"object","required":["members"]}`),
@@ -217,7 +217,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	source := t.TempDir()
 	runtimePackage := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
 	uploadSyncTestPackage(t, apiClient, runtimePackage, "minecraft.test")
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	prepareRequest := agentruntime.PrepareRequest{
 		Allocation:  allocation,
@@ -243,7 +243,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		return decodeJSON[extensionEnvelope](t, raw).Status.Phase == string(v1alpha1.ExtensionPhaseRunning)
+		return decodeJSON[extensionEnvelope](t, raw).Status.Phase == string(v1.ExtensionPhaseRunning)
 	})
 
 	groupBody, err := json.Marshal(map[string]any{
@@ -258,13 +258,13 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	if _, err := apiClient.Create(ctx, "proxygroups", groupBody); err != nil {
 		t.Fatalf("create ProxyGroup: %v", err)
 	}
-	var workload v1alpha1.Workload
+	var workload v1.Workload
 	waitForCondition(t, "controller-created Workload", func() bool {
 		raw, err := apiClient.Get(ctx, "workloads", "proxy-tennismatch")
 		if err != nil {
 			return false
 		}
-		workload = decodeJSON[v1alpha1.Workload](t, raw)
+		workload = decodeJSON[v1.Workload](t, raw)
 		return true
 	})
 	if workload.Spec.Runtime != "minecraft.velocity" || workload.Spec.Server.MOTD != "2 members" || workload.Spec.Network.ProxyGroup != "tennismatch" {

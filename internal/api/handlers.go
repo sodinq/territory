@@ -14,7 +14,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -42,6 +42,16 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, buildServerVersion())
+}
+
+// stampServedVersion marks a response object with the version of the URL the
+// client called. Reads always decode the canonical v1 shape; answering a
+// v1alpha1 caller with the alpha apiVersion is the read half of conversion.
+func stampServedVersion(info registry.Kind, obj v1.Object) {
+	if obj == nil {
+		return
+	}
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +107,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Metadata.Continue = next
 	for _, snap := range filtered {
+		stampServedVersion(info, snap.Object)
 		raw, err := json.Marshal(snap.Object)
 		if err != nil {
 			writeError(w, newError(http.StatusInternalServerError, reasonInternal, "encode list item", err))
@@ -160,11 +171,11 @@ func (p page) apply(snapshots []*resource.Snapshot) ([]*resource.Snapshot, strin
 
 // matchesEventFilter applies the events-only query filters: involvedObject
 // ("Workload/survival") and reason. Other kinds ignore them.
-func matchesEventFilter(kind string, object v1alpha1.Object, involvedObject, reason string) bool {
-	if kind != v1alpha1.KindEvent || (involvedObject == "" && reason == "") {
+func matchesEventFilter(kind string, object v1.Object, involvedObject, reason string) bool {
+	if kind != v1.KindEvent || (involvedObject == "" && reason == "") {
 		return true
 	}
-	event, ok := object.(*v1alpha1.Event)
+	event, ok := object.(*v1.Event)
 	if !ok {
 		return false
 	}
@@ -238,6 +249,7 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info regist
 			if object == nil {
 				continue
 			}
+			stampServedVersion(info, object.Object)
 			raw, err := json.Marshal(object.Object)
 			if err != nil {
 				continue
@@ -271,6 +283,7 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	stampServedVersion(info, snap.Object)
 	writeJSON(w, http.StatusOK, snap.Object)
 }
 
@@ -294,6 +307,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.afterObjectWrite(w, r, info) {
 		return
 	}
+	stampServedVersion(info, snap.Object)
 	writeJSON(w, http.StatusCreated, snap.Object)
 }
 
@@ -336,6 +350,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if !s.afterObjectWrite(w, r, info) {
 		return
 	}
+	stampServedVersion(info, snap.Object)
 	writeJSON(w, http.StatusOK, snap.Object)
 }
 
@@ -365,6 +380,7 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	stampServedVersion(info, snap.Object)
 	writeJSON(w, http.StatusOK, snap.Object)
 }
 
@@ -382,13 +398,13 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if info.Builtin && info.Kind == v1alpha1.KindResourceDefinition {
+	if info.Builtin && info.Kind == v1.KindResourceDefinition {
 		if err := s.refuseDefinitionDelete(r.Context(), name); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
-	if info.Builtin && info.Kind == v1alpha1.KindExtension {
+	if info.Builtin && info.Kind == v1.KindExtension {
 		if err := s.refuseExtensionDelete(r.Context(), name); err != nil {
 			writeError(w, err)
 			return
@@ -403,7 +419,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// The files go with the object that records them. A crash between the
 	// two leaves unreferenced directories, never an object without a package.
-	if info.Builtin && info.Kind == v1alpha1.KindExtension && s.opts.Extensions != nil {
+	if info.Builtin && info.Kind == v1.KindExtension && s.opts.Extensions != nil {
 		if err := s.opts.Extensions.Remove(name); err != nil {
 			s.log.Warn("could not remove extension package directory", zap.String("extension", name), zap.Error(err))
 		}
@@ -413,7 +429,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, statusResponse{
 		Kind:       "Status",
-		APIVersion: v1alpha1.GroupVersion,
+		APIVersion: info.GroupVersion(),
 		Status:     "Success",
 		Code:       http.StatusOK,
 		Message:    info.Kind + " " + name + " deleted",
@@ -436,7 +452,7 @@ func (s *Server) resolveKind(w http.ResponseWriter, r *http.Request) (registry.K
 func (s *Server) afterObjectWrite(w http.ResponseWriter, r *http.Request, info registry.Kind) bool {
 	var err error
 	switch {
-	case info.Builtin && info.Kind == v1alpha1.KindResourceDefinition:
+	case info.Builtin && info.Kind == v1.KindResourceDefinition:
 		err = s.syncDefinitions(r.Context())
 	case !info.Builtin:
 		err = s.refreshDefinitionsFor(r.Context(), info)
@@ -448,7 +464,7 @@ func (s *Server) afterObjectWrite(w http.ResponseWriter, r *http.Request, info r
 	return true
 }
 
-func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info registry.Kind) (v1alpha1.Object, bool) {
+func (s *Server) decodeBody(w http.ResponseWriter, r *http.Request, info registry.Kind) (v1.Object, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	obj := info.NewObject()
 	decoder := json.NewDecoder(r.Body)
@@ -477,11 +493,11 @@ func subresourceOf(r *http.Request) string {
 	return ""
 }
 
-func parseLabelSelector(raw string) (*v1alpha1.LabelSelector, error) {
+func parseLabelSelector(raw string) (*v1.LabelSelector, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	selector := &v1alpha1.LabelSelector{MatchLabels: map[string]string{}}
+	selector := &v1.LabelSelector{MatchLabels: map[string]string{}}
 	for term := range strings.SplitSeq(raw, ",") {
 		key, value, found := strings.Cut(term, "=")
 		if !found || key == "" {

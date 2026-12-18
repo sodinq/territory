@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 )
 
@@ -100,7 +100,7 @@ func TestLogsEndpointRejectsNonAllocationsAndMissingBuffer(t *testing.T) {
 // for its 404 check.
 func createAllocation(t *testing.T, client *resource.Client, name string) {
 	t.Helper()
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = name
 	allocation.Spec.WorkloadName = "survival"
 	allocation.Spec.NodeName = "node-01"

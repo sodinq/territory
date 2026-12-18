@@ -35,7 +35,8 @@ enough to read.
 | Path | Contents |
 | --- | --- |
 | `cmd/` | The three binaries. Argument parsing and wiring only. |
-| `api/v1alpha1/` | Resource types. Separate Go module. |
+| `api/v1/` | Frozen canonical resource types. Separate Go module. |
+| `api/v1alpha1/` | Deprecated view of v1 plus the hand-written conversion used by dual serving and migration. |
 | `internal/api/` | HTTP surface: routing, encoding, auth, metrics. |
 | `internal/resource/` | Typed access to storage; merges spec and status. |
 | `internal/storage/` | Key layout, `Store` contract, etcd and in-memory implementations. |

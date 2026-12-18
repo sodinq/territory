@@ -16,7 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentpkg "github.com/sodinq/territory/internal/agent"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/paper"
@@ -137,7 +137,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 	if err != nil {
 		return agentpkg.Config{}, err
 	}
-	capacity := v1alpha1.NodeCapacity{MaxWorkloads: int32(opts.maxWorkloads)}
+	capacity := v1.NodeCapacity{MaxWorkloads: int32(opts.maxWorkloads)}
 	if opts.cpu != "" {
 		millicores, err := quantity.ParseMilliCPU(opts.cpu)
 		if err != nil {

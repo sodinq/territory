@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/quantity"
 )
 
@@ -26,7 +26,7 @@ const (
 
 // ValidateSpec checks an allocation's server-relevant fields before anything
 // touches the disk.
-func ValidateSpec(spec v1alpha1.AllocationSpec, runtimeName string) error {
+func ValidateSpec(spec v1.AllocationSpec, runtimeName string) error {
 	if spec.Runtime != runtimeName {
 		return fmt.Errorf("allocation asks for runtime %q, this is %q", spec.Runtime, runtimeName)
 	}
@@ -50,7 +50,7 @@ func ValidateSpec(spec v1alpha1.AllocationSpec, runtimeName string) error {
 // Materialise writes what a Minecraft server needs to boot in its working
 // directory: logs/, eula.txt and server.properties (user keys win, existing
 // world data is never touched).
-func Materialise(workDir string, spec v1alpha1.AllocationSpec, port int32) error {
+func Materialise(workDir string, spec v1.AllocationSpec, port int32) error {
 	if err := os.MkdirAll(filepath.Join(workDir, LogsDir), 0o750); err != nil {
 		return fmt.Errorf("create log directory: %w", err)
 	}
@@ -74,7 +74,7 @@ func writeEULA(workDir string) error {
 
 // writeProperties merges the generated keys with the user's, user values
 // winning, and leaves an existing file alone if nothing changed.
-func writeProperties(workDir string, spec v1alpha1.AllocationSpec, port int32) error {
+func writeProperties(workDir string, spec v1.AllocationSpec, port int32) error {
 	path := filepath.Join(workDir, PropertiesFile)
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
@@ -106,14 +106,14 @@ func writeProperties(workDir string, spec v1alpha1.AllocationSpec, port int32) e
 	return nil
 }
 
-func WorldName(spec v1alpha1.AllocationSpec) string {
+func WorldName(spec v1.AllocationSpec) string {
 	if spec.Server.WorldName != "" {
 		return spec.Server.WorldName
 	}
 	return "world"
 }
 
-func EffectivePort(spec v1alpha1.AllocationSpec) int32 {
+func EffectivePort(spec v1.AllocationSpec) int32 {
 	if spec.Server.Port != 0 {
 		return spec.Server.Port
 	}
@@ -157,7 +157,7 @@ func RenderProperties(properties map[string]string) string {
 }
 
 // HeapBytes parses spec.java.memory, returning 0 when it is unset.
-func HeapBytes(spec v1alpha1.AllocationSpec) int64 {
+func HeapBytes(spec v1.AllocationSpec) int64 {
 	if spec.Java.Memory == "" {
 		return 0
 	}
@@ -170,7 +170,7 @@ func HeapBytes(spec v1alpha1.AllocationSpec) int64 {
 
 // Command assembles the JVM argv for a replica. The heap is passed in bytes:
 // the JVM accepts -Xmx2G but not the manifest's -Xmx2Gi.
-func Command(javaPath, jarPath string, spec v1alpha1.AllocationSpec) []string {
+func Command(javaPath, jarPath string, spec v1.AllocationSpec) []string {
 	args := []string{javaPath}
 	if heap := HeapBytes(spec); heap > 0 {
 		size := strconv.FormatInt(heap, 10)
@@ -183,7 +183,7 @@ func Command(javaPath, jarPath string, spec v1alpha1.AllocationSpec) []string {
 
 // Env is the complete child environment; the agent's own credentials are never
 // inherited.
-func Env(spec v1alpha1.AllocationSpec, allocationName string) []string {
+func Env(spec v1.AllocationSpec, allocationName string) []string {
 	port := EffectivePort(spec)
 	return []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",

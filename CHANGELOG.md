@@ -2,19 +2,43 @@
 
 ## Unreleased - 1.0.0
 
+**Added**
+
+- `api/v1` holds the frozen 1.0 resource types and their JSON wire format;
+  golden snapshots in `api/v1/testdata/golden/` fail on any tag or field shape
+  change, and `api/v1` never imports the deprecated package.
+- `api/v1alpha1` is now the deprecated view over `v1` with explicit
+  conversion (`ConvertToV1`, `ConvertFromV1`, `ConvertDocument`) and 0.3
+  fixtures; round-trips preserve every field and status documents keep their
+  metadata+status shape.
+- Dual serving: built-ins are served at `io.github.sodinq.territory/v1`
+  (preferred in discovery) and at the deprecated `v1alpha1` view, which
+  discovery marks `"deprecated": true` and which
+  `control_plane { legacy_v1alpha1 = false }` removes ahead of its deletion in
+  the release after 1.0. Writes through `v1alpha1` (including status writes)
+  are converted and stored as `v1`; reads answer with the requested version.
+  Extension package routes are registered under both prefixes while the legacy
+  view is on.
+- `trctl upgrade --api-version v1` (backed by `POST /upgrade/migrate`,
+  cluster-admin only) rewrites stored `v1alpha1` records to `v1`, reports
+  per-kind migrated counts plus already-current and skipped counts, and is
+  idempotent. `trctl apply` also accepts `v1alpha1` manifest apiVersions and
+  stores them as `v1`.
+
 **Changed**
 
 - Breaking: the API group and label/finalizer prefix move off the unowned
   `territory.io` domain to the project's GitHub Pages address
   `sodinq.github.io/territory` (one Pages site per user, projects under
   `/territory`), written in reverse DNS with the project last:
-  `io.github.sodinq.territory`. Built-in kinds are served at
-  `io.github.sodinq.territory/v1alpha1`, territory's labels and finalizers use
+  `io.github.sodinq.territory`. Built-in kinds are served canonically at
+  `io.github.sodinq.territory/v1` (with the deprecated `v1alpha1` view still
+  served for one minor), territory's labels and finalizers use
   `io.github.sodinq.territory/...`, and the example ProxyGroup kind lives under
   it as `networking.io.github.sodinq.territory/v1`. Storage keys
   (`/territory/...`), metric names, extension ids and binary names are
-  unchanged; stored objects remain readable (the API stamps the served
-  apiVersion on read), but clients must switch `apiVersion` and label
+  unchanged; stored objects remain readable (records carry the canonical v1
+  version after migration), but clients must switch `apiVersion` and label
   selectors.
 ## v0.3.0 - 2026-12-18
 

@@ -1,0 +1,33 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "kind": "BootstrapToken",
+  "metadata": {
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "name": "bt-0001",
+    "resourceVersion": 42,
+    "uid": "uid-bt-0001"
+  },
+  "spec": {
+    "description": "join agent node-02",
+    "expiresAt": "2026-12-18T10:00:00Z",
+    "nodeLabels": {
+      "zone": "b"
+    },
+    "nodeName": "node-02",
+    "nodeRegion": "local",
+    "nodeZone": "b",
+    "tokenHash": "sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    "usages": [
+      "join-agent"
+    ]
+  },
+  "status": {
+    "usedAt": "2026-12-18T10:00:00Z",
+    "usedBy": "node-02",
+    "uses": 1
+  }
+}

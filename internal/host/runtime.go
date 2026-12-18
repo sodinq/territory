@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
@@ -163,7 +163,7 @@ func checkInside(what, path string, roots []string) error {
 	return fmt.Errorf("%s %q is outside the directories granted to this runtime", what, path)
 }
 
-func encodeAllocation(runtimeName, verb string, allocation *v1alpha1.Allocation) ([]byte, error) {
+func encodeAllocation(runtimeName, verb string, allocation *v1.Allocation) ([]byte, error) {
 	if allocation == nil {
 		return nil, fmt.Errorf("runtime %s: %s called without an allocation", runtimeName, verb)
 	}

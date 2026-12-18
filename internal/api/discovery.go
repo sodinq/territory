@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/version"
 )
@@ -18,6 +19,7 @@ type apiGroup struct {
 type groupVersion struct {
 	GroupVersion string `json:"groupVersion"`
 	Version      string `json:"version"`
+	Deprecated   bool   `json:"deprecated,omitempty"`
 }
 
 type apiGroupList struct {
@@ -47,8 +49,13 @@ type apiResourceList struct {
 // version of a group is its preferred one.
 func (s *Server) apiGroups() []apiGroup {
 	byGroup := map[string][]groupVersion{}
-	for _, gv := range s.opts.Resources.Registry().GroupVersions() {
-		byGroup[gv.Group] = append(byGroup[gv.Group], groupVersion{GroupVersion: gv.String(), Version: gv.Version})
+	reg := s.opts.Resources.Registry()
+	for _, gv := range reg.GroupVersions() {
+		byGroup[gv.Group] = append(byGroup[gv.Group], groupVersion{
+			GroupVersion: gv.String(),
+			Version:      gv.Version,
+			Deprecated:   gv.Group == v1.GroupName && gv.Version == registry.LegacyVersion,
+		})
 	}
 	names := make([]string, 0, len(byGroup))
 	for name := range byGroup {
@@ -59,10 +66,11 @@ func (s *Server) apiGroups() []apiGroup {
 	for _, name := range names {
 		versions := byGroup[name]
 		slices.SortFunc(versions, func(a, b groupVersion) int { return cmp.Compare(a.Version, b.Version) })
+		preferred := groupVersion{GroupVersion: name + "/" + reg.PreferredVersion(name), Version: reg.PreferredVersion(name)}
 		groups = append(groups, apiGroup{
 			Name:             name,
 			Versions:         versions,
-			PreferredVersion: versions[len(versions)-1],
+			PreferredVersion: preferred,
 		})
 	}
 	return groups

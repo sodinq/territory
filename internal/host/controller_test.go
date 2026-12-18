@@ -8,7 +8,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
@@ -46,8 +46,8 @@ func controllerTestLoop(t *testing.T, requires []string, allowed ...string) (*co
 func workloadWriteJSON(t *testing.T, name, motd string) []byte {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{
-		"apiVersion": v1alpha1.GroupVersion,
-		"kind":       v1alpha1.KindWorkload,
+		"apiVersion": v1.GroupVersion,
+		"kind":       v1.KindWorkload,
 		"metadata":   map[string]any{"name": name},
 		"spec": map[string]any{
 			"runtime":  "minecraft.paper",
@@ -71,7 +71,7 @@ func TestControllerWriteRefusedWithoutGrant(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `does not grant "resources.write"`) {
 		t.Fatalf("apply error = %v, want a missing-grant refusal", err)
 	}
-	if _, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "survival"); err == nil {
+	if _, err := resources.Get(t.Context(), v1.KindWorkload, "survival"); err == nil {
 		t.Error("a refused write still created the object")
 	}
 }
@@ -86,7 +86,7 @@ func TestControllerWriteRefusedForUndeclaredKind(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is not declared by the extension's manifest") {
 		t.Fatalf("apply error = %v, want an undeclared-kind refusal", err)
 	}
-	if _, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "survival"); err == nil {
+	if _, err := resources.Get(t.Context(), v1.KindWorkload, "survival"); err == nil {
 		t.Error("a refused write still created the object")
 	}
 }
@@ -138,42 +138,42 @@ func TestControllerWriteApplyStatusDelete(t *testing.T) {
 	if err := loop.apply(ctx, create); err != nil {
 		t.Fatalf("create apply: %v", err)
 	}
-	snapshot, err := resources.Get(ctx, v1alpha1.KindWorkload, "survival")
+	snapshot, err := resources.Get(ctx, v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("workload not created: %v", err)
 	}
-	if snapshot.Object.(*v1alpha1.Workload).Spec.Server.MOTD != "first" {
-		t.Errorf("motd after create = %q", snapshot.Object.(*v1alpha1.Workload).Spec.Server.MOTD)
+	if snapshot.Object.(*v1.Workload).Spec.Server.MOTD != "first" {
+		t.Errorf("motd after create = %q", snapshot.Object.(*v1.Workload).Spec.Server.MOTD)
 	}
 	update := &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_APPLY, ObjectJson: workloadWriteJSON(t, "survival", "second")}
 	if err := loop.apply(ctx, update); err != nil {
 		t.Fatalf("update apply: %v", err)
 	}
-	snapshot, err = resources.Get(ctx, v1alpha1.KindWorkload, "survival")
+	snapshot, err = resources.Get(ctx, v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get after update: %v", err)
 	}
-	workload := snapshot.Object.(*v1alpha1.Workload)
+	workload := snapshot.Object.(*v1.Workload)
 	if workload.Spec.Server.MOTD != "second" || workload.ObjectMeta.Generation != 2 {
 		t.Errorf("after update: motd %q generation %d, want second/2", workload.Spec.Server.MOTD, workload.ObjectMeta.Generation)
 	}
 
 	// UPDATE_STATUS writes only the status.
 	statusBody, _ := json.Marshal(map[string]any{
-		"apiVersion": v1alpha1.GroupVersion,
-		"kind":       v1alpha1.KindWorkload,
+		"apiVersion": v1.GroupVersion,
+		"kind":       v1.KindWorkload,
 		"metadata":   map[string]any{"name": "survival"},
-		"status":     map[string]any{"phase": v1alpha1.WorkloadPhaseRunning, "readyReplicas": 1},
+		"status":     map[string]any{"phase": v1.WorkloadPhaseRunning, "readyReplicas": 1},
 	})
 	if err := loop.apply(ctx, &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_UPDATE_STATUS, ObjectJson: statusBody}); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
-	snapshot, err = resources.Get(ctx, v1alpha1.KindWorkload, "survival")
+	snapshot, err = resources.Get(ctx, v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get after status: %v", err)
 	}
-	workload = snapshot.Object.(*v1alpha1.Workload)
-	if workload.Status.Phase != v1alpha1.WorkloadPhaseRunning || workload.Status.ReadyReplicas != 1 {
+	workload = snapshot.Object.(*v1.Workload)
+	if workload.Status.Phase != v1.WorkloadPhaseRunning || workload.Status.ReadyReplicas != 1 {
 		t.Errorf("status = %+v", workload.Status)
 	}
 	if workload.Spec.Server.MOTD != "second" {
@@ -182,14 +182,14 @@ func TestControllerWriteApplyStatusDelete(t *testing.T) {
 
 	// DELETE removes the object.
 	deleteBody, _ := json.Marshal(map[string]any{
-		"apiVersion": v1alpha1.GroupVersion,
-		"kind":       v1alpha1.KindWorkload,
+		"apiVersion": v1.GroupVersion,
+		"kind":       v1.KindWorkload,
 		"metadata":   map[string]any{"name": "survival"},
 	})
 	if err := loop.apply(ctx, &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_DELETE, ObjectJson: deleteBody}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if _, err := resources.Get(ctx, v1alpha1.KindWorkload, "survival"); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := resources.Get(ctx, v1.KindWorkload, "survival"); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("workload still present after delete: %v", err)
 	}
 }

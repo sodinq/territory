@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -21,7 +21,7 @@ type onceReconciler struct {
 
 func (o *onceReconciler) Name() string { return "test" }
 func (o *onceReconciler) Watches() []Watch {
-	return []Watch{{Kind: v1alpha1.KindWorkload, Section: storage.SectionObject}}
+	return []Watch{{Kind: v1.KindWorkload, Section: storage.SectionObject}}
 }
 func (o *onceReconciler) Reconcile(_ context.Context, req Request) (Result, error) {
 	o.calls <- req.Name
@@ -87,11 +87,11 @@ func TestManagerRecordsReconcileMetrics(t *testing.T) {
 	}
 }
 
-func testWorkloadForMetrics() *v1alpha1.Workload {
-	workload := &v1alpha1.Workload{}
-	workload.TypeMeta = v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindWorkload}
+func testWorkloadForMetrics() *v1.Workload {
+	workload := &v1.Workload{}
+	workload.TypeMeta = v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}
 	workload.ObjectMeta.Name = "metrics-demo"
 	workload.Spec.Runtime = "minecraft.paper"
-	workload.Spec.Server = v1alpha1.ServerSpec{Version: "1.21.11", EULA: true}
+	workload.Spec.Server = v1.ServerSpec{Version: "1.21.11", EULA: true}
 	return workload
 }

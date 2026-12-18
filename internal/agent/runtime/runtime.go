@@ -14,13 +14,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 var ErrNotImplemented = errors.New("runtime: not implemented")
 
 type PrepareRequest struct {
-	Allocation  *v1alpha1.Allocation
+	Allocation  *v1.Allocation
 	WorkDir     string
 	ArtifactDir string
 	RuntimeDir  string
@@ -49,14 +49,14 @@ type Artifact struct {
 }
 
 type StopRequest struct {
-	Allocation *v1alpha1.Allocation
+	Allocation *v1.Allocation
 	WorkDir    string
 	PID        int32
 	Graceful   bool
 }
 
 type CleanupRequest struct {
-	Allocation *v1alpha1.Allocation
+	Allocation *v1.Allocation
 	WorkDir    string
 	PurgeData  bool
 }

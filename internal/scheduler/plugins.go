@@ -3,7 +3,7 @@ package scheduler
 import (
 	"slices"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/quantity"
 )
 
@@ -12,7 +12,7 @@ type NodeReady struct{}
 func (NodeReady) Name() string { return "NodeReady" }
 
 func (NodeReady) Filter(_ *Frame, node *NodeInfo) bool {
-	return node.Node.Status.Phase == v1alpha1.NodePhaseReady
+	return node.Node.Status.Phase == v1.NodePhaseReady
 }
 
 type NodeUnschedulable struct{}

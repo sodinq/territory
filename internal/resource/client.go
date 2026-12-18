@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -41,7 +41,7 @@ type Validatable interface {
 
 // kindOf resolves an object's kind from its TypeMeta, falling back to the
 // concrete type so callers can pass plain structs.
-func (c *Client) kindOf(obj v1alpha1.Object) (registry.Kind, error) {
+func (c *Client) kindOf(obj v1.Object) (registry.Kind, error) {
 	if name := obj.GetTypeMeta().Kind; name != "" {
 		return c.kinds.Resolve(name)
 	}
@@ -55,12 +55,12 @@ func (c *Client) kindOf(obj v1alpha1.Object) (registry.Kind, error) {
 }
 
 type Snapshot struct {
-	Object         v1alpha1.Object
+	Object         v1.Object
 	Revision       int64
 	StatusRevision int64
 }
 
-func (s *Snapshot) Meta() *v1alpha1.ObjectMeta { return s.Object.GetObjectMeta() }
+func (s *Snapshot) Meta() *v1.ObjectMeta { return s.Object.GetObjectMeta() }
 
 func (s *Snapshot) Name() string { return s.Object.GetObjectMeta().GetName() }
 
@@ -75,12 +75,12 @@ const (
 type Event struct {
 	Type     EventType
 	Snapshot *Snapshot
-	Prev     v1alpha1.Object
+	Prev     v1.Object
 	Section  storage.Section
 }
 
 type ListOptions struct {
-	LabelSelector *v1alpha1.LabelSelector
+	LabelSelector *v1.LabelSelector
 }
 
 type WatchOptions struct {
@@ -126,7 +126,7 @@ func (c *Client) listRef(kind registry.Kind, section storage.Section) storage.Li
 }
 
 func (c *Client) nodeKind() (registry.Kind, error) {
-	return c.kinds.Resolve(v1alpha1.KindNode)
+	return c.kinds.Resolve(v1.KindNode)
 }
 
 func (c *Client) Store() storage.Store { return c.store }
@@ -136,7 +136,7 @@ func (c *Client) Get(ctx context.Context, kind, name string) (*Snapshot, error) 
 	if err != nil {
 		return nil, err
 	}
-	if err := v1alpha1.ValidateName(name); err != nil {
+	if err := v1.ValidateName(name); err != nil {
 		return nil, err
 	}
 	return c.read(ctx, info, name)
@@ -166,7 +166,7 @@ func (c *Client) List(ctx context.Context, kind string, opts ListOptions) ([]*Sn
 	return out, nil
 }
 
-func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, error) {
+func (c *Client) Create(ctx context.Context, obj v1.Object) (*Snapshot, error) {
 	info, data, err := c.prepareNew(obj)
 	if err != nil {
 		return nil, err
@@ -180,11 +180,15 @@ func (c *Client) Create(ctx context.Context, obj v1alpha1.Object) (*Snapshot, er
 	return &Snapshot{Object: obj, Revision: rec.Revision}, nil
 }
 
-func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision int64) (*Snapshot, error) {
+func (c *Client) Update(ctx context.Context, obj v1.Object, expectRevision int64) (*Snapshot, error) {
 	info, err := c.kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
+	// A legacy v1alpha1 request decodes with the alpha apiVersion; records
+	// are always stored in the canonical version.
+	obj.GetTypeMeta().APIVersion = info.GroupVersion()
+	obj.GetTypeMeta().Kind = info.Kind
 	if err := c.validate(info, obj); err != nil {
 		return nil, err
 	}
@@ -205,7 +209,7 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 
 	// The object document never carries status: status is only written
 	// through UpdateStatus.
-	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
+	if carrier, ok := v1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(nil); err != nil {
 			return nil, err
 		}
@@ -242,12 +246,12 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 // cannot overwrite another writer's status.
 const AnyStatusRevision int64 = -1
 
-func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectStatusRevision int64) (*Snapshot, error) {
+func (c *Client) UpdateStatus(ctx context.Context, obj v1.Object, expectStatusRevision int64) (*Snapshot, error) {
 	info, err := c.kindOf(obj)
 	if err != nil {
 		return nil, err
 	}
-	carrier, ok := v1alpha1.AsStatusCarrier(obj)
+	carrier, ok := v1.AsStatusCarrier(obj)
 	if !ok {
 		return nil, fmt.Errorf("resource: kind %s has no status sub-document", info.Kind)
 	}
@@ -309,7 +313,7 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 		if snapshot.Meta().DeletionTimestamp != nil {
 			return nil
 		}
-		snapshot.Meta().DeletionTimestamp = v1alpha1.Now()
+		snapshot.Meta().DeletionTimestamp = v1.Now()
 		data, err := json.Marshal(snapshot.Object)
 		if err != nil {
 			return err
@@ -321,7 +325,7 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 	if err := c.store.Delete(ctx, c.ref(info, name, storage.SectionObject), storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
 		return err
 	}
-	if info.Builtin && info.Kind == v1alpha1.KindNode {
+	if info.Builtin && info.Kind == v1.KindNode {
 		if err := c.deleteLease(ctx, name); err != nil {
 			return err
 		}
@@ -436,7 +440,7 @@ func (c *Client) readWithObjectRecord(ctx context.Context, info registry.Kind, r
 	return snap, nil
 }
 
-func (c *Client) readStatus(ctx context.Context, info registry.Kind, name string) (v1alpha1.Object, int64, error) {
+func (c *Client) readStatus(ctx context.Context, info registry.Kind, name string) (v1.Object, int64, error) {
 	rec, err := c.store.Get(ctx, c.ref(info, name, storage.SectionStatus))
 	if err != nil {
 		return nil, 0, err
@@ -454,13 +458,13 @@ func nameFromKey(info registry.Kind, key string) (string, bool) {
 }
 
 type statusDocument struct {
-	APIVersion string               `json:"apiVersion,omitempty"`
-	Kind       string               `json:"kind,omitempty"`
-	Metadata   *v1alpha1.ObjectMeta `json:"metadata"`
-	Status     json.RawMessage      `json:"status,omitempty"`
+	APIVersion string          `json:"apiVersion,omitempty"`
+	Kind       string          `json:"kind,omitempty"`
+	Metadata   *v1.ObjectMeta  `json:"metadata"`
+	Status     json.RawMessage `json:"status,omitempty"`
 }
 
-func decodeObject(info registry.Kind, data []byte) (v1alpha1.Object, error) {
+func decodeObject(info registry.Kind, data []byte) (v1.Object, error) {
 	obj := info.NewObject()
 	if err := json.Unmarshal(data, obj); err != nil {
 		return nil, fmt.Errorf("resource: decode %s: %w", info.Kind, err)
@@ -470,7 +474,7 @@ func decodeObject(info registry.Kind, data []byte) (v1alpha1.Object, error) {
 	return obj, nil
 }
 
-func decodeStatusDocument(info registry.Kind, data []byte) (v1alpha1.Object, error) {
+func decodeStatusDocument(info registry.Kind, data []byte) (v1.Object, error) {
 	var doc statusDocument
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("resource: decode status document of %s: %w", info.Kind, err)
@@ -481,7 +485,7 @@ func decodeStatusDocument(info registry.Kind, data []byte) (v1alpha1.Object, err
 	}
 	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
-	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
+	if carrier, ok := v1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(doc.Status); err != nil {
 			return nil, fmt.Errorf("resource: decode status of %s: %w", info.Kind, err)
 		}
@@ -489,8 +493,8 @@ func decodeStatusDocument(info registry.Kind, data []byte) (v1alpha1.Object, err
 	return obj, nil
 }
 
-func copyStatus(to, from v1alpha1.Object) {
-	src, ok := v1alpha1.AsStatusCarrier(from)
+func copyStatus(to, from v1.Object) {
+	src, ok := v1.AsStatusCarrier(from)
 	if !ok {
 		return
 	}
@@ -498,18 +502,18 @@ func copyStatus(to, from v1alpha1.Object) {
 	if err != nil {
 		return
 	}
-	if dst, ok := v1alpha1.AsStatusCarrier(to); ok {
+	if dst, ok := v1.AsStatusCarrier(to); ok {
 		_ = dst.SetStatusJSON(data)
 	}
 }
 
-func specChanged(before, after v1alpha1.Object) bool {
+func specChanged(before, after v1.Object) bool {
 	beforeJSON := specJSON(before)
 	afterJSON := specJSON(after)
 	return !bytes.Equal(beforeJSON, afterJSON)
 }
 
-func specJSON(obj v1alpha1.Object) []byte {
+func specJSON(obj v1.Object) []byte {
 	data, err := json.Marshal(obj)
 	if err != nil {
 		return nil
@@ -521,13 +525,13 @@ func specJSON(obj v1alpha1.Object) []byte {
 	return document["spec"]
 }
 
-func (c *Client) validate(info registry.Kind, obj v1alpha1.Object) error {
+func (c *Client) validate(info registry.Kind, obj v1.Object) error {
 	if validatable, ok := obj.(Validatable); ok {
 		if err := validatable.Validate(); err != nil {
 			return invalid(err)
 		}
 	}
-	if workload, ok := obj.(*v1alpha1.Workload); ok {
+	if workload, ok := obj.(*v1.Workload); ok {
 		if err := validateWorkloadQuantities(workload); err != nil {
 			return invalid(err)
 		}

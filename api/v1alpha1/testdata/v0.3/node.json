@@ -1,0 +1,57 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "kind": "Node",
+  "metadata": {
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "name": "node-01",
+    "resourceVersion": 42,
+    "uid": "uid-node-01"
+  },
+  "spec": {
+    "address": "127.0.0.1",
+    "capacity": {
+      "cpuMillicores": 4000,
+      "maxWorkloads": 8,
+      "memoryBytes": 8589934592
+    },
+    "leaseDurationSeconds": 40,
+    "region": "local",
+    "zone": "a"
+  },
+  "status": {
+    "agent": {
+      "arch": "amd64",
+      "javaVersions": [
+        "21",
+        "25"
+      ],
+      "os": "linux",
+      "runtimes": [
+        "minecraft.paper"
+      ],
+      "startedAt": "2026-12-18T10:00:00Z",
+      "version": "v0.3.0"
+    },
+    "allocatable": {
+      "cpuMillicores": 4000,
+      "memoryBytes": 8589934592
+    },
+    "allocated": {},
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-18T10:00:00Z",
+        "reason": "AgentConnected",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "lastHeartbeatTime": "2026-12-18T10:00:00Z",
+    "observedGeneration": 1,
+    "phase": "Ready",
+    "runningAllocations": 1
+  }
+}

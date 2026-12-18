@@ -15,7 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
 )
 
@@ -232,12 +232,12 @@ func printSingle(out io.Writer, info client.Kind, raw json.RawMessage, format st
 		if err != nil {
 			return err
 		}
-		return tableFor(out, info).Write([]v1alpha1.Object{obj})
+		return tableFor(out, info).Write([]v1.Object{obj})
 	}
 }
 
 func printList(out io.Writer, info client.Kind, list *client.List, format string) error {
-	objects := make([]v1alpha1.Object, 0, len(list.Items))
+	objects := make([]v1.Object, 0, len(list.Items))
 	for _, raw := range list.Items {
 		obj, err := decodeObject(info, raw)
 		if err != nil {
@@ -245,8 +245,8 @@ func printList(out io.Writer, info client.Kind, list *client.List, format string
 		}
 		objects = append(objects, obj)
 	}
-	if info.Kind == v1alpha1.KindEvent {
-		slices.SortStableFunc(objects, func(a, b v1alpha1.Object) int {
+	if info.Kind == v1.KindEvent {
+		slices.SortStableFunc(objects, func(a, b v1.Object) int {
 			return strings.Compare(eventTime(b), eventTime(a))
 		})
 	}
@@ -269,7 +269,7 @@ func printList(out io.Writer, info client.Kind, list *client.List, format string
 	}
 }
 
-func writeDescribe(out io.Writer, info client.Kind, obj v1alpha1.Object) {
+func writeDescribe(out io.Writer, info client.Kind, obj v1.Object) {
 	meta := obj.GetObjectMeta()
 	fmt.Fprintf(out, "Name:         %s\n", meta.Name)
 	fmt.Fprintf(out, "Kind:         %s\n", info.Kind)
@@ -323,7 +323,7 @@ func writeDescribe(out io.Writer, info client.Kind, obj v1alpha1.Object) {
 }
 
 type table interface {
-	Write(objects []v1alpha1.Object) error
+	Write(objects []v1.Object) error
 }
 
 func tableFor(out io.Writer, info client.Kind) table {
@@ -335,7 +335,7 @@ type kindTable struct {
 	info client.Kind
 }
 
-func (t *kindTable) Write(objects []v1alpha1.Object) error {
+func (t *kindTable) Write(objects []v1.Object) error {
 	w := tabwriter.NewWriter(t.out, 0, 4, 2, ' ', 0)
 	headers := columns(t.info.Kind)
 	fmt.Fprintln(w, strings.Join(headers, "\t"))
@@ -347,33 +347,33 @@ func (t *kindTable) Write(objects []v1alpha1.Object) error {
 
 func columns(kind string) []string {
 	switch kind {
-	case v1alpha1.KindNode:
+	case v1.KindNode:
 		return []string{"NAME", "STATUS", "AGENT", "CPU", "MEMORY", "AGE"}
-	case v1alpha1.KindWorkload:
+	case v1.KindWorkload:
 		return []string{"NAME", "PHASE", "READY", "RUNTIME", "VERSION", "AGE"}
-	case v1alpha1.KindAllocation:
+	case v1.KindAllocation:
 		return []string{"NAME", "WORKLOAD", "NODE", "PHASE", "ORDINAL", "PID", "AGE"}
-	case v1alpha1.KindExtension:
+	case v1.KindExtension:
 		return []string{"NAME", "VERSION", "PLATFORM", "PHASE", "AGE"}
-	case v1alpha1.KindBootstrapToken:
+	case v1.KindBootstrapToken:
 		return []string{"NAME", "USES", "EXPIRES", "REVOKED", "AGE"}
-	case v1alpha1.KindResourceDefinition:
+	case v1.KindResourceDefinition:
 		return []string{"NAME", "KIND", "GROUP", "SCOPE", "PHASE"}
-	case v1alpha1.KindEvent:
+	case v1.KindEvent:
 		return []string{"LAST SEEN", "TYPE", "REASON", "OBJECT", "MESSAGE", "COUNT"}
 	default:
 		return []string{"NAME", "AGE"}
 	}
 }
 
-func row(kind string, obj v1alpha1.Object) []string {
+func row(kind string, obj v1.Object) []string {
 	meta := obj.GetObjectMeta()
 	age := "-"
 	if meta.CreationTimestamp != nil {
 		age = humanAge(meta.CreationTimestamp.Time)
 	}
 	switch typed := obj.(type) {
-	case *v1alpha1.Node:
+	case *v1.Node:
 		return []string{
 			typed.ObjectMeta.Name,
 			statusOr(typed.Status.Phase),
@@ -382,7 +382,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			formatMemory(typed.Status.Allocated.MemoryBytes),
 			age,
 		}
-	case *v1alpha1.Workload:
+	case *v1.Workload:
 		ready := fmt.Sprintf("%d/%d", typed.Status.ReadyReplicas, typed.Spec.Replicas)
 		return []string{
 			typed.ObjectMeta.Name,
@@ -392,7 +392,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			typed.Spec.Server.Version,
 			age,
 		}
-	case *v1alpha1.Allocation:
+	case *v1.Allocation:
 		return []string{
 			typed.ObjectMeta.Name,
 			typed.Spec.WorkloadName,
@@ -402,7 +402,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			zeroOr(typed.Status.PID),
 			age,
 		}
-	case *v1alpha1.Extension:
+	case *v1.Extension:
 		return []string{
 			typed.ObjectMeta.Name,
 			typed.Spec.Version,
@@ -410,7 +410,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			statusOr(typed.Status.Phase),
 			age,
 		}
-	case *v1alpha1.BootstrapToken:
+	case *v1.BootstrapToken:
 		expires := "never"
 		if typed.Spec.ExpiresAt != nil {
 			expires = humanAge(typed.Spec.ExpiresAt.Time)
@@ -422,7 +422,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			fmt.Sprint(typed.Spec.Revoked),
 			age,
 		}
-	case *v1alpha1.ResourceDefinition:
+	case *v1.ResourceDefinition:
 		return []string{
 			typed.ObjectMeta.Name,
 			typed.Spec.Kind,
@@ -430,7 +430,7 @@ func row(kind string, obj v1alpha1.Object) []string {
 			string(typed.Spec.Scope),
 			statusOr(typed.Status.Phase),
 		}
-	case *v1alpha1.Event:
+	case *v1.Event:
 		seen := "-"
 		if typed.LastTimestamp != nil {
 			seen = humanAge(typed.LastTimestamp.Time)
@@ -449,15 +449,15 @@ func row(kind string, obj v1alpha1.Object) []string {
 }
 
 // eventTime orders events newest first.
-func eventTime(object v1alpha1.Object) string {
-	event, ok := object.(*v1alpha1.Event)
+func eventTime(object v1.Object) string {
+	event, ok := object.(*v1.Event)
 	if !ok || event.LastTimestamp == nil {
 		return ""
 	}
 	return event.LastTimestamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
-func decodeObject(info client.Kind, raw json.RawMessage) (v1alpha1.Object, error) {
+func decodeObject(info client.Kind, raw json.RawMessage) (v1.Object, error) {
 	obj := newObjectFor(info.Kind)
 	if err := json.Unmarshal(raw, obj); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", info.Kind, err)
@@ -468,18 +468,18 @@ func decodeObject(info client.Kind, raw json.RawMessage) (v1alpha1.Object, error
 
 // newObjectFor returns the typed object of a built-in kind, and the generic
 // object for anything a ResourceDefinition added.
-func newObjectFor(kind string) v1alpha1.Object {
-	if info, err := v1alpha1.LookupKind(kind); err == nil {
+func newObjectFor(kind string) v1.Object {
+	if info, err := v1.LookupKind(kind); err == nil {
 		return info.NewObject()
 	}
-	return &v1alpha1.Unstructured{}
+	return &v1.Unstructured{}
 }
 
 type metaEnvelope struct {
-	Metadata v1alpha1.ObjectMeta `json:"metadata"`
+	Metadata v1.ObjectMeta `json:"metadata"`
 }
 
-func decodeMeta(raw json.RawMessage) (*v1alpha1.ObjectMeta, error) {
+func decodeMeta(raw json.RawMessage) (*v1.ObjectMeta, error) {
 	var envelope metaEnvelope
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return nil, err
@@ -570,38 +570,38 @@ func formatMemory(bytes int64) string {
 	return fmt.Sprintf("%.1fGi", float64(bytes)/(1<<30))
 }
 
-func conditionsOf(obj v1alpha1.Object) []v1alpha1.Condition {
+func conditionsOf(obj v1.Object) []v1.Condition {
 	switch typed := obj.(type) {
-	case *v1alpha1.Node:
+	case *v1.Node:
 		return typed.Status.Conditions
-	case *v1alpha1.Workload:
+	case *v1.Workload:
 		return typed.Status.Conditions
-	case *v1alpha1.Allocation:
+	case *v1.Allocation:
 		return typed.Status.Conditions
-	case *v1alpha1.Extension:
+	case *v1.Extension:
 		return typed.Status.Conditions
-	case *v1alpha1.ResourceDefinition:
+	case *v1.ResourceDefinition:
 		return typed.Status.Conditions
 	default:
 		return nil
 	}
 }
 
-func specOf(obj v1alpha1.Object) any {
+func specOf(obj v1.Object) any {
 	switch typed := obj.(type) {
-	case *v1alpha1.Node:
+	case *v1.Node:
 		return typed.Spec
-	case *v1alpha1.Workload:
+	case *v1.Workload:
 		return typed.Spec
-	case *v1alpha1.Allocation:
+	case *v1.Allocation:
 		return typed.Spec
-	case *v1alpha1.Extension:
+	case *v1.Extension:
 		return typed.Spec
-	case *v1alpha1.BootstrapToken:
+	case *v1.BootstrapToken:
 		return typed.Spec
-	case *v1alpha1.ResourceDefinition:
+	case *v1.ResourceDefinition:
 		return typed.Spec
-	case *v1alpha1.Unstructured:
+	case *v1.Unstructured:
 		if len(typed.Spec) == 0 {
 			return nil
 		}
@@ -611,21 +611,21 @@ func specOf(obj v1alpha1.Object) any {
 	}
 }
 
-func statusOf(obj v1alpha1.Object) any {
+func statusOf(obj v1.Object) any {
 	switch typed := obj.(type) {
-	case *v1alpha1.Node:
+	case *v1.Node:
 		return typed.Status
-	case *v1alpha1.Workload:
+	case *v1.Workload:
 		return typed.Status
-	case *v1alpha1.Allocation:
+	case *v1.Allocation:
 		return typed.Status
-	case *v1alpha1.Extension:
+	case *v1.Extension:
 		return typed.Status
-	case *v1alpha1.BootstrapToken:
+	case *v1.BootstrapToken:
 		return typed.Status
-	case *v1alpha1.ResourceDefinition:
+	case *v1.ResourceDefinition:
 		return typed.Status
-	case *v1alpha1.Unstructured:
+	case *v1.Unstructured:
 		if len(typed.Status) == 0 {
 			return nil
 		}

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 func TestListPagination(t *testing.T) {
@@ -37,7 +37,7 @@ func TestListPagination(t *testing.T) {
 		}
 		pages++
 		for _, raw := range response.Items {
-			workload := &v1alpha1.Workload{}
+			workload := &v1.Workload{}
 			if err := json.Unmarshal(raw, workload); err != nil {
 				t.Fatalf("decode item: %v", err)
 			}
@@ -100,7 +100,7 @@ func TestListPaginationSkipsDeletedItems(t *testing.T) {
 
 	// The item the token points at is deleted before the next page: resuming
 	// must not choke, and the remaining rows still come back in order.
-	if err := client.Delete(t.Context(), v1alpha1.KindWorkload, "b", 0); err != nil {
+	if err := client.Delete(t.Context(), v1.KindWorkload, "b", 0); err != nil {
 		t.Fatalf("delete b: %v", err)
 	}
 	second := do(t, handler, http.MethodGet, apiPrefix+"/workloads?limit=5&continue="+response.Metadata.Continue, nil)
@@ -114,12 +114,12 @@ func TestListPaginationSkipsDeletedItems(t *testing.T) {
 }
 
 // workloadFor builds a minimal valid workload for list tests.
-func workloadFor(name string) *v1alpha1.Workload {
-	workload := &v1alpha1.Workload{}
-	workload.TypeMeta = v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindWorkload}
+func workloadFor(name string) *v1.Workload {
+	workload := &v1.Workload{}
+	workload.TypeMeta = v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}
 	workload.ObjectMeta.Name = name
 	workload.Spec.Runtime = "minecraft.paper"
 	workload.Spec.Replicas = 1
-	workload.Spec.Server = v1alpha1.ServerSpec{Version: "1.21.11", EULA: true}
+	workload.Spec.Server = v1.ServerSpec{Version: "1.21.11", EULA: true}
 	return workload
 }

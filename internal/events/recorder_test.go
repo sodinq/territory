@@ -3,7 +3,7 @@ package events
 import (
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -16,9 +16,9 @@ func newRecorder(t *testing.T) (*Recorder, *resource.Client) {
 	return NewRecorder(client, nil), client
 }
 
-func workloadObject() *v1alpha1.Workload {
-	workload := &v1alpha1.Workload{}
-	workload.TypeMeta.Kind = v1alpha1.KindWorkload
+func workloadObject() *v1.Workload {
+	workload := &v1.Workload{}
+	workload.TypeMeta.Kind = v1.KindWorkload
 	workload.ObjectMeta.Name = "survival"
 	return workload
 }
@@ -27,12 +27,12 @@ func TestNormalRecordsOneEvent(t *testing.T) {
 	recorder, client := newRecorder(t)
 	recorder.Normal(t.Context(), "workload-controller", workloadObject(), "Scheduled", "bound 2 replicas as survival-0, survival-1")
 
-	snapshot, err := client.Get(t.Context(), v1alpha1.KindEvent, "survival.scheduled")
+	snapshot, err := client.Get(t.Context(), v1.KindEvent, "survival.scheduled")
 	if err != nil {
 		t.Fatalf("event not created: %v", err)
 	}
-	event := snapshot.Object.(*v1alpha1.Event)
-	if event.Type != v1alpha1.EventNormal || event.Reason != "Scheduled" || event.Count != 1 {
+	event := snapshot.Object.(*v1.Event)
+	if event.Type != v1.EventNormal || event.Reason != "Scheduled" || event.Count != 1 {
 		t.Errorf("event = %+v", event)
 	}
 	if event.InvolvedObject.Kind != "Workload" || event.InvolvedObject.Name != "survival" {
@@ -49,21 +49,21 @@ func TestRepeatsCoalesceIntoOneEvent(t *testing.T) {
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "first")
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "second")
 
-	snapshot, err := client.Get(t.Context(), v1alpha1.KindEvent, "survival.unschedulable")
+	snapshot, err := client.Get(t.Context(), v1.KindEvent, "survival.unschedulable")
 	if err != nil {
 		t.Fatalf("event not found: %v", err)
 	}
-	event := snapshot.Object.(*v1alpha1.Event)
+	event := snapshot.Object.(*v1.Event)
 	if event.Count != 2 {
 		t.Errorf("count = %d, want 2", event.Count)
 	}
 	if event.Message != "second" {
 		t.Errorf("message = %q, want the latest", event.Message)
 	}
-	if event.Type != v1alpha1.EventWarning {
+	if event.Type != v1.EventWarning {
 		t.Errorf("type = %q, want Warning", event.Type)
 	}
-	all, err := client.List(t.Context(), v1alpha1.KindEvent, resource.ListOptions{})
+	all, err := client.List(t.Context(), v1.KindEvent, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestDifferentCausesAreDifferentEvents(t *testing.T) {
 	recorder.Normal(t.Context(), "workload-controller", object, "Scheduled", "bound")
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "no node fits")
 
-	all, err := client.List(t.Context(), v1alpha1.KindEvent, resource.ListOptions{})
+	all, err := client.List(t.Context(), v1.KindEvent, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

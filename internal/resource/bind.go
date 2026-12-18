@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/storage"
 )
 
 // BindRequest is one object in an atomic batch create.
 type BindRequest struct {
-	Object v1alpha1.Object
+	Object v1.Object
 }
 
 // CreateAll creates every object in the batch or none of them. Identical to
@@ -46,7 +46,7 @@ func (c *Client) CreateAll(ctx context.Context, requests []BindRequest) error {
 
 // prepareNew validates a new object and assigns its identity, returning the
 // kind and the document to store.
-func (c *Client) prepareNew(obj v1alpha1.Object) (registry.Kind, []byte, error) {
+func (c *Client) prepareNew(obj v1.Object) (registry.Kind, []byte, error) {
 	info, err := c.kindOf(obj)
 	if err != nil {
 		return registry.Kind{}, nil, err
@@ -55,17 +55,17 @@ func (c *Client) prepareNew(obj v1alpha1.Object) (registry.Kind, []byte, error) 
 		return registry.Kind{}, nil, err
 	}
 	meta := obj.GetObjectMeta()
-	if err := v1alpha1.ValidateObjectMeta(meta); err != nil {
+	if err := v1.ValidateObjectMeta(meta); err != nil {
 		return registry.Kind{}, nil, invalid(err)
 	}
 	meta.UID = c.newUID()
-	meta.CreationTimestamp = v1alpha1.NewTimestamp(c.now())
+	meta.CreationTimestamp = v1.NewTimestamp(c.now())
 	meta.DeletionTimestamp = nil
 	meta.Generation = 1
 	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
 
-	if carrier, ok := v1alpha1.AsStatusCarrier(obj); ok {
+	if carrier, ok := v1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(nil); err != nil {
 			return registry.Kind{}, nil, err
 		}

@@ -117,8 +117,8 @@ it wants:
 func Reconcile(ctx context.Context, object controllerhost.Object) (controllerhost.Result, error) {
 	if object.Deleted {
 		body, _ := json.Marshal(map[string]any{
-			"apiVersion": v1alpha1.GroupVersion,
-			"kind":       v1alpha1.KindWorkload,
+			"apiVersion": v1.GroupVersion,
+			"kind":       v1.KindWorkload,
 			"metadata":   map[string]any{"name": "fabric-" + object.Name},
 		})
 		return controllerhost.Result{Writes: []controllerhost.Write{{

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -38,7 +38,7 @@ func TestBindCreatesAllAllocationsInOneBatch(t *testing.T) {
 			t.Errorf("%s was created without a revision", allocation.GetObjectMeta().Name)
 		}
 	}
-	snapshots, err := client.List(t.Context(), v1alpha1.KindAllocation, resource.ListOptions{})
+	snapshots, err := client.List(t.Context(), v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestBindIsAllOrNothing(t *testing.T) {
 		t.Fatalf("colliding Bind error = %v, want ErrAlreadyExists", err)
 	}
 
-	snapshots, err := client.List(t.Context(), v1alpha1.KindAllocation, resource.ListOptions{})
+	snapshots, err := client.List(t.Context(), v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestBindSplitsLargeBatches(t *testing.T) {
 	if len(created) != bindBatchSize+4 {
 		t.Fatalf("created %d allocations, want %d", len(created), bindBatchSize+4)
 	}
-	snapshots, err := client.List(t.Context(), v1alpha1.KindAllocation, resource.ListOptions{})
+	snapshots, err := client.List(t.Context(), v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
+
+	"github.com/sodinq/territory/api/v1"
 )
 
 type Cluster struct {
@@ -34,6 +36,16 @@ type ExtensionsBlock struct {
 type ControlPlaneBlock struct {
 	Endpoints      []string `hcl:"endpoints,optional"`
 	LeaderElection *bool    `hcl:"leader_election,optional"`
+	// LegacyV1alpha1 keeps the deprecated v1alpha1 view of the built-in
+	// group served; nil means true. Set false to drop the alpha routes and
+	// discovery entries ahead of their removal in the release after 1.0.
+	LegacyV1alpha1 *bool `hcl:"legacy_v1alpha1,optional"`
+}
+
+// LegacyV1alpha1Enabled reports whether the deprecated v1alpha1 view is
+// served; it is on unless explicitly disabled.
+func (b *ControlPlaneBlock) LegacyV1alpha1Enabled() bool {
+	return b == nil || b.LegacyV1alpha1 == nil || *b.LegacyV1alpha1
 }
 
 type StorageBlock struct {
@@ -85,7 +97,7 @@ func Default() *Cluster {
 	embedded := true
 	return &Cluster{Cluster: ClusterBlock{
 		Name:       "dev",
-		APIVersion: "io.github.sodinq.territory/v1alpha1",
+		APIVersion: v1.GroupVersion,
 		ControlPlane: &ControlPlaneBlock{
 			Endpoints: []string{"127.0.0.1:9443"},
 		},

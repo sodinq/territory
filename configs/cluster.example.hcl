@@ -6,7 +6,7 @@
 # development cluster. Production notes are inline.
 
 cluster "prod" {
-  api_version = "io.github.sodinq.territory/v1alpha1"
+  api_version = "io.github.sodinq.territory/v1"
 
   control_plane {
     # Where clients and agents reach the API server. With HA (v0.3) this is

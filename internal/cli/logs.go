@@ -7,7 +7,7 @@ import (
 	"io"
 	"slices"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
 )
 
@@ -57,7 +57,7 @@ func resolveAllocation(cmd *cobra.Command, api *client.Client, workloadName, exp
 	if explicit != "" {
 		return explicit, nil
 	}
-	list, err := api.List(cmd.Context(), v1alpha1.KindAllocation, "io.github.sodinq.territory/workload="+workloadName)
+	list, err := api.List(cmd.Context(), v1.KindAllocation, "io.github.sodinq.territory/workload="+workloadName)
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +66,7 @@ func resolveAllocation(cmd *cobra.Command, api *client.Client, workloadName, exp
 	}
 	names := make([]string, 0, len(list.Items))
 	for _, raw := range list.Items {
-		allocation := &v1alpha1.Allocation{}
+		allocation := &v1.Allocation{}
 		if err := json.Unmarshal(raw, allocation); err != nil {
 			return "", err
 		}

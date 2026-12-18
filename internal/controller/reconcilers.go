@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
@@ -32,24 +32,24 @@ func (w *WorkloadReconciler) Name() string { return "workload" }
 
 func (w *WorkloadReconciler) Watches() []Watch {
 	return []Watch{
-		{Kind: v1alpha1.KindWorkload, Section: storage.SectionObject},
+		{Kind: v1.KindWorkload, Section: storage.SectionObject},
 		{
 			// A node becoming Ready, or going away, changes what fits.
-			Kind:    v1alpha1.KindNode,
+			Kind:    v1.KindNode,
 			Section: storage.SectionStatus,
 			MapEvents: func(ctx context.Context, _ resource.Event) []Request {
 				return w.allWorkloads(ctx)
 			},
 		},
 		{
-			Kind:    v1alpha1.KindAllocation,
+			Kind:    v1.KindAllocation,
 			Section: storage.SectionStatus,
 			MapEvents: func(_ context.Context, ev resource.Event) []Request {
-				allocation, ok := objectOf(ev).(*v1alpha1.Allocation)
+				allocation, ok := objectOf(ev).(*v1.Allocation)
 				if !ok {
 					return nil
 				}
-				return []Request{{Kind: v1alpha1.KindWorkload, Name: allocation.Spec.WorkloadName}}
+				return []Request{{Kind: v1.KindWorkload, Name: allocation.Spec.WorkloadName}}
 			},
 		},
 	}
@@ -58,26 +58,26 @@ func (w *WorkloadReconciler) Watches() []Watch {
 // allWorkloads fans a node event out to every workload, because any of them
 // may now have replicas that fit.
 func (w *WorkloadReconciler) allWorkloads(ctx context.Context) []Request {
-	snapshots, err := w.Resources.List(ctx, v1alpha1.KindWorkload, resource.ListOptions{})
+	snapshots, err := w.Resources.List(ctx, v1.KindWorkload, resource.ListOptions{})
 	if err != nil {
 		return nil
 	}
 	requests := make([]Request, 0, len(snapshots))
 	for _, snapshot := range snapshots {
-		requests = append(requests, Request{Kind: v1alpha1.KindWorkload, Name: snapshot.Name()})
+		requests = append(requests, Request{Kind: v1.KindWorkload, Name: snapshot.Name()})
 	}
 	return requests
 }
 
 func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result, error) {
-	snapshot, err := w.Resources.Get(ctx, v1alpha1.KindWorkload, req.Name)
+	snapshot, err := w.Resources.Get(ctx, v1.KindWorkload, req.Name)
 	if errors.Is(err, storage.ErrNotFound) {
 		return Result{}, nil
 	}
 	if err != nil {
 		return Result{}, err
 	}
-	workload := snapshot.Object.(*v1alpha1.Workload)
+	workload := snapshot.Object.(*v1.Workload)
 
 	allocations, err := w.allocations(ctx, workload.GetObjectMeta().Name)
 	if err != nil {
@@ -95,7 +95,7 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		if err != nil {
 			return Result{}, err
 		}
-		workload = snapshot.Object.(*v1alpha1.Workload)
+		workload = snapshot.Object.(*v1.Workload)
 	}
 
 	kept, rejected, err := w.prune(ctx, workload, allocations)
@@ -118,7 +118,7 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 	}
 	for _, allocation := range created {
 		// The creator owns the first status write; from here the agent does.
-		allocation.Status.Phase = v1alpha1.AllocationPhasePending
+		allocation.Status.Phase = v1.AllocationPhasePending
 		if _, err := w.Resources.UpdateStatus(ctx, allocation, 0); err != nil {
 			return Result{}, err
 		}
@@ -139,7 +139,7 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 
 // recordStatusEvents writes one event per status transition: one per
 // schedule, one per becoming unschedulable, not one per reconcile.
-func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v1alpha1.Workload, status v1alpha1.WorkloadStatus, created []*v1alpha1.Allocation, rejected []scheduler.Rejection, candidates int) {
+func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v1.Workload, status v1.WorkloadStatus, created []*v1.Allocation, rejected []scheduler.Rejection, candidates int) {
 	if w.Events == nil {
 		return
 	}
@@ -147,12 +147,12 @@ func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v
 		w.Events.Normal(ctx, "workload-controller", workload, "Scheduled",
 			fmt.Sprintf("bound %d replica(s) as %s", len(created), strings.Join(allocationNames(created), ", ")))
 	}
-	if condition, ok := v1alpha1.GetCondition(status.Conditions, v1alpha1.ConditionScheduled); ok && condition.Status == v1alpha1.ConditionFalse {
+	if condition, ok := v1.GetCondition(status.Conditions, v1.ConditionScheduled); ok && condition.Status == v1.ConditionFalse {
 		w.Events.Warning(ctx, "workload-controller", workload, "Unschedulable", describeRejections(rejected, candidates))
 	}
 }
 
-func allocationNames(allocations []*v1alpha1.Allocation) []string {
+func allocationNames(allocations []*v1.Allocation) []string {
 	names := make([]string, 0, len(allocations))
 	for _, allocation := range allocations {
 		names = append(names, allocation.GetObjectMeta().Name)
@@ -161,9 +161,9 @@ func allocationNames(allocations []*v1alpha1.Allocation) []string {
 }
 
 // finalize deletes the workload's allocations before releasing the finalizer.
-func (w *WorkloadReconciler) finalize(ctx context.Context, workload *v1alpha1.Workload, allocations []*v1alpha1.Allocation) (Result, error) {
+func (w *WorkloadReconciler) finalize(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation) (Result, error) {
 	for _, allocation := range allocations {
-		if err := w.Resources.Delete(ctx, v1alpha1.KindAllocation, allocation.GetObjectMeta().Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		if err := w.Resources.Delete(ctx, v1.KindAllocation, allocation.GetObjectMeta().Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return Result{}, err
 		}
 	}
@@ -180,9 +180,9 @@ func (w *WorkloadReconciler) finalize(ctx context.Context, workload *v1alpha1.Wo
 
 // prune deletes allocations whose ordinal is out of range or whose workload
 // generation is stale, returning the ones that still stand.
-func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1alpha1.Workload, allocations []*v1alpha1.Allocation) ([]*v1alpha1.Allocation, []scheduler.Rejection, error) {
+func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation) ([]*v1.Allocation, []scheduler.Rejection, error) {
 	replicas := workload.Spec.Replicas
-	kept := make([]*v1alpha1.Allocation, 0, len(allocations))
+	kept := make([]*v1.Allocation, 0, len(allocations))
 	for _, allocation := range allocations {
 		stale := allocation.Spec.WorkloadGeneration != workload.GetObjectMeta().Generation
 		outOfRange := allocation.Spec.Ordinal >= replicas
@@ -199,7 +199,7 @@ func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1alpha1.Workl
 			}
 			continue
 		}
-		if err := w.Resources.Delete(ctx, v1alpha1.KindAllocation, allocation.GetObjectMeta().Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		if err := w.Resources.Delete(ctx, v1.KindAllocation, allocation.GetObjectMeta().Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return nil, nil, err
 		}
 	}
@@ -207,7 +207,7 @@ func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1alpha1.Workl
 }
 
 // plan schedules the replicas that have no allocation yet.
-func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1alpha1.Workload, existing []*v1alpha1.Allocation) ([]scheduler.Decision, []scheduler.Rejection, int, error) {
+func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1.Workload, existing []*v1.Allocation) ([]scheduler.Decision, []scheduler.Rejection, int, error) {
 	frame, err := w.frame(ctx, workload, existing)
 	if err != nil {
 		return nil, nil, 0, err
@@ -220,18 +220,18 @@ func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1alpha1.Worklo
 }
 
 // frame collects the Ready-able nodes and their bound allocations.
-func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1alpha1.Workload, existing []*v1alpha1.Allocation) (*scheduler.Frame, error) {
-	nodeSnapshots, err := w.Resources.List(ctx, v1alpha1.KindNode, resource.ListOptions{})
+func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1.Workload, existing []*v1.Allocation) (*scheduler.Frame, error) {
+	nodeSnapshots, err := w.Resources.List(ctx, v1.KindNode, resource.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
-	allocationSnapshots, err := w.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{})
+	allocationSnapshots, err := w.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
-	byNode := make(map[string][]*v1alpha1.Allocation, len(nodeSnapshots))
+	byNode := make(map[string][]*v1.Allocation, len(nodeSnapshots))
 	for _, snapshot := range allocationSnapshots {
-		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		allocation := snapshot.Object.(*v1.Allocation)
 		if allocation.Status.Phase.Terminal() {
 			continue
 		}
@@ -239,23 +239,23 @@ func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1alpha1.Workl
 	}
 	nodes := make([]scheduler.NodeInfo, 0, len(nodeSnapshots))
 	for _, snapshot := range nodeSnapshots {
-		node := snapshot.Object.(*v1alpha1.Node)
+		node := snapshot.Object.(*v1.Node)
 		nodes = append(nodes, scheduler.NodeInfo{Node: node, Allocations: byNode[node.GetObjectMeta().Name]})
 	}
 	return &scheduler.Frame{Workload: workload, Nodes: nodes, ExistingAllocations: existing}, nil
 }
 
 // allocations lists the allocations owned by a workload, by ordinal.
-func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v1alpha1.Allocation, error) {
-	snapshots, err := w.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
-		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/workload": name}},
+func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v1.Allocation, error) {
+	snapshots, err := w.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{
+		LabelSelector: &v1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/workload": name}},
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*v1alpha1.Allocation, 0, len(snapshots))
+	out := make([]*v1.Allocation, 0, len(snapshots))
 	for _, snapshot := range snapshots {
-		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		allocation := snapshot.Object.(*v1.Allocation)
 		if allocation.Spec.WorkloadName != name {
 			continue
 		}
@@ -267,20 +267,20 @@ func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v
 
 // EvaluateWorkload derives workload status from its allocations. A workload
 // whose replicas could not be placed says which filter rejected every node.
-func EvaluateWorkload(workload *v1alpha1.Workload, allocations []*v1alpha1.Allocation, rejected []scheduler.Rejection, candidates int) v1alpha1.WorkloadStatus {
-	status := v1alpha1.WorkloadStatus{
+func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejected []scheduler.Rejection, candidates int) v1.WorkloadStatus {
+	status := v1.WorkloadStatus{
 		ObservedGeneration: workload.GetObjectMeta().Generation,
 		Replicas:           workload.Spec.Replicas,
 		Allocations:        make([]string, 0, len(allocations)),
-		Conditions:         append([]v1alpha1.Condition(nil), workload.Status.Conditions...),
+		Conditions:         append([]v1.Condition(nil), workload.Status.Conditions...),
 	}
 	ready, failed := 0, 0
 	for _, allocation := range allocations {
 		status.Allocations = append(status.Allocations, allocation.GetObjectMeta().Name)
 		switch allocation.Status.Phase {
-		case v1alpha1.AllocationPhaseRunning:
+		case v1.AllocationPhaseRunning:
 			ready++
-		case v1alpha1.AllocationPhaseFailed:
+		case v1.AllocationPhaseFailed:
 			failed++
 		}
 	}
@@ -293,8 +293,8 @@ func EvaluateWorkload(workload *v1alpha1.Workload, allocations []*v1alpha1.Alloc
 		scheduledReason = "Unschedulable"
 		scheduledMessage = describeRejections(rejected, candidates)
 	}
-	status.Conditions = v1alpha1.SetCondition(status.Conditions, v1alpha1.Condition{
-		Type:    v1alpha1.ConditionScheduled,
+	status.Conditions = v1.SetCondition(status.Conditions, v1.Condition{
+		Type:    v1.ConditionScheduled,
 		Status:  conditionStatus(scheduled),
 		Reason:  scheduledReason,
 		Message: scheduledMessage,
@@ -302,19 +302,19 @@ func EvaluateWorkload(workload *v1alpha1.Workload, allocations []*v1alpha1.Alloc
 
 	switch {
 	case workload.Spec.Replicas == 0:
-		status.Phase = v1alpha1.WorkloadPhaseStopped
+		status.Phase = v1.WorkloadPhaseStopped
 	case int32(len(allocations)) < workload.Spec.Replicas:
-		status.Phase = v1alpha1.WorkloadPhasePending
+		status.Phase = v1.WorkloadPhasePending
 	case failed > 0:
-		status.Phase = v1alpha1.WorkloadPhaseDegraded
+		status.Phase = v1.WorkloadPhaseDegraded
 	case status.ReadyReplicas == workload.Spec.Replicas:
-		status.Phase = v1alpha1.WorkloadPhaseRunning
+		status.Phase = v1.WorkloadPhaseRunning
 	default:
-		status.Phase = v1alpha1.WorkloadPhaseScheduling
+		status.Phase = v1.WorkloadPhaseScheduling
 	}
-	status.Conditions = v1alpha1.SetCondition(status.Conditions, v1alpha1.Condition{
-		Type:    v1alpha1.ConditionReady,
-		Status:  conditionStatus(status.Phase == v1alpha1.WorkloadPhaseRunning),
+	status.Conditions = v1.SetCondition(status.Conditions, v1.Condition{
+		Type:    v1.ConditionReady,
+		Status:  conditionStatus(status.Phase == v1.WorkloadPhaseRunning),
 		Reason:  string(status.Phase),
 		Message: fmt.Sprintf("%d/%d replicas ready", status.ReadyReplicas, workload.Spec.Replicas),
 	})
@@ -338,15 +338,15 @@ func describeRejections(rejected []scheduler.Rejection, candidates int) string {
 	return "no node fits: " + strings.Join(parts, "; ")
 }
 
-func conditionStatus(ok bool) v1alpha1.ConditionStatus {
+func conditionStatus(ok bool) v1.ConditionStatus {
 	if ok {
-		return v1alpha1.ConditionTrue
+		return v1.ConditionTrue
 	}
-	return v1alpha1.ConditionFalse
+	return v1.ConditionFalse
 }
 
 // statusEqual compares the fields the controller owns.
-func statusEqual(left, right v1alpha1.WorkloadStatus) bool {
+func statusEqual(left, right v1.WorkloadStatus) bool {
 	if left.Phase != right.Phase ||
 		left.ObservedGeneration != right.ObservedGeneration ||
 		left.Replicas != right.Replicas ||
@@ -364,8 +364,8 @@ func statusEqual(left, right v1alpha1.WorkloadStatus) bool {
 
 // requeueWorkload returns how long to wait before the next check: bound
 // replicas need no polling, unbound ones retry on node events and a timer.
-func requeueWorkload(workload *v1alpha1.Workload, status v1alpha1.WorkloadStatus) time.Duration {
-	if status.Phase == v1alpha1.WorkloadPhaseRunning || workload.Spec.Replicas == 0 {
+func requeueWorkload(workload *v1.Workload, status v1.WorkloadStatus) time.Duration {
+	if status.Phase == v1.WorkloadPhaseRunning || workload.Spec.Replicas == 0 {
 		return 0
 	}
 	return 30 * time.Second
@@ -391,26 +391,26 @@ func (a *AllocationReconciler) Name() string { return "allocation" }
 
 func (a *AllocationReconciler) Watches() []Watch {
 	return []Watch{
-		{Kind: v1alpha1.KindAllocation, Section: storage.SectionObject},
+		{Kind: v1.KindAllocation, Section: storage.SectionObject},
 		{
-			Kind:    v1alpha1.KindNode,
+			Kind:    v1.KindNode,
 			Section: storage.SectionStatus,
 			MapEvents: func(_ context.Context, ev resource.Event) []Request {
-				node, ok := objectOf(ev).(*v1alpha1.Node)
+				node, ok := objectOf(ev).(*v1.Node)
 				if !ok {
 					return nil
 				}
-				return []Request{{Kind: v1alpha1.KindNode, Name: node.GetObjectMeta().Name}}
+				return []Request{{Kind: v1.KindNode, Name: node.GetObjectMeta().Name}}
 			},
 		},
 	}
 }
 
 func (a *AllocationReconciler) Reconcile(ctx context.Context, req Request) (Result, error) {
-	if req.Kind == v1alpha1.KindNode {
+	if req.Kind == v1.KindNode {
 		return a.reconcileNode(ctx, req.Name)
 	}
-	snapshot, err := a.Resources.Get(ctx, v1alpha1.KindAllocation, req.Name)
+	snapshot, err := a.Resources.Get(ctx, v1.KindAllocation, req.Name)
 	if errors.Is(err, storage.ErrNotFound) {
 		return Result{}, nil
 	}
@@ -422,15 +422,15 @@ func (a *AllocationReconciler) Reconcile(ctx context.Context, req Request) (Resu
 
 // reconcileNode re-reconciles every allocation bound to the node.
 func (a *AllocationReconciler) reconcileNode(ctx context.Context, nodeName string) (Result, error) {
-	snapshots, err := a.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
-		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/node": nodeName}},
+	snapshots, err := a.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{
+		LabelSelector: &v1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/node": nodeName}},
 	})
 	if err != nil {
 		return Result{}, err
 	}
 	for _, snapshot := range snapshots {
-		allocation := snapshot.Object.(*v1alpha1.Allocation)
-		allocationSnapshot, err := a.Resources.Get(ctx, v1alpha1.KindAllocation, allocation.GetObjectMeta().Name)
+		allocation := snapshot.Object.(*v1.Allocation)
+		allocationSnapshot, err := a.Resources.Get(ctx, v1.KindAllocation, allocation.GetObjectMeta().Name)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}
@@ -445,13 +445,13 @@ func (a *AllocationReconciler) reconcileNode(ctx context.Context, nodeName strin
 }
 
 func (a *AllocationReconciler) reconcileAllocation(ctx context.Context, snapshot *resource.Snapshot) (Result, error) {
-	allocation := snapshot.Object.(*v1alpha1.Allocation)
+	allocation := snapshot.Object.(*v1.Allocation)
 	if allocation.Status.Phase.Terminal() {
 		return Result{}, nil
 	}
 
-	node, err := a.Resources.Get(ctx, v1alpha1.KindNode, allocation.Spec.NodeName)
-	nodeReady := err == nil && node.Object.(*v1alpha1.Node).Status.Phase == v1alpha1.NodePhaseReady
+	node, err := a.Resources.Get(ctx, v1.KindNode, allocation.Spec.NodeName)
+	nodeReady := err == nil && node.Object.(*v1.Node).Status.Phase == v1.NodePhaseReady
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return Result{}, err
 	}
@@ -459,18 +459,18 @@ func (a *AllocationReconciler) reconcileAllocation(ctx context.Context, snapshot
 	switch {
 	case allocation.Spec.Stop && !nodeReady:
 		// Nothing on the node can acknowledge the stop.
-		return a.finish(ctx, snapshot, v1alpha1.AllocationPhaseSucceeded, "StopRequested", "stopped before the node went away")
+		return a.finish(ctx, snapshot, v1.AllocationPhaseSucceeded, "StopRequested", "stopped before the node went away")
 	case !nodeReady:
-		return a.finish(ctx, snapshot, v1alpha1.AllocationPhaseFailed, "NodeLost",
+		return a.finish(ctx, snapshot, v1.AllocationPhaseFailed, "NodeLost",
 			fmt.Sprintf("node %s is %s", allocation.Spec.NodeName, nodePhase(err)))
 	}
 	return Result{}, nil
 }
 
-func (a *AllocationReconciler) finish(ctx context.Context, snapshot *resource.Snapshot, phase v1alpha1.AllocationPhase, reason, message string) (Result, error) {
-	allocation := snapshot.Object.(*v1alpha1.Allocation)
+func (a *AllocationReconciler) finish(ctx context.Context, snapshot *resource.Snapshot, phase v1.AllocationPhase, reason, message string) (Result, error) {
+	allocation := snapshot.Object.(*v1.Allocation)
 	if a.Events != nil {
-		if phase == v1alpha1.AllocationPhaseFailed {
+		if phase == v1.AllocationPhaseFailed {
 			a.Events.Warning(ctx, "allocation-controller", allocation, reason, message)
 		} else {
 			a.Events.Normal(ctx, "allocation-controller", allocation, reason, message)
@@ -478,9 +478,9 @@ func (a *AllocationReconciler) finish(ctx context.Context, snapshot *resource.Sn
 	}
 	allocation.Status.Phase = phase
 	allocation.Status.AgentMessage = message
-	allocation.Status.Conditions = v1alpha1.SetCondition(allocation.Status.Conditions, v1alpha1.Condition{
-		Type:    v1alpha1.ConditionReady,
-		Status:  v1alpha1.ConditionFalse,
+	allocation.Status.Conditions = v1.SetCondition(allocation.Status.Conditions, v1.Condition{
+		Type:    v1.ConditionReady,
+		Status:  v1.ConditionFalse,
 		Reason:  reason,
 		Message: message,
 	})
@@ -499,7 +499,7 @@ func nodePhase(err error) string {
 }
 
 // objectOf picks the object an event carries.
-func objectOf(ev resource.Event) v1alpha1.Object {
+func objectOf(ev resource.Event) v1.Object {
 	if ev.Snapshot != nil {
 		return ev.Snapshot.Object
 	}

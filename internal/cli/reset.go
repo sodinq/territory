@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
 )
 
@@ -68,7 +68,7 @@ or run trctl join again, then start the agent to re-join.`,
 			}
 			var bound []boundAllocation
 			for _, raw := range list.Items {
-				var allocation v1alpha1.Allocation
+				var allocation v1.Allocation
 				if err := json.Unmarshal(raw, &allocation); err != nil {
 					return fmt.Errorf("decode allocation: %w", err)
 				}

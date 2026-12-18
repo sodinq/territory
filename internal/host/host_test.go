@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/controllerhost"
@@ -207,7 +207,7 @@ func (r *hostRig) stop(t *testing.T) {
 	}
 }
 
-func (r *hostRig) waitFor(t *testing.T, phase v1alpha1.ExtensionPhase) Status {
+func (r *hostRig) waitFor(t *testing.T, phase v1.ExtensionPhase) Status {
 	t.Helper()
 	deadline := time.After(10 * time.Second)
 	for {
@@ -231,7 +231,7 @@ func TestHostRunsAndStops(t *testing.T) {
 		"FAKE_REPORT_ENV="+report,
 	)
 
-	running := rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	running := rig.waitFor(t, v1.ExtensionPhaseRunning)
 	if running.Version != "1.2.3" || running.PID <= 0 || running.RestartCount != 0 {
 		t.Errorf("running status = %+v", running)
 	}
@@ -249,7 +249,7 @@ func TestHostRunsAndStops(t *testing.T) {
 	if runtime.Name() != "minecraft.test" || runtime.Version() != "1.2.3" {
 		t.Errorf("runtime identity = %s %s", runtime.Name(), runtime.Version())
 	}
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	workDir := filepath.Join(t.TempDir(), "work")
 	artifactDir := filepath.Join(t.TempDir(), "artifacts")
@@ -312,7 +312,7 @@ func TestHostRunsAndStops(t *testing.T) {
 	stopped := false
 	for len(rig.statuses) > 0 {
 		status := <-rig.statuses
-		if status.Phase == v1alpha1.ExtensionPhaseInstalled && status.Reason == "Stopped" {
+		if status.Phase == v1.ExtensionPhaseInstalled && status.Reason == "Stopped" {
 			stopped = true
 		}
 	}
@@ -328,12 +328,12 @@ func TestPrepareRefusesWithoutWorkloadDirsGrant(t *testing.T) {
 		t.Fatalf("manifest without requires is invalid: %v", err)
 	}
 	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
-	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	rig.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime, ok := rig.host.Runtime()
 	if !ok {
 		t.Fatal("Runtime() is not available")
 	}
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	dir := t.TempDir()
 	_, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
@@ -354,12 +354,12 @@ func TestPrepareHidesCachesWithoutArtifactGrant(t *testing.T) {
 	manifest := testManifest(t, "runtime.minecraft.test")
 	manifest.Requires = []string{extension.CapWorkloadDirs}
 	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
-	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	rig.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime, ok := rig.host.Runtime()
 	if !ok {
 		t.Fatal("Runtime() is not available")
 	}
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	workDir := t.TempDir()
 	spec, err := runtime.Prepare(t.Context(), agentruntime.PrepareRequest{
@@ -381,11 +381,11 @@ func TestPrepareHidesCachesWithoutArtifactGrant(t *testing.T) {
 func TestPrepareRejectsEscapingPaths(t *testing.T) {
 	manifest := testManifest(t, "runtime.minecraft.test")
 	elsewhere := t.TempDir()
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 
 	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_DIR="+elsewhere)
-	rig.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	rig.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime, ok := rig.host.Runtime()
 	if !ok {
 		t.Fatal("Runtime() is not available")
@@ -401,7 +401,7 @@ func TestPrepareRejectsEscapingPaths(t *testing.T) {
 	}
 
 	rig2 := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_ARTIFACT_PATH="+filepath.Join(elsewhere, "passwd"))
-	rig2.waitFor(t, v1alpha1.ExtensionPhaseRunning)
+	rig2.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime2, ok := rig2.host.Runtime()
 	if !ok {
 		t.Fatal("Runtime() is not available")
@@ -423,7 +423,7 @@ func TestHostRefusesAnIdentityMismatch(t *testing.T) {
 		"FAKE_NAME=someone.else",
 		"FAKE_CAPABILITIES=runtime.minecraft.test",
 	)
-	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	degraded := rig.waitFor(t, v1.ExtensionPhaseDegraded)
 	if degraded.Reason != "HandshakeFailed" {
 		t.Errorf("reason = %q, want HandshakeFailed", degraded.Reason)
 	}
@@ -434,7 +434,7 @@ func TestHostRefusesAnIdentityMismatch(t *testing.T) {
 		t.Error("Runtime() available after a refused handshake")
 	}
 	for len(rig.statuses) > 0 {
-		if status := <-rig.statuses; status.Phase == v1alpha1.ExtensionPhaseRunning {
+		if status := <-rig.statuses; status.Phase == v1.ExtensionPhaseRunning {
 			t.Fatalf("a mismatched process was reported Running: %+v", status)
 		}
 	}
@@ -445,7 +445,7 @@ func TestHostRefusesUndeclaredCapabilities(t *testing.T) {
 	rig := startHost(t, manifest,
 		"FAKE_CAPABILITIES=runtime.minecraft.test,controller.everything",
 	)
-	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	degraded := rig.waitFor(t, v1.ExtensionPhaseDegraded)
 	if !strings.Contains(degraded.Message, `provides capability "controller.everything" that manifest "minecraft.test" does not declare`) {
 		t.Errorf("message = %q", degraded.Message)
 	}
@@ -454,7 +454,7 @@ func TestHostRefusesUndeclaredCapabilities(t *testing.T) {
 func TestHostRefusesMissingDeclaredCapabilities(t *testing.T) {
 	manifest := testManifest(t, "runtime.minecraft.test", "controller.proxygroup")
 	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test")
-	degraded := rig.waitFor(t, v1alpha1.ExtensionPhaseDegraded)
+	degraded := rig.waitFor(t, v1.ExtensionPhaseDegraded)
 	if !strings.Contains(degraded.Message, `declares capability "controller.proxygroup" that the process does not provide`) {
 		t.Errorf("message = %q", degraded.Message)
 	}
@@ -473,13 +473,13 @@ func TestHostRestartsAProcessThatExits(t *testing.T) {
 		for {
 			select {
 			case status := <-rig.statuses:
-				if status.Phase == v1alpha1.ExtensionPhaseDegraded && status.Reason == "HandshakeFailed" {
+				if status.Phase == v1.ExtensionPhaseDegraded && status.Reason == "HandshakeFailed" {
 					sawExited = true
 					if !strings.Contains(status.Message, "process exited before serving") || status.RestartCount != 1 {
 						t.Errorf("crash status = %+v", status)
 					}
 				}
-				if status.Phase == v1alpha1.ExtensionPhaseRunning {
+				if status.Phase == v1.ExtensionPhaseRunning {
 					return status
 				}
 			case <-deadline:

@@ -9,7 +9,7 @@ import (
 )
 
 const workloadManifestJSON = `{
-  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1",
   "kind": "Workload",
   "metadata": {"name": "%s"},
   "spec": {

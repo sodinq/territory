@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // LogSource is the API server's view of the agents' log buffers. The agent
@@ -28,7 +28,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if info.Kind != v1alpha1.KindAllocation {
+	if info.Kind != v1.KindAllocation {
 		writeError(w, newError(http.StatusNotFound, reasonNotFound, "logs exist for allocations only", nil))
 		return
 	}
@@ -40,7 +40,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusServiceUnavailable, "LogsDisabled", "this control plane has no agent log buffer; nothing has connected yet", nil))
 		return
 	}
-	if _, err := s.opts.Resources.Get(r.Context(), v1alpha1.KindAllocation, name); err != nil {
+	if _, err := s.opts.Resources.Get(r.Context(), v1.KindAllocation, name); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -15,7 +15,7 @@ import (
 	"github.com/zclconf/go-cty/cty/function/stdlib"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // Resource is one manifest block from an HCL file. Built-in manifests
@@ -87,8 +87,8 @@ func decodeResourceBlock(filename string, block *hclsyntax.Block, eval *hcl.Eval
 		}
 		return Resource{
 			BlockType:  block.Type,
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindWorkload,
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindWorkload,
 			Name:       workload.ObjectMeta.Name,
 			Document:   document,
 		}, nil
@@ -103,8 +103,8 @@ func decodeResourceBlock(filename string, block *hclsyntax.Block, eval *hcl.Eval
 		}
 		return Resource{
 			BlockType:  block.Type,
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindResourceDefinition,
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindResourceDefinition,
 			Name:       definition.ObjectMeta.Name,
 			Document:   document,
 		}, nil
@@ -125,7 +125,7 @@ func decodeResourceBlock(filename string, block *hclsyntax.Block, eval *hcl.Eval
 	}
 }
 
-func decodeResourceDefinitionBlock(filename string, block *hclsyntax.Block, eval *hcl.EvalContext) (*v1alpha1.ResourceDefinition, error) {
+func decodeResourceDefinitionBlock(filename string, block *hclsyntax.Block, eval *hcl.EvalContext) (*v1.ResourceDefinition, error) {
 	name, err := singleLabel(filename, block)
 	if err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func decodeResourceDefinitionBlock(filename string, block *hclsyntax.Block, eval
 		return nil, fmt.Errorf("%s: resourcedefinition %q: nested blocks are not supported", filename, name)
 	}
 	allowed := []string{"group", "version", "kind", "plural", "singular", "short_names", "scope", "status_subresource", "owner_extension", "schema"}
-	var spec v1alpha1.ResourceDefinitionSpec
+	var spec v1.ResourceDefinitionSpec
 	for _, attrName := range slices.Sorted(maps.Keys(block.Body.Attributes)) {
 		attr := block.Body.Attributes[attrName]
 		if !slices.Contains(allowed, attrName) {
@@ -160,7 +160,7 @@ func decodeResourceDefinitionBlock(filename string, block *hclsyntax.Block, eval
 		case "scope":
 			var scope string
 			scope, err = stringValue(value)
-			spec.Scope = v1alpha1.Scope(scope)
+			spec.Scope = v1.Scope(scope)
 		case "owner_extension":
 			spec.OwnerExtension, err = stringValue(value)
 		case "short_names":
@@ -181,10 +181,10 @@ func decodeResourceDefinitionBlock(filename string, block *hclsyntax.Block, eval
 			return nil, fmt.Errorf("%s: resourcedefinition %q: %s: %w", filename, name, attrName, err)
 		}
 	}
-	definition := &v1alpha1.ResourceDefinition{
-		TypeMeta: v1alpha1.TypeMeta{
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindResourceDefinition,
+	definition := &v1.ResourceDefinition{
+		TypeMeta: v1.TypeMeta{
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindResourceDefinition,
 		},
 		Spec: spec,
 	}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // RBACAuthorizer grants or denies by role. Roles are attached to certificate
@@ -75,7 +75,7 @@ func (r role) allows(attrs Attributes) bool {
 		// Credentials are cluster-admin work: an operator runs servers, it
 		// does not enrol machines.
 		switch attrs.Kind {
-		case v1alpha1.KindWorkload, v1alpha1.KindAllocation, v1alpha1.KindNode:
+		case v1.KindWorkload, v1.KindAllocation, v1.KindNode:
 			return true
 		}
 		return false
@@ -93,13 +93,13 @@ func agentAllows(attrs Attributes) bool {
 		return false
 	}
 	switch attrs.Kind {
-	case v1alpha1.KindNode:
+	case v1.KindNode:
 		if attrs.Name != identity {
 			return false
 		}
 		return attrs.Subresource == "" && (attrs.Verb == VerbGet) ||
 			attrs.Subresource == "status" && attrs.Verb == VerbUpdate
-	case v1alpha1.KindExtension:
+	case v1.KindExtension:
 		// A node reads the Extension list to know which runtime packages the
 		// control plane expects, and downloads their packages.
 		if attrs.Subresource == "package" {

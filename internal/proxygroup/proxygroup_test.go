@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/controllerhost"
 )
 
@@ -63,7 +63,7 @@ func TestReconcileAppliesMembersAndProxy(t *testing.T) {
 	}
 
 	alice := decodeWrite(t, result.Writes[0])
-	if alice["kind"] != v1alpha1.KindWorkload || alice["apiVersion"] != v1alpha1.GroupVersion {
+	if alice["kind"] != v1.KindWorkload || alice["apiVersion"] != v1.GroupVersion {
 		t.Errorf("alice type = %v/%v", alice["apiVersion"], alice["kind"])
 	}
 	owners := alice["metadata"].(map[string]any)["ownerReferences"].([]any)
@@ -170,7 +170,7 @@ func TestReconcileDeletesProxyAndMembers(t *testing.T) {
 		if write.Operation != controllerhost.OperationDelete {
 			t.Errorf("operation = %q, want DELETE", write.Operation)
 		}
-		if object := decodeWrite(t, write); object["kind"] != v1alpha1.KindWorkload {
+		if object := decodeWrite(t, write); object["kind"] != v1.KindWorkload {
 			t.Errorf("delete target kind = %v", object["kind"])
 		}
 	}

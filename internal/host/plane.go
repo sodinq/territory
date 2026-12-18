@@ -11,7 +11,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -83,7 +83,7 @@ func (c *ControlPlane) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		snapshots, err := c.Resources.List(ctx, v1alpha1.KindExtension, resource.ListOptions{})
+		snapshots, err := c.Resources.List(ctx, v1.KindExtension, resource.ListOptions{})
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -106,7 +106,7 @@ func (c *ControlPlane) Run(ctx context.Context) error {
 			c.reconcile(ctx, name)
 		}
 
-		events, stop, err := c.Resources.Watch(ctx, v1alpha1.KindExtension, resource.WatchOptions{AfterRevision: after})
+		events, stop, err := c.Resources.Watch(ctx, v1.KindExtension, resource.WatchOptions{AfterRevision: after})
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -153,7 +153,7 @@ func extensionEventName(event resource.Event) string {
 }
 
 func (c *ControlPlane) reconcile(ctx context.Context, name string) {
-	snapshot, err := c.Resources.Get(ctx, v1alpha1.KindExtension, name)
+	snapshot, err := c.Resources.Get(ctx, v1.KindExtension, name)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			c.stopOne(name)
@@ -162,11 +162,11 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		c.Logger.Warn("get extension", zap.String("extension", name), zap.Error(err))
 		return
 	}
-	object, ok := snapshot.Object.(*v1alpha1.Extension)
+	object, ok := snapshot.Object.(*v1.Extension)
 	if !ok {
 		return
 	}
-	if object.DeletionTimestamp != nil || object.Spec.Platform != v1alpha1.PlatformControlPlane {
+	if object.DeletionTimestamp != nil || object.Spec.Platform != v1.PlatformControlPlane {
 		c.stopOne(name)
 		return
 	}
@@ -211,7 +211,7 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		RestartMaxDelay:  c.RestartMaxDelay,
 		OnStatus: func(status Status) {
 			c.recordStatus(ctx, entry, status)
-			if status.Phase == v1alpha1.ExtensionPhaseRunning {
+			if status.Phase == v1.ExtensionPhaseRunning {
 				c.startController(entry)
 			}
 		},
@@ -284,36 +284,36 @@ func (c *ControlPlane) recordStatus(ctx context.Context, entry *planeExtension, 
 	if current != entry {
 		return
 	}
-	ready := v1alpha1.Condition{
-		Type:               v1alpha1.ConditionReady,
-		Status:             v1alpha1.ConditionTrue,
+	ready := v1.Condition{
+		Type:               v1.ConditionReady,
+		Status:             v1.ConditionTrue,
 		Reason:             status.Reason,
 		Message:            status.Message,
 		ObservedGeneration: entry.generation,
 	}
-	if status.Phase == v1alpha1.ExtensionPhaseDegraded || status.Phase == v1alpha1.ExtensionPhaseFailed {
-		ready.Status = v1alpha1.ConditionFalse
+	if status.Phase == v1.ExtensionPhaseDegraded || status.Phase == v1.ExtensionPhaseFailed {
+		ready.Status = v1.ConditionFalse
 	}
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	c.writeStatus(writeCtx, entry.name, v1alpha1.ExtensionStatus{
+	c.writeStatus(writeCtx, entry.name, v1.ExtensionStatus{
 		Phase:              status.Phase,
 		ObservedGeneration: entry.generation,
 		Message:            status.Message,
-		Conditions:         []v1alpha1.Condition{ready},
+		Conditions:         []v1.Condition{ready},
 	})
 }
 
 func (c *ControlPlane) degrade(ctx context.Context, name string, generation int64, reason string, cause error) {
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	c.writeStatus(writeCtx, name, v1alpha1.ExtensionStatus{
-		Phase:              v1alpha1.ExtensionPhaseDegraded,
+	c.writeStatus(writeCtx, name, v1.ExtensionStatus{
+		Phase:              v1.ExtensionPhaseDegraded,
 		ObservedGeneration: generation,
 		Message:            cause.Error(),
-		Conditions: []v1alpha1.Condition{{
-			Type:               v1alpha1.ConditionReady,
-			Status:             v1alpha1.ConditionFalse,
+		Conditions: []v1.Condition{{
+			Type:               v1.ConditionReady,
+			Status:             v1.ConditionFalse,
 			Reason:             reason,
 			Message:            cause.Error(),
 			ObservedGeneration: generation,
@@ -321,13 +321,13 @@ func (c *ControlPlane) degrade(ctx context.Context, name string, generation int6
 	})
 }
 
-func (c *ControlPlane) writeStatus(ctx context.Context, name string, want v1alpha1.ExtensionStatus) {
-	snapshot, err := c.Resources.Get(ctx, v1alpha1.KindExtension, name)
+func (c *ControlPlane) writeStatus(ctx context.Context, name string, want v1.ExtensionStatus) {
+	snapshot, err := c.Resources.Get(ctx, v1.KindExtension, name)
 	if err != nil {
 		return
 	}
-	object, ok := snapshot.Object.(*v1alpha1.Extension)
-	if !ok || object.Spec.Platform != v1alpha1.PlatformControlPlane || object.DeletionTimestamp != nil {
+	object, ok := snapshot.Object.(*v1.Extension)
+	if !ok || object.Spec.Platform != v1.PlatformControlPlane || object.DeletionTimestamp != nil {
 		return
 	}
 	// The spec moved on while the status was on its way: the newer reconcile

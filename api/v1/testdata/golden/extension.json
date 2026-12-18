@@ -1,0 +1,77 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "Extension",
+  "metadata": {
+    "name": "minecraft.paper",
+    "uid": "uid-minecraft.paper",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "version": "0.1.0",
+    "platform": "Agent",
+    "capabilities": [
+      "filesystem.workload-dirs",
+      "filesystem.artifact-cache"
+    ],
+    "manifest": {
+      "id": "minecraft.paper",
+      "version": "0.1.0",
+      "platform": "Agent",
+      "entrypoint": "territory-runtime",
+      "capabilities": [
+        "filesystem.workload-dirs",
+        "filesystem.artifact-cache"
+      ],
+      "requires": [
+        "java"
+      ],
+      "resources": [
+        {
+          "group": "io.github.sodinq.territory",
+          "version": "v1",
+          "kind": "Workload",
+          "plural": "workloads",
+          "scope": "Cluster"
+        }
+      ],
+      "writes": [
+        "Allocation"
+      ],
+      "hostApiVersion": "v1"
+    },
+    "executablePath": "territory-runtime",
+    "checksum": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "nodeNames": [
+      "node-01",
+      "node-02"
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "observedGeneration": 1,
+    "installedNodes": [
+      "node-01",
+      "node-02"
+    ],
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "HostRunning",
+        "lastTransitionTime": "2026-12-18T10:00:00Z"
+      }
+    ],
+    "message": "ready on 2 nodes"
+  }
+}

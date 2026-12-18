@@ -1,0 +1,77 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "Allocation",
+  "metadata": {
+    "name": "survival-0",
+    "uid": "uid-survival-0",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ],
+    "ownerReferences": [
+      {
+        "apiVersion": "io.github.sodinq.territory/v1",
+        "kind": "Workload",
+        "name": "survival",
+        "uid": "uid-survival",
+        "controller": true
+      }
+    ]
+  },
+  "spec": {
+    "workloadName": "survival",
+    "nodeName": "node-01",
+    "ordinal": 0,
+    "workloadGeneration": 1,
+    "runtime": "minecraft.paper",
+    "runtimeVersion": "1.21.11",
+    "java": {
+      "version": "21",
+      "memory": "2Gi"
+    },
+    "server": {
+      "version": "1.21.11",
+      "port": 25565,
+      "eula": true
+    },
+    "resources": {
+      "cpu": "1",
+      "memory": "2Gi"
+    },
+    "network": {
+      "port": 25565,
+      "protocol": "TCP"
+    },
+    "restart": {
+      "policy": "Always",
+      "backoffSeconds": 5
+    },
+    "extensions": {
+      "minecraft.paper": {
+        "version": "0.1.0"
+      }
+    }
+  },
+  "status": {
+    "phase": "Running",
+    "observedGeneration": 1,
+    "pid": 2065264,
+    "workDir": "/var/lib/territory/workloads/survival-0",
+    "startedAt": "2026-12-18T10:00:00Z",
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "lastTransitionTime": "2026-12-18T10:00:00Z"
+      }
+    ]
+  }
+}

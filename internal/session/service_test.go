@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/test/bufconn"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
@@ -130,11 +130,11 @@ func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
 		t.Errorf("intervals = %ds/%dms", response.GetLeaseDurationSeconds(), response.GetHeartbeatIntervalMillis())
 	}
 
-	snapshot, err := f.client.Get(t.Context(), v1alpha1.KindNode, "node-01")
+	snapshot, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("node not registered: %v", err)
 	}
-	node := snapshot.Object.(*v1alpha1.Node)
+	node := snapshot.Object.(*v1.Node)
 	if node.Spec.Capacity.CPUMillicores != 8000 {
 		t.Errorf("capacity = %+v", node.Spec.Capacity)
 	}
@@ -197,7 +197,7 @@ func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
 	}
 	own := testAllocation(t, "survival-0", "node-01")
 	foreign := testAllocation(t, "survival-1", "node-02")
-	for _, allocation := range []*v1alpha1.Allocation{own, foreign} {
+	for _, allocation := range []*v1.Allocation{own, foreign} {
 		if _, err := f.client.Create(t.Context(), allocation); err != nil {
 			t.Fatalf("create allocation: %v", err)
 		}
@@ -222,13 +222,13 @@ func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		snapshot, err := f.client.Get(t.Context(), v1alpha1.KindAllocation, "survival-0")
-		if err == nil && snapshot.Object.(*v1alpha1.Allocation).Status.PID == 42 {
-			foreignSnapshot, err := f.client.Get(t.Context(), v1alpha1.KindAllocation, "survival-1")
+		snapshot, err := f.client.Get(t.Context(), v1.KindAllocation, "survival-0")
+		if err == nil && snapshot.Object.(*v1.Allocation).Status.PID == 42 {
+			foreignSnapshot, err := f.client.Get(t.Context(), v1.KindAllocation, "survival-1")
 			if err != nil {
 				t.Fatalf("get foreign allocation: %v", err)
 			}
-			if phase := foreignSnapshot.Object.(*v1alpha1.Allocation).Status.Phase; phase != "" {
+			if phase := foreignSnapshot.Object.(*v1.Allocation).Status.Phase; phase != "" {
 				t.Errorf("foreign allocation was written by this agent: phase %q", phase)
 			}
 			return
@@ -247,19 +247,19 @@ func TestExtensionStatusWriteback(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	ctx := t.Context()
-	extension := &v1alpha1.Extension{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindExtension}}
+	extension := &v1.Extension{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension}}
 	extension.ObjectMeta.Name = "minecraft.test"
-	extension.Spec = v1alpha1.ExtensionSpec{Version: "0.1.0", Platform: v1alpha1.PlatformAgent}
+	extension.Spec = v1.ExtensionSpec{Version: "0.1.0", Platform: v1.PlatformAgent}
 	if _, err := resources.Create(ctx, extension); err != nil {
 		t.Fatalf("create extension: %v", err)
 	}
-	getExtension := func() *v1alpha1.Extension {
+	getExtension := func() *v1.Extension {
 		t.Helper()
-		snapshot, err := resources.Get(ctx, v1alpha1.KindExtension, "minecraft.test")
+		snapshot, err := resources.Get(ctx, v1.KindExtension, "minecraft.test")
 		if err != nil {
 			t.Fatalf("get extension: %v", err)
 		}
-		return snapshot.Object.(*v1alpha1.Extension)
+		return snapshot.Object.(*v1.Extension)
 	}
 	report := func(node, phase, reason, message string) {
 		service.applyExtensionStatus(ctx, node, &agentv1.ExtensionStatus{
@@ -267,28 +267,28 @@ func TestExtensionStatusWriteback(t *testing.T) {
 		})
 	}
 
-	report("node-01", string(v1alpha1.ExtensionPhaseRunning), "Running", "pid 42")
+	report("node-01", string(v1.ExtensionPhaseRunning), "Running", "pid 42")
 	object := getExtension()
-	if object.Status.Phase != v1alpha1.ExtensionPhaseRunning || object.Status.Message != "node-01: pid 42" {
+	if object.Status.Phase != v1.ExtensionPhaseRunning || object.Status.Message != "node-01: pid 42" {
 		t.Errorf("after node-01 Running: status = %+v", object.Status)
 	}
 	if len(object.Status.InstalledNodes) != 1 || object.Status.InstalledNodes[0] != "node-01" {
 		t.Errorf("installed nodes = %v", object.Status.InstalledNodes)
 	}
-	if len(object.Status.Conditions) != 1 || object.Status.Conditions[0].Status != v1alpha1.ConditionTrue || object.Status.Conditions[0].Reason != "Running" {
+	if len(object.Status.Conditions) != 1 || object.Status.Conditions[0].Status != v1.ConditionTrue || object.Status.Conditions[0].Reason != "Running" {
 		t.Errorf("conditions = %+v", object.Status.Conditions)
 	}
 
-	report("node-02", string(v1alpha1.ExtensionPhaseRunning), "Running", "pid 7")
+	report("node-02", string(v1.ExtensionPhaseRunning), "Running", "pid 7")
 	object = getExtension()
 	if len(object.Status.InstalledNodes) != 2 || object.Status.InstalledNodes[1] != "node-02" {
 		t.Errorf("installed nodes after node-02 = %v", object.Status.InstalledNodes)
 	}
 
 	// One node failing leaves the other node running.
-	report("node-01", string(v1alpha1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
+	report("node-01", string(v1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
 	object = getExtension()
-	if object.Status.Phase != v1alpha1.ExtensionPhaseRunning {
+	if object.Status.Phase != v1.ExtensionPhaseRunning {
 		t.Errorf("phase with node-02 still running = %q", object.Status.Phase)
 	}
 	if len(object.Status.InstalledNodes) != 1 || object.Status.InstalledNodes[0] != "node-02" {
@@ -296,12 +296,12 @@ func TestExtensionStatusWriteback(t *testing.T) {
 	}
 
 	// The last node failing degrades the extension.
-	report("node-02", string(v1alpha1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
+	report("node-02", string(v1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
 	object = getExtension()
-	if object.Status.Phase != v1alpha1.ExtensionPhaseDegraded {
+	if object.Status.Phase != v1.ExtensionPhaseDegraded {
 		t.Errorf("phase with no nodes running = %q", object.Status.Phase)
 	}
-	if len(object.Status.InstalledNodes) != 0 || object.Status.Conditions[0].Status != v1alpha1.ConditionFalse || object.Status.Conditions[0].Reason != "Exited" {
+	if len(object.Status.InstalledNodes) != 0 || object.Status.Conditions[0].Status != v1.ConditionFalse || object.Status.Conditions[0].Reason != "Exited" {
 		t.Errorf("degraded status = %+v", object.Status)
 	}
 	if !strings.Contains(object.Status.Message, "node-02: process exited") {
@@ -310,32 +310,32 @@ func TestExtensionStatusWriteback(t *testing.T) {
 
 	// A report about a version the control plane has moved past is ignored.
 	service.applyExtensionStatus(ctx, "node-01", &agentv1.ExtensionStatus{
-		ExtensionId: "minecraft.test", Version: "0.0.9", Phase: string(v1alpha1.ExtensionPhaseRunning), Reason: "Running",
+		ExtensionId: "minecraft.test", Version: "0.0.9", Phase: string(v1.ExtensionPhaseRunning), Reason: "Running",
 	})
-	if object = getExtension(); object.Status.Phase != v1alpha1.ExtensionPhaseDegraded {
+	if object = getExtension(); object.Status.Phase != v1.ExtensionPhaseDegraded {
 		t.Errorf("stale version report changed phase to %q", object.Status.Phase)
 	}
 
 	// A control-plane extension is not the agent's to report.
-	controlPlane := &v1alpha1.Extension{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindExtension}}
+	controlPlane := &v1.Extension{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension}}
 	controlPlane.ObjectMeta.Name = "networking.proxy"
-	controlPlane.Spec = v1alpha1.ExtensionSpec{Version: "0.1.0", Platform: v1alpha1.PlatformControlPlane}
+	controlPlane.Spec = v1.ExtensionSpec{Version: "0.1.0", Platform: v1.PlatformControlPlane}
 	if _, err := resources.Create(ctx, controlPlane); err != nil {
 		t.Fatalf("create control-plane extension: %v", err)
 	}
 	service.applyExtensionStatus(ctx, "node-01", &agentv1.ExtensionStatus{ExtensionId: "networking.proxy", Version: "0.1.0", Phase: "Running", Reason: "Running"})
-	snapshot, err := resources.Get(ctx, v1alpha1.KindExtension, "networking.proxy")
+	snapshot, err := resources.Get(ctx, v1.KindExtension, "networking.proxy")
 	if err != nil {
 		t.Fatalf("get control-plane extension: %v", err)
 	}
-	if snapshot.Object.(*v1alpha1.Extension).Status.Phase != "" {
-		t.Errorf("agent report changed a control-plane extension: %+v", snapshot.Object.(*v1alpha1.Extension).Status)
+	if snapshot.Object.(*v1.Extension).Status.Phase != "" {
+		t.Errorf("agent report changed a control-plane extension: %+v", snapshot.Object.(*v1.Extension).Status)
 	}
 }
 
-func testAllocation(t *testing.T, name, nodeName string) *v1alpha1.Allocation {
+func testAllocation(t *testing.T, name, nodeName string) *v1.Allocation {
 	t.Helper()
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = name
 	allocation.ObjectMeta.Labels = map[string]string{
 		"io.github.sodinq.territory/node":     nodeName,
@@ -358,7 +358,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	ctx := t.Context()
 
 	// The agent's register flow holds a fresh node whose status revision is 0.
-	node := &v1alpha1.Node{}
+	node := &v1.Node{}
 	node.ObjectMeta.Name = "node-01"
 	if _, err := resources.Create(ctx, node); err != nil {
 		t.Fatalf("create node: %v", err)
@@ -367,9 +367,9 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	// Before the agent's status write lands, the node controller writes its
 	// half (phase and conditions) from a reconcile of the same fresh node.
 	controllerView := *node
-	controllerView.Status.Phase = v1alpha1.NodePhaseReady
-	controllerView.Status.Conditions = v1alpha1.SetCondition(nil, v1alpha1.Condition{
-		Type: v1alpha1.ConditionReady, Status: v1alpha1.ConditionTrue, Reason: "HeartbeatFresh",
+	controllerView.Status.Phase = v1.NodePhaseReady
+	controllerView.Status.Conditions = v1.SetCondition(nil, v1.Condition{
+		Type: v1.ConditionReady, Status: v1.ConditionTrue, Reason: "HeartbeatFresh",
 	})
 	if _, err := resources.UpdateStatus(ctx, &controllerView, 0); err != nil {
 		t.Fatalf("controller status write: %v", err)
@@ -388,15 +388,15 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	if _, err := service.writeAgentStatus(ctx, node, request, 0); err != nil {
 		t.Fatalf("writeAgentStatus: %v", err)
 	}
-	snapshot, err := resources.Get(ctx, v1alpha1.KindNode, "node-01")
+	snapshot, err := resources.Get(ctx, v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("get node: %v", err)
 	}
-	current := snapshot.Object.(*v1alpha1.Node)
+	current := snapshot.Object.(*v1.Node)
 	if current.Status.Agent.Version != "v-test" || len(current.Status.Agent.Runtimes) != 1 {
 		t.Errorf("agent status lost: %+v", current.Status.Agent)
 	}
-	if current.Status.Phase != v1alpha1.NodePhaseReady {
+	if current.Status.Phase != v1.NodePhaseReady {
 		t.Errorf("controller status lost: phase = %q", current.Status.Phase)
 	}
 	if len(current.Status.Conditions) != 1 || current.Status.Conditions[0].Reason != "HeartbeatFresh" {

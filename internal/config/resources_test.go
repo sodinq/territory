@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"github.com/sodinq/territory/api/v1"
 	"strings"
 	"testing"
 )
@@ -120,7 +121,7 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if err := json.Unmarshal(workloadResource.Document, &workload); err != nil {
 		t.Fatalf("decode workload document: %v", err)
 	}
-	if workload["apiVersion"] != "io.github.sodinq.territory/v1alpha1" {
+	if workload["apiVersion"] != v1.GroupVersion {
 		t.Errorf("workload apiVersion = %v", workload["apiVersion"])
 	}
 }

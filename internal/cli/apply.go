@@ -8,8 +8,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
 	"github.com/sodinq/territory/internal/config"
 )
@@ -64,7 +65,7 @@ func dynamicDocument(ctx context.Context, api *client.Client, resource config.Re
 	if err != nil {
 		return nil, err
 	}
-	object := v1alpha1.NewUnstructured(kind.GroupVersion(), kind.Kind)
+	object := v1.NewUnstructured(kind.GroupVersion(), kind.Kind)
 	object.ObjectMeta.Name = resource.Name
 	object.Spec = resource.Spec
 	return json.Marshal(object)
@@ -85,8 +86,8 @@ func applyDocument(ctx context.Context, api *client.Client, out io.Writer, docum
 	if err != nil {
 		return err
 	}
-	if header.APIVersion != "" && header.APIVersion != kind.GroupVersion() {
-		return fmt.Errorf("apiVersion %q is not the served version of %s (want %s)", header.APIVersion, kind.Kind, kind.GroupVersion())
+	if header.APIVersion != "" && !acceptsAPIVersion(kind, header.APIVersion) {
+		return fmt.Errorf("apiVersion %q is not served for %s (want %s)", header.APIVersion, kind.Kind, kind.GroupVersion())
 	}
 
 	existing, err := api.Get(ctx, kind.Plural, header.Metadata.Name)
@@ -120,6 +121,20 @@ func applyDocument(ctx context.Context, api *client.Client, out io.Writer, docum
 	}
 	fmt.Fprintf(out, "%s/%s %s\n", kind.Plural, header.Metadata.Name, verb)
 	return nil
+}
+
+// acceptsAPIVersion allows the kind's own version and, for built-in kinds in
+// the v1 group, the deprecated v1alpha1 manifest version. The server stores
+// the canonical version either way.
+func acceptsAPIVersion(kind client.Kind, apiVersion string) bool {
+	if apiVersion == kind.GroupVersion() {
+		return true
+	}
+	group, version, ok := strings.Cut(apiVersion, "/")
+	if !ok || group != kind.Group {
+		return false
+	}
+	return kind.Version == v1.Version && version == "v1alpha1"
 }
 
 func withResourceVersion(document json.RawMessage, revision int64) (json.RawMessage, error) {

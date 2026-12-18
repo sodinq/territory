@@ -14,7 +14,7 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	"github.com/sodinq/territory/internal/agent"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
@@ -201,8 +201,8 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 	}
 
 	source := t.TempDir()
-	v1 := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
-	uploadSyncTestPackage(t, apiClient, v1, "minecraft.test")
+	pkg := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
+	uploadSyncTestPackage(t, apiClient, pkg, "minecraft.test")
 
 	// Short data dir: the extension socket path has to stay under ~100 bytes.
 	dataDir, err := os.MkdirTemp("", "e2e")
@@ -232,7 +232,7 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 	}
 	defer stop()
 
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	request := agentruntime.PrepareRequest{
 		Allocation:  allocation,
@@ -358,7 +358,7 @@ func TestAgentExtensionSyncFailsOverBetweenAPIServers(t *testing.T) {
 	}
 	t.Cleanup(stop)
 
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	request := agentruntime.PrepareRequest{
 		Allocation:  allocation,

@@ -17,7 +17,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 )
 
@@ -53,7 +53,7 @@ type Options struct {
 }
 
 type instance struct {
-	allocation    *v1alpha1.Allocation
+	allocation    *v1.Allocation
 	state         State
 	launch        *runtime.LaunchSpec
 	cmd           *exec.Cmd
@@ -130,7 +130,7 @@ func New(opts Options) (*Supervisor, error) {
 // Ensure makes the allocation's process match its spec. It is idempotent: a
 // running replica is left alone, a stopped one is started, a requested stop is
 // honoured.
-func (s *Supervisor) Ensure(ctx context.Context, allocation *v1alpha1.Allocation) error {
+func (s *Supervisor) Ensure(ctx context.Context, allocation *v1.Allocation) error {
 	if allocation == nil {
 		return fmt.Errorf("supervisor: ensure: no allocation")
 	}
@@ -359,7 +359,7 @@ func (s *Supervisor) retryDelay(inst *instance) time.Duration {
 
 // Stop asks the runtime to shut the process down, signals the group, waits for
 // the grace period, then kills it.
-func (s *Supervisor) Stop(ctx context.Context, allocation *v1alpha1.Allocation) error {
+func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error {
 	if allocation == nil {
 		return nil
 	}
@@ -495,7 +495,7 @@ func (s *Supervisor) openLog(allocationName string) (*os.File, error) {
 	return os.OpenFile(filepath.Join(dir, "latest.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 }
 
-func (s *Supervisor) markFailed(allocation *v1alpha1.Allocation, reason string) {
+func (s *Supervisor) markFailed(allocation *v1.Allocation, reason string) {
 	name := allocation.GetObjectMeta().Name
 	s.mu.Lock()
 	inst, ok := s.instances[name]
@@ -518,8 +518,8 @@ func (s *Supervisor) setState(inst *instance, state State) {
 
 // RestartDelay is the delay before the next restart attempt after the given
 // number of consecutive failures.
-func RestartDelay(policy v1alpha1.RestartPolicy, attempts int32, defaults BackoffDefaults) (delay time.Duration, allowed bool) {
-	if policy.Policy == v1alpha1.RestartNever {
+func RestartDelay(policy v1.RestartPolicy, attempts int32, defaults BackoffDefaults) (delay time.Duration, allowed bool) {
+	if policy.Policy == v1.RestartNever {
 		return 0, false
 	}
 	if policy.MaxAttempts > 0 && attempts >= policy.MaxAttempts {
@@ -552,13 +552,13 @@ type BackoffDefaults struct {
 	Max  time.Duration
 }
 
-func ShouldRestart(policy v1alpha1.RestartPolicyType, exitCode int32) bool {
+func ShouldRestart(policy v1.RestartPolicyType, exitCode int32) bool {
 	switch policy {
-	case v1alpha1.RestartAlways, "":
+	case v1.RestartAlways, "":
 		return true
-	case v1alpha1.RestartOnFailure:
+	case v1.RestartOnFailure:
 		return exitCode != 0
-	case v1alpha1.RestartNever:
+	case v1.RestartNever:
 		return false
 	default:
 		return false

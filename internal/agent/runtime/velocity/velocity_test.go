@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 )
 
@@ -21,22 +21,22 @@ func (stubLocator) Locate(context.Context, string) (string, bool, error) {
 	return "/opt/java/bin/java", true, nil
 }
 
-func proxyAllocation(backends map[string]any, try []any) *v1alpha1.Allocation {
-	allocation := &v1alpha1.Allocation{}
+func proxyAllocation(backends map[string]any, try []any) *v1.Allocation {
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "proxy-tennismatch-0"
 	config := map[string]any{"backends": backends}
 	if try != nil {
 		config["try"] = try
 	}
-	allocation.Spec = v1alpha1.AllocationSpec{
+	allocation.Spec = v1.AllocationSpec{
 		Runtime: Name,
-		Server: v1alpha1.ServerSpec{
+		Server: v1.ServerSpec{
 			Version: "4.4.1",
 			Port:    25600,
 			MOTD:    "Proxy",
 		},
-		Java:       v1alpha1.JavaSpec{Memory: "1Gi"},
-		Extensions: map[string]v1alpha1.ExtensionRequirement{Name: {Version: "0.1.0", Config: config}},
+		Java:       v1.JavaSpec{Memory: "1Gi"},
+		Extensions: map[string]v1.ExtensionRequirement{Name: {Version: "0.1.0", Config: config}},
 	}
 	return allocation
 }
@@ -153,17 +153,17 @@ func TestPrepareRejectsBadInputs(t *testing.T) {
 	rt := &Runtime{Downloader: NewDownloaderFor("http://127.0.0.1:1")}
 	tests := []struct {
 		name     string
-		mutate   func(*v1alpha1.Allocation)
+		mutate   func(*v1.Allocation)
 		wantPart string
 	}{
-		{"wrong runtime", func(a *v1alpha1.Allocation) { a.Spec.Runtime = "minecraft.paper" }, "asks for runtime"},
-		{"missing version", func(a *v1alpha1.Allocation) { a.Spec.Server.Version = "" }, "spec.server.version is required"},
-		{"no config", func(a *v1alpha1.Allocation) { a.Spec.Extensions = nil }, "spec.extensions"},
-		{"no backends", func(a *v1alpha1.Allocation) {
-			a.Spec.Extensions = map[string]v1alpha1.ExtensionRequirement{Name: {Config: map[string]any{"backends": map[string]any{}}}}
+		{"wrong runtime", func(a *v1.Allocation) { a.Spec.Runtime = "minecraft.paper" }, "asks for runtime"},
+		{"missing version", func(a *v1.Allocation) { a.Spec.Server.Version = "" }, "spec.server.version is required"},
+		{"no config", func(a *v1.Allocation) { a.Spec.Extensions = nil }, "spec.extensions"},
+		{"no backends", func(a *v1.Allocation) {
+			a.Spec.Extensions = map[string]v1.ExtensionRequirement{Name: {Config: map[string]any{"backends": map[string]any{}}}}
 		}, "needs at least one server"},
-		{"unknown try entry", func(a *v1alpha1.Allocation) {
-			a.Spec.Extensions = map[string]v1alpha1.ExtensionRequirement{Name: {Config: map[string]any{
+		{"unknown try entry", func(a *v1.Allocation) {
+			a.Spec.Extensions = map[string]v1.ExtensionRequirement{Name: {Config: map[string]any{
 				"backends": map[string]any{"a": "127.0.0.1:1"},
 				"try":      []any{"ghost"},
 			}}}

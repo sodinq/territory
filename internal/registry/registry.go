@@ -1,6 +1,7 @@
 // Package registry answers what a kind name means. Built-in kinds come from
-// api/v1alpha1; kinds defined at runtime come from ResourceDefinition objects
-// and are stored under their own group's path.
+// api/v1; kinds defined at runtime come from ResourceDefinition objects and
+// are stored under their own group's path. The deprecated v1alpha1 view of
+// the built-in kinds is served from the same entries unless disabled.
 package registry
 
 import (
@@ -13,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/schema"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -34,18 +35,18 @@ type Kind struct {
 	Plural            string
 	Singular          string
 	ShortNames        []string
-	Scope             v1alpha1.Scope
+	Scope             v1.Scope
 	StatusSubresource bool
 	Builtin           bool
 	Schema            []byte
-	NewObject         func() v1alpha1.Object
-	NewList           func() v1alpha1.ListObject
+	NewObject         func() v1.Object
+	NewList           func() v1.ListObject
 }
 
 func (k Kind) GroupVersion() string { return k.Group + "/" + k.Version }
 
 // ScopeNamespaced reports whether objects of the kind carry a namespace.
-func (k Kind) ScopeNamespaced() bool { return k.Scope == v1alpha1.ScopeNamespaced }
+func (k Kind) ScopeNamespaced() bool { return k.Scope == v1.ScopeNamespaced }
 
 // Key identifies the kind's HTTP collection and its entry in a registry.
 func (k Kind) Key() string { return k.GroupVersion() + "/" + k.Plural }
@@ -62,11 +63,11 @@ func (k Kind) Prefix() string {
 // identity fields could not have produced any (an invalid definition).
 // Controllers use it to count instances of a kind the registry no longer
 // serves, for example while the definition is terminating.
-func DefinitionPrefix(spec v1alpha1.ResourceDefinitionSpec) string {
-	if spec.Group == v1alpha1.GroupName || !strings.Contains(spec.Group, ".") {
+func DefinitionPrefix(spec v1.ResourceDefinitionSpec) string {
+	if spec.Group == v1.GroupName || !strings.Contains(spec.Group, ".") {
 		return ""
 	}
-	if v1alpha1.ValidateName(spec.Group) != nil {
+	if v1.ValidateName(spec.Group) != nil {
 		return ""
 	}
 	if !versionPattern.MatchString(spec.Version) || !pluralPattern.MatchString(spec.Plural) || !kindPattern.MatchString(spec.Kind) {
@@ -91,19 +92,35 @@ type entry struct {
 
 // Registry is safe for concurrent use, so the API server can keep serving
 // while definitions are added and removed.
+// LegacyVersion is the deprecated version of the built-in group. It is
+// served as a view over the v1 entries and removed in the release after 1.0.
+const LegacyVersion = "v1alpha1"
+
 type Registry struct {
 	mu       sync.RWMutex
 	builtins []Kind
 	byKey    map[string]*entry
+	legacy   bool
 }
 
-// New returns a registry holding the built-in kinds.
+// New returns a registry holding the built-in kinds, including the deprecated
+// v1alpha1 view.
 func New() *Registry {
-	r := &Registry{byKey: map[string]*entry{}}
-	for _, info := range v1alpha1.Kinds() {
+	return newRegistry(true)
+}
+
+// NewWithoutLegacy returns a registry that serves only the canonical versions
+// of the built-in kinds; v1alpha1 routes and discovery entries disappear.
+func NewWithoutLegacy() *Registry {
+	return newRegistry(false)
+}
+
+func newRegistry(legacy bool) *Registry {
+	r := &Registry{byKey: map[string]*entry{}, legacy: legacy}
+	for _, info := range v1.Kinds() {
 		kind := Kind{
-			Group:             v1alpha1.GroupName,
-			Version:           v1alpha1.Version,
+			Group:             v1.GroupName,
+			Version:           v1.Version,
 			Kind:              info.Kind,
 			Plural:            info.Plural,
 			Singular:          info.Singular,
@@ -120,10 +137,27 @@ func New() *Registry {
 	return r
 }
 
+// Legacy returns whether the deprecated v1alpha1 view is served.
+func (r *Registry) Legacy() bool { return r.legacy }
+
+// builtinForVersion returns the built-in kinds in the requested version of
+// the reserved group, or the stored kinds for any other group/version.
+func (r *Registry) builtinsForVersion(version string) ([]Kind, bool) {
+	if version != v1.Version && !(r.legacy && version == LegacyVersion) {
+		return nil, false
+	}
+	out := make([]Kind, len(r.builtins))
+	for i, kind := range r.builtins {
+		kind.Version = version
+		out[i] = kind
+	}
+	return out, true
+}
+
 // AddDefinition validates a ResourceDefinition and serves its kind. Adding
 // the same definition again replaces the previous entry, so definitions are
 // idempotent to sync.
-func (r *Registry) AddDefinition(def *v1alpha1.ResourceDefinition) error {
+func (r *Registry) AddDefinition(def *v1.ResourceDefinition) error {
 	kind, err := kindFromDefinition(def)
 	if err != nil {
 		return err
@@ -214,15 +248,40 @@ func (r *Registry) Resolve(name string) (Kind, error) {
 func (r *Registry) ByResource(group, version, plural string) (Kind, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	if group == v1.GroupName {
+		if kinds, ok := r.builtinsForVersion(version); ok {
+			for _, kind := range kinds {
+				if kind.Plural == plural {
+					return kind, nil
+				}
+			}
+			return Kind{}, fmt.Errorf("%w %s/%s/%s", ErrUnknownKind, group, version, plural)
+		}
+	}
 	if existing, ok := r.byKey[group+"/"+version+"/"+plural]; ok {
 		return existing.kind, nil
 	}
 	return Kind{}, fmt.Errorf("%w %s/%s/%s", ErrUnknownKind, group, version, plural)
 }
 
+// HasGroupVersion reports whether a group/version is served at all.
+func (r *Registry) HasGroupVersion(group, version string) bool {
+	if group == v1.GroupName {
+		_, ok := r.builtinsForVersion(version)
+		return ok
+	}
+	return len(r.ForGroupVersion(group, version)) > 0
+}
+
 func (r *Registry) ForGroupVersion(group, version string) []Kind {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	if group == v1.GroupName {
+		if kinds, ok := r.builtinsForVersion(version); ok {
+			return kinds
+		}
+		return nil
+	}
 	var out []Kind
 	for _, existing := range r.allLocked() {
 		if existing.kind.Group == group && existing.kind.Version == version {
@@ -252,6 +311,9 @@ func (r *Registry) GroupVersions() []GroupVersion {
 	for _, kind := range r.Kinds() {
 		seen[GroupVersion{Group: kind.Group, Version: kind.Version}] = true
 	}
+	if r.legacy {
+		seen[GroupVersion{Group: v1.GroupName, Version: LegacyVersion}] = true
+	}
 	out := make([]GroupVersion, 0, len(seen))
 	for gv := range seen {
 		out = append(out, gv)
@@ -262,10 +324,27 @@ func (r *Registry) GroupVersions() []GroupVersion {
 	return out
 }
 
+// PreferredVersion picks the canonical version of a group: v1 when served,
+// otherwise the last version in sorted order.
+func (r *Registry) PreferredVersion(group string) string {
+	versions := r.GroupVersions()
+	preferred := ""
+	for _, gv := range versions {
+		if gv.Group != group {
+			continue
+		}
+		if gv.Version == v1.Version {
+			return gv.Version
+		}
+		preferred = gv.Version
+	}
+	return preferred
+}
+
 // Validate checks an object's spec against the schema of the kind that
 // defined it. Built-in kinds validate themselves; unknown kinds pass through
 // here because the caller has already resolved them.
-func (r *Registry) Validate(kind Kind, obj v1alpha1.Object) error {
+func (r *Registry) Validate(kind Kind, obj v1.Object) error {
 	r.mu.RLock()
 	existing, ok := r.byKey[kind.Key()]
 	r.mu.RUnlock()
@@ -300,8 +379,8 @@ func (r *Registry) allLocked() []*entry {
 }
 
 func collision(candidate, existing Kind) error {
-	if existing.Builtin && candidate.Group == v1alpha1.GroupName {
-		return fmt.Errorf("group %q is reserved for built-in kinds", v1alpha1.GroupName)
+	if existing.Builtin && candidate.Group == v1.GroupName {
+		return fmt.Errorf("group %q is reserved for built-in kinds", v1.GroupName)
 	}
 	for _, pair := range []struct {
 		what       string
@@ -328,15 +407,15 @@ func collision(candidate, existing Kind) error {
 	return nil
 }
 
-func kindFromDefinition(def *v1alpha1.ResourceDefinition) (Kind, error) {
+func kindFromDefinition(def *v1.ResourceDefinition) (Kind, error) {
 	spec := def.Spec
 	if spec.Builtin {
 		return Kind{}, fmt.Errorf("built-in kinds cannot be redefined")
 	}
-	if spec.Group == v1alpha1.GroupName {
-		return Kind{}, fmt.Errorf("group %q is reserved for built-in kinds", v1alpha1.GroupName)
+	if spec.Group == v1.GroupName {
+		return Kind{}, fmt.Errorf("group %q is reserved for built-in kinds", v1.GroupName)
 	}
-	if err := v1alpha1.ValidateName(spec.Group); err != nil || !strings.Contains(spec.Group, ".") {
+	if err := v1.ValidateName(spec.Group); err != nil || !strings.Contains(spec.Group, ".") {
 		return Kind{}, fmt.Errorf("spec.group %q must be a DNS subdomain with a dot, e.g. networking.io.github.sodinq.territory", spec.Group)
 	}
 	if !versionPattern.MatchString(spec.Version) {
@@ -357,9 +436,9 @@ func kindFromDefinition(def *v1alpha1.ResourceDefinition) (Kind, error) {
 	}
 	scope := spec.Scope
 	if scope == "" {
-		scope = v1alpha1.ScopeCluster
+		scope = v1.ScopeCluster
 	}
-	if scope != v1alpha1.ScopeCluster {
+	if scope != v1.ScopeCluster {
 		return Kind{}, fmt.Errorf("spec.scope %q is not supported: kinds registered at runtime are cluster-scoped", scope)
 	}
 	if len(strings.TrimSpace(string(spec.Schema))) == 0 {
@@ -382,13 +461,13 @@ func kindFromDefinition(def *v1alpha1.ResourceDefinition) (Kind, error) {
 		Scope:             scope,
 		StatusSubresource: spec.StatusSubresource,
 		Schema:            slices.Clone(spec.Schema),
-		NewObject:         func() v1alpha1.Object { return v1alpha1.NewUnstructured(groupVersion, kindName) },
-		NewList:           func() v1alpha1.ListObject { return &v1alpha1.UnstructuredList{} },
+		NewObject:         func() v1.Object { return v1.NewUnstructured(groupVersion, kindName) },
+		NewList:           func() v1.ListObject { return &v1.UnstructuredList{} },
 	}, nil
 }
 
-func specOf(obj v1alpha1.Object) []byte {
-	if unstructured, ok := obj.(*v1alpha1.Unstructured); ok {
+func specOf(obj v1.Object) []byte {
+	if unstructured, ok := obj.(*v1.Unstructured); ok {
 		return unstructured.Spec
 	}
 	data, err := json.Marshal(obj)

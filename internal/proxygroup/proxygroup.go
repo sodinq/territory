@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/controllerhost"
 )
 
@@ -73,7 +73,7 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 	seen := map[string]bool{}
 	for _, raw := range group.Spec.Members {
 		member := strings.TrimSpace(raw)
-		if err := v1alpha1.ValidateName(member); err != nil {
+		if err := v1.ValidateName(member); err != nil {
 			return controllerhost.Result{
 				Message: fmt.Sprintf("ProxyGroup %s: member %q is not a valid workload name (%v); no Workloads created", object.Name, raw, err),
 			}, nil
@@ -109,13 +109,13 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 		memberWorkload := buildWorkload(MemberWorkloadName(object.Name, member), object.Name)
 		memberWorkload.Spec.Runtime = "minecraft.paper"
 		memberWorkload.Spec.Replicas = 1
-		memberWorkload.Spec.Server = v1alpha1.ServerSpec{
+		memberWorkload.Spec.Server = v1.ServerSpec{
 			Version: ServerVersion,
 			EULA:    true,
 			Port:    memberPort,
 			MOTD:    member,
 		}
-		memberWorkload.Spec.Network = v1alpha1.NetworkSpec{ProxyGroup: object.Name}
+		memberWorkload.Spec.Network = v1.NetworkSpec{ProxyGroup: object.Name}
 		encoded, err := json.Marshal(memberWorkload)
 		if err != nil {
 			return controllerhost.Result{}, err
@@ -128,14 +128,14 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 	proxy := buildWorkload(ProxyWorkloadName(object.Name), object.Name)
 	proxy.Spec.Runtime = VelocityExtension
 	proxy.Spec.Replicas = 1
-	proxy.Spec.Server = v1alpha1.ServerSpec{
+	proxy.Spec.Server = v1.ServerSpec{
 		Version: VelocityVersion,
 		EULA:    true,
 		Port:    port,
 		MOTD:    fmt.Sprintf("%d members", len(members)),
 	}
-	proxy.Spec.Network = v1alpha1.NetworkSpec{ProxyGroup: object.Name}
-	proxy.Spec.Extensions = map[string]v1alpha1.ExtensionRequirement{
+	proxy.Spec.Network = v1.NetworkSpec{ProxyGroup: object.Name}
+	proxy.Spec.Extensions = map[string]v1.ExtensionRequirement{
 		VelocityExtension: {
 			Version: VelocityExtensionVersion,
 			Config:  map[string]any{"backends": backends, "try": try},
@@ -152,12 +152,12 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 	}, nil
 }
 
-func buildWorkload(name, groupName string) *v1alpha1.Workload {
-	workload := &v1alpha1.Workload{
-		TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindWorkload},
+func buildWorkload(name, groupName string) *v1.Workload {
+	workload := &v1.Workload{
+		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload},
 	}
 	workload.ObjectMeta.Name = name
-	workload.ObjectMeta.OwnerReferences = []v1alpha1.OwnerReference{{
+	workload.ObjectMeta.OwnerReferences = []v1.OwnerReference{{
 		APIVersion: "networking.io.github.sodinq.territory/v1",
 		Kind:       "ProxyGroup",
 		Name:       groupName,
@@ -176,7 +176,7 @@ func deleteGroup(object controllerhost.Object) controllerhost.Result {
 	if len(object.Raw) > 0 && json.Unmarshal(object.Raw, &group) == nil {
 		for _, raw := range group.Spec.Members {
 			member := strings.TrimSpace(raw)
-			if member == "" || v1alpha1.ValidateName(member) != nil {
+			if member == "" || v1.ValidateName(member) != nil {
 				continue
 			}
 			names = append(names, MemberWorkloadName(object.Name, member))
@@ -185,8 +185,8 @@ func deleteGroup(object controllerhost.Object) controllerhost.Result {
 	writes := make([]controllerhost.Write, 0, len(names))
 	for _, name := range names {
 		reference, err := json.Marshal(map[string]any{
-			"apiVersion": v1alpha1.GroupVersion,
-			"kind":       v1alpha1.KindWorkload,
+			"apiVersion": v1.GroupVersion,
+			"kind":       v1.KindWorkload,
 			"metadata":   map[string]any{"name": name},
 		})
 		if err != nil {

@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
@@ -99,7 +99,7 @@ func (s *service) Describe(context.Context, *runtimev1.DescribeRequest) (*runtim
 }
 
 func (s *service) Prepare(ctx context.Context, req *runtimev1.PrepareRequest) (*runtimev1.PrepareResponse, error) {
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	if err := json.Unmarshal(req.GetAllocationJson(), allocation); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "decode allocation: %v", err)
 	}
@@ -132,7 +132,7 @@ func (s *service) Prepare(ctx context.Context, req *runtimev1.PrepareRequest) (*
 }
 
 func (s *service) Stop(ctx context.Context, req *runtimev1.StopRequest) (*runtimev1.StopResponse, error) {
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	if err := json.Unmarshal(req.GetAllocationJson(), allocation); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "decode allocation: %v", err)
 	}
@@ -148,7 +148,7 @@ func (s *service) Stop(ctx context.Context, req *runtimev1.StopRequest) (*runtim
 }
 
 func (s *service) Cleanup(ctx context.Context, req *runtimev1.CleanupRequest) (*runtimev1.CleanupResponse, error) {
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	if err := json.Unmarshal(req.GetAllocationJson(), allocation); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "decode allocation: %v", err)
 	}

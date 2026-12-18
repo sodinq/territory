@@ -11,10 +11,10 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
-func LoadWorkloads(path string) ([]*v1alpha1.Workload, error) {
+func LoadWorkloads(path string) ([]*v1.Workload, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -36,12 +36,12 @@ func LoadWorkloads(path string) ([]*v1alpha1.Workload, error) {
 //	}
 //
 // filename is used in diagnostics only.
-func DecodeWorkloads(filename string, src []byte) ([]*v1alpha1.Workload, error) {
+func DecodeWorkloads(filename string, src []byte) ([]*v1.Workload, error) {
 	body, err := parseHCL(filename, src)
 	if err != nil {
 		return nil, fmt.Errorf("workload manifest: %w", err)
 	}
-	workloads := make([]*v1alpha1.Workload, 0, len(body.Blocks))
+	workloads := make([]*v1.Workload, 0, len(body.Blocks))
 	for _, block := range body.Blocks {
 		if block.Type != "workload" {
 			return nil, fmt.Errorf("workload manifest: %s: unsupported block type %q; a workload file holds workload blocks only (use trctl apply for mixed manifests)", filename, block.Type)
@@ -58,7 +58,7 @@ func DecodeWorkloads(filename string, src []byte) ([]*v1alpha1.Workload, error) 
 	return workloads, nil
 }
 
-func decodeWorkloadBlock(filename string, block *hclsyntax.Block) (*v1alpha1.Workload, error) {
+func decodeWorkloadBlock(filename string, block *hclsyntax.Block) (*v1.Workload, error) {
 	name, err := singleLabel(filename, block)
 	if err != nil {
 		return nil, err
@@ -137,14 +137,14 @@ type extensionsBlock struct {
 	Remain hcl.Body `hcl:",remain"`
 }
 
-func (b *workloadBlock) toObject() (*v1alpha1.Workload, error) {
-	if err := v1alpha1.ValidateName(b.Name); err != nil {
+func (b *workloadBlock) toObject() (*v1.Workload, error) {
+	if err := v1.ValidateName(b.Name); err != nil {
 		return nil, fmt.Errorf("workload %q: %w", b.Name, err)
 	}
-	workload := &v1alpha1.Workload{
-		TypeMeta: v1alpha1.TypeMeta{
-			APIVersion: v1alpha1.GroupVersion,
-			Kind:       v1alpha1.KindWorkload,
+	workload := &v1.Workload{
+		TypeMeta: v1.TypeMeta{
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindWorkload,
 		},
 	}
 	workload.ObjectMeta.Name = b.Name
@@ -157,14 +157,14 @@ func (b *workloadBlock) toObject() (*v1alpha1.Workload, error) {
 	spec.ShutdownGraceSeconds = int32Value(b.ShutdownGraceSeconds, 0)
 
 	if b.Java != nil {
-		spec.Java = v1alpha1.JavaSpec{
+		spec.Java = v1.JavaSpec{
 			Version: b.Java.Version,
-			Memory:  v1alpha1.Quantity(b.Java.Memory),
+			Memory:  v1.Quantity(b.Java.Memory),
 			Flags:   b.Java.Flags,
 		}
 	}
 	if b.Server != nil {
-		spec.Server = v1alpha1.ServerSpec{
+		spec.Server = v1.ServerSpec{
 			Version:    b.Server.Version,
 			Port:       int32Value(b.Server.Port, 0),
 			EULA:       boolValue(b.Server.EULA, false),
@@ -174,14 +174,14 @@ func (b *workloadBlock) toObject() (*v1alpha1.Workload, error) {
 		}
 	}
 	if b.Resources != nil {
-		spec.Resources = v1alpha1.ResourceRequirements{
-			CPU:    v1alpha1.Quantity(b.Resources.CPU),
-			Memory: v1alpha1.Quantity(b.Resources.Memory),
-			Disk:   v1alpha1.Quantity(b.Resources.Disk),
+		spec.Resources = v1.ResourceRequirements{
+			CPU:    v1.Quantity(b.Resources.CPU),
+			Memory: v1.Quantity(b.Resources.Memory),
+			Disk:   v1.Quantity(b.Resources.Disk),
 		}
 	}
 	if b.Scheduling != nil {
-		spec.Scheduling = v1alpha1.SchedulingConstraints{
+		spec.Scheduling = v1.SchedulingConstraints{
 			NodeSelector: b.Scheduling.Selector,
 			NodeName:     b.Scheduling.NodeName,
 			Spread:       boolValue(b.Scheduling.Spread, false),
@@ -189,15 +189,15 @@ func (b *workloadBlock) toObject() (*v1alpha1.Workload, error) {
 		}
 	}
 	if b.Restart != nil {
-		spec.Restart = v1alpha1.RestartPolicy{
-			Policy:            v1alpha1.RestartPolicyType(b.Restart.Policy),
+		spec.Restart = v1.RestartPolicy{
+			Policy:            v1.RestartPolicyType(b.Restart.Policy),
 			MaxAttempts:       int32Value(b.Restart.MaxAttempts, 0),
 			BackoffSeconds:    int32Value(b.Restart.BackoffSeconds, 0),
 			MaxBackoffSeconds: int32Value(b.Restart.MaxBackoffSeconds, 0),
 		}
 	}
 	if b.Network != nil {
-		spec.Network = v1alpha1.NetworkSpec{
+		spec.Network = v1.NetworkSpec{
 			Port:       int32Value(b.Network.Port, 0),
 			Protocol:   b.Network.Protocol,
 			ProxyGroup: b.Network.ProxyGroup,
@@ -211,7 +211,7 @@ func (b *workloadBlock) toObject() (*v1alpha1.Workload, error) {
 	return workload, nil
 }
 
-func decodeExtensions(workloadName string, block *extensionsBlock) (map[string]v1alpha1.ExtensionRequirement, error) {
+func decodeExtensions(workloadName string, block *extensionsBlock) (map[string]v1.ExtensionRequirement, error) {
 	if block == nil || block.Remain == nil {
 		return nil, nil
 	}
@@ -219,7 +219,7 @@ func decodeExtensions(workloadName string, block *extensionsBlock) (map[string]v
 	if diags.HasErrors() {
 		return nil, fmt.Errorf("workload %q: extensions: %w", workloadName, diags)
 	}
-	out := make(map[string]v1alpha1.ExtensionRequirement, len(attrs))
+	out := make(map[string]v1.ExtensionRequirement, len(attrs))
 	for name, attr := range attrs {
 		value, diags := attr.Expr.Value(nil)
 		if diags.HasErrors() {
@@ -239,7 +239,7 @@ func decodeExtensions(workloadName string, block *extensionsBlock) (map[string]v
 		if err := json.Unmarshal(raw, &requirement); err != nil {
 			return nil, fmt.Errorf("workload %q: extensions.%s: %w", workloadName, name, err)
 		}
-		out[name] = v1alpha1.ExtensionRequirement{Version: requirement.Version, Config: requirement.Config}
+		out[name] = v1.ExtensionRequirement{Version: requirement.Version, Config: requirement.Config}
 	}
 	return out, nil
 }

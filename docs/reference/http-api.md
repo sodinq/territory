@@ -1,8 +1,12 @@
 # HTTP API reference
 
 Base path: `/apis/<group>/<version>`. Built-in kinds are served under
-`/apis/io.github.sodinq.territory/v1alpha1`; a kind a `ResourceDefinition` established is
-served under its own group and version ([Kinds defined at runtime](kinds.md)).
+`/apis/io.github.sodinq.territory/v1` (canonical); the deprecated
+`/apis/io.github.sodinq.territory/v1alpha1` view is served from the same
+storage until the release after 1.0, and can be switched off with
+`control_plane { legacy_v1alpha1 = false }`. A kind a `ResourceDefinition`
+established is served under its own group and version ([Kinds defined at
+runtime](kinds.md)).
 Transport: HTTPS with JSON bodies, `Content-Type: application/json`. Request
 bodies are capped at 4 MiB.
 
@@ -16,6 +20,7 @@ bodies are capped at 4 MiB.
 | `GET` | `/metrics` | Prometheus text format. |
 | `GET` | `/backup` | Export every record under `/territory` as a backup document. Cluster-admin only. |
 | `POST` | `/backup/restore` | Replace the cluster's records with a backup document; `?force=true` required when not empty. Cluster-admin only. |
+| `POST` | `/upgrade/migrate` | Rewrite stored records from `v1alpha1` to `v1`; reports per-kind counts, already-current and skipped records. Idempotent; not atomic across records. Cluster-admin only. |
 | `GET` | `/apis` | API group list, including groups from `ResourceDefinition` objects. |
 | `GET` | `/apis/<group>` | One API group. |
 | `GET` | `/apis/<group>/<version>` | `APIResourceList`: every kind in that group and version, plus `<plural>/status`. |
@@ -56,7 +61,7 @@ CA configured.
   "createdAt": "2026-12-17T10:00:00Z",
   "recordCount": 2,
   "records": [
-    {"key": "/territory/workloads/survival", "data": {"apiVersion": "io.github.sodinq.territory/v1alpha1", "kind": "Workload"}}
+    {"key": "/territory/workloads/survival", "data": {"apiVersion": "io.github.sodinq.territory/v1", "kind": "Workload"}}
   ]
 }
 ```
@@ -75,6 +80,20 @@ With `?force=true` existing records are deleted before writing; a failure part
 way leaves a partial restore. Only `system:masters` certificates hold the
 `backup` and `restore` verbs. Extension package directories are not in the
 document; re-install extensions after restoring onto a new control plane.
+
+## API versions
+
+| Version | Status | Notes |
+| --- | --- | --- |
+| `io.github.sodinq.territory/v1` | Canonical | Frozen 1.0 shape. Records are always stored with this `apiVersion`. |
+| `io.github.sodinq.territory/v1alpha1` | Deprecated | View over the same records; removed in the release after 1.0. |
+
+`GET /apis` marks `v1alpha1` with `"deprecated": true` and names `v1` in
+`preferredVersion`. Writes through `v1alpha1` are converted on the way in and
+stored as `v1`; reads through `v1alpha1` are converted on the way out and
+carry the requested `apiVersion`. `trctl upgrade --api-version v1` rewrites
+existing stored records through `v1alpha1` conversion
+(`POST /upgrade/migrate`); it is idempotent.
 
 ## Authorisation
 
@@ -121,8 +140,11 @@ message naming the failing field, e.g. `spec.members: got string, want array`.
 
 | Method | Path | Meaning |
 | --- | --- | --- |
-| `POST` | `/apis/io.github.sodinq.territory/v1alpha1/extensions/{name}/package` | Install or upgrade one version of an extension. |
-| `GET` | `/apis/io.github.sodinq.territory/v1alpha1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
+| `POST` | `/apis/io.github.sodinq.territory/v1/extensions/{name}/package` | Install or upgrade one version of an extension. |
+| `GET` | `/apis/io.github.sodinq.territory/v1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
+
+Both routes are also registered under the deprecated `.../v1alpha1/...`
+prefix while the legacy view is enabled.
 
 Request for `POST`: `multipart/form-data` with a `manifest` form field
 holding `extension.hcl`, followed by one file part per package file (the
@@ -167,7 +189,7 @@ Response:
 
 ```json
 {
-  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1",
   "kind": "WorkloadList",
   "metadata": { "resourceVersion": 42 },
   "items": [ { }, { } ]
@@ -214,7 +236,7 @@ Every error is a `Status` object:
 ```json
 {
   "kind": "Status",
-  "apiVersion": "io.github.sodinq.territory/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1",
   "status": "Failure",
   "message": "metadata.resourceVersion is required for updates; read the object and retry",
   "reason": "Conflict",

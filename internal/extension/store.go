@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // DefaultDir is where the control plane keeps installed packages unless
@@ -101,7 +101,7 @@ func (s *Store) Versions(id string) ([]string, error) {
 
 // Remove deletes every installed version of an extension.
 func (s *Store) Remove(id string) error {
-	if err := v1alpha1.ValidateName(id); err != nil {
+	if err := v1.ValidateName(id); err != nil {
 		return invalidf("id: %v", err)
 	}
 	s.mu.Lock()
@@ -142,7 +142,7 @@ type Package struct {
 // Read loads one installed version so it can be handed to another host. A
 // version that is not on disk is ErrNotInstalled.
 func (s *Store) Read(id, version string) (*Package, error) {
-	if err := v1alpha1.ValidateName(id); err != nil {
+	if err := v1.ValidateName(id); err != nil {
 		return nil, invalidf("id: %v", err)
 	}
 	if !versionPattern.MatchString(version) {
@@ -197,7 +197,7 @@ type Staging struct {
 // Begin opens a staging directory for one package upload. The caller must
 // finish with Commit or Abort.
 func (s *Store) Begin(id, version string) (*Staging, error) {
-	if err := v1alpha1.ValidateName(id); err != nil {
+	if err := v1.ValidateName(id); err != nil {
 		return nil, invalidf("id: %v", err)
 	}
 	if !versionPattern.MatchString(version) {

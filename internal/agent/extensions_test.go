@@ -15,7 +15,7 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
@@ -193,7 +193,7 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 		t.Errorf("runtime names = %v", names)
 	}
 
-	allocation := &v1alpha1.Allocation{}
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	workDir := filepath.Join(t.TempDir(), "work")
 	artifactDir := filepath.Join(t.TempDir(), "artifacts")

@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/agent"
 	"github.com/sodinq/territory/internal/agent/runtime"
@@ -168,7 +168,7 @@ func startCluster(t *testing.T) *cluster {
 		HeartbeatInterval: 500 * time.Millisecond,
 		LeaseDuration:     2 * time.Second,
 		StatusInterval:    200 * time.Millisecond,
-		Capacity:          v1alpha1.NodeCapacity{CPUMillicores: 8000, MemoryBytes: 8 << 30},
+		Capacity:          v1.NodeCapacity{CPUMillicores: 8000, MemoryBytes: 8 << 30},
 	}, agent.Options{Runtimes: registry, Logger: zap.NewNop()})
 	if err != nil {
 		t.Fatalf("agent.New: %v", err)
@@ -179,15 +179,15 @@ func startCluster(t *testing.T) *cluster {
 }
 
 // workload builds a one-replica workload on the fake runtime.
-func (c *cluster) workload(t *testing.T) *v1alpha1.Workload {
+func (c *cluster) workload(t *testing.T) *v1.Workload {
 	t.Helper()
-	workload := &v1alpha1.Workload{}
+	workload := &v1.Workload{}
 	workload.ObjectMeta.Name = "survival"
 	workload.Spec.Runtime = "test.runtime"
 	workload.Spec.Replicas = 1
-	workload.Spec.Server = v1alpha1.ServerSpec{Version: "1.21.11", EULA: true}
-	workload.Spec.Resources = v1alpha1.ResourceRequirements{CPU: "1", Memory: "1Gi"}
-	workload.Spec.Restart = v1alpha1.RestartPolicy{Policy: v1alpha1.RestartAlways, BackoffSeconds: 1}
+	workload.Spec.Server = v1.ServerSpec{Version: "1.21.11", EULA: true}
+	workload.Spec.Resources = v1.ResourceRequirements{CPU: "1", Memory: "1Gi"}
+	workload.Spec.Restart = v1.RestartPolicy{Policy: v1.RestartAlways, BackoffSeconds: 1}
 	if _, err := c.resources.Create(t.Context(), workload); err != nil {
 		t.Fatalf("create workload: %v", err)
 	}
@@ -207,22 +207,22 @@ func waitFor(t *testing.T, what string, condition func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-func (c *cluster) allocation(t *testing.T, name string) *v1alpha1.Allocation {
+func (c *cluster) allocation(t *testing.T, name string) *v1.Allocation {
 	t.Helper()
-	snapshot, err := c.resources.Get(t.Context(), v1alpha1.KindAllocation, name)
+	snapshot, err := c.resources.Get(t.Context(), v1.KindAllocation, name)
 	if err != nil {
 		return nil
 	}
-	return snapshot.Object.(*v1alpha1.Allocation)
+	return snapshot.Object.(*v1.Allocation)
 }
 
-func (c *cluster) workloadStatus(t *testing.T) v1alpha1.WorkloadStatus {
+func (c *cluster) workloadStatus(t *testing.T) v1.WorkloadStatus {
 	t.Helper()
-	snapshot, err := c.resources.Get(t.Context(), v1alpha1.KindWorkload, "survival")
+	snapshot, err := c.resources.Get(t.Context(), v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get workload: %v", err)
 	}
-	return snapshot.Object.(*v1alpha1.Workload).Status
+	return snapshot.Object.(*v1.Workload).Status
 }
 
 func TestApplyRunRestartDelete(t *testing.T) {
@@ -230,16 +230,16 @@ func TestApplyRunRestartDelete(t *testing.T) {
 	c.workload(t)
 
 	waitFor(t, "the node to register", func() bool {
-		snapshot, err := c.resources.Get(t.Context(), v1alpha1.KindNode, "node-01")
-		return err == nil && snapshot.Object.(*v1alpha1.Node).Status.Phase == v1alpha1.NodePhaseReady
+		snapshot, err := c.resources.Get(t.Context(), v1.KindNode, "node-01")
+		return err == nil && snapshot.Object.(*v1.Node).Status.Phase == v1.NodePhaseReady
 	})
 	waitFor(t, "the allocation to run", func() bool {
 		allocation := c.allocation(t, "survival-0")
-		return allocation != nil && allocation.Status.Phase == v1alpha1.AllocationPhaseRunning && allocation.Status.PID != 0
+		return allocation != nil && allocation.Status.Phase == v1.AllocationPhaseRunning && allocation.Status.PID != 0
 	})
 	waitFor(t, "the workload to report Running 1/1", func() bool {
 		status := c.workloadStatus(t)
-		return status.Phase == v1alpha1.WorkloadPhaseRunning && status.ReadyReplicas == 1
+		return status.Phase == v1.WorkloadPhaseRunning && status.ReadyReplicas == 1
 	})
 
 	first := c.allocation(t, "survival-0")
@@ -262,18 +262,18 @@ func TestApplyRunRestartDelete(t *testing.T) {
 	waitFor(t, "the supervisor to restart the process", func() bool {
 		allocation := c.allocation(t, "survival-0")
 		return allocation != nil && allocation.Status.RestartCount >= 1 &&
-			allocation.Status.Phase == v1alpha1.AllocationPhaseRunning &&
+			allocation.Status.Phase == v1.AllocationPhaseRunning &&
 			allocation.Status.PID != 0 && allocation.Status.PID != first.Status.PID
 	})
 	t.Logf("restarted: restartCount=%d pid=%d", c.allocation(t, "survival-0").Status.RestartCount, c.allocation(t, "survival-0").Status.PID)
 	restarted := c.allocation(t, "survival-0").Status.PID
 
 	// Delete the workload: the finalizer removes the allocation and stops the process.
-	if err := c.resources.Delete(t.Context(), v1alpha1.KindWorkload, "survival", 0); err != nil {
+	if err := c.resources.Delete(t.Context(), v1.KindWorkload, "survival", 0); err != nil {
 		t.Fatalf("delete workload: %v", err)
 	}
 	waitFor(t, "the workload to be removed", func() bool {
-		_, err := c.resources.Get(t.Context(), v1alpha1.KindWorkload, "survival")
+		_, err := c.resources.Get(t.Context(), v1.KindWorkload, "survival")
 		return err != nil
 	})
 	waitFor(t, "the allocation to be removed", func() bool { return c.allocation(t, "survival-0") == nil })
@@ -283,21 +283,21 @@ func TestApplyRunRestartDelete(t *testing.T) {
 func TestAgentReachesOnlyItsOwnNode(t *testing.T) {
 	c := startCluster(t)
 	// A second node that this cluster never had an agent for.
-	other := &v1alpha1.Node{}
+	other := &v1.Node{}
 	other.ObjectMeta.Name = "node-99"
 	if _, err := c.resources.Create(t.Context(), other); err != nil {
 		t.Fatalf("create other node: %v", err)
 	}
 	waitFor(t, "the agent node to be ready", func() bool {
-		snapshot, err := c.resources.Get(t.Context(), v1alpha1.KindNode, "node-01")
-		return err == nil && snapshot.Object.(*v1alpha1.Node).Status.Phase == v1alpha1.NodePhaseReady
+		snapshot, err := c.resources.Get(t.Context(), v1.KindNode, "node-01")
+		return err == nil && snapshot.Object.(*v1.Node).Status.Phase == v1.NodePhaseReady
 	})
-	snapshot, err := c.resources.Get(t.Context(), v1alpha1.KindNode, "node-99")
+	snapshot, err := c.resources.Get(t.Context(), v1.KindNode, "node-99")
 	if err != nil {
 		t.Fatalf("get other node: %v", err)
 	}
-	phase := snapshot.Object.(*v1alpha1.Node).Status.Phase
-	if phase == v1alpha1.NodePhaseReady {
+	phase := snapshot.Object.(*v1.Node).Status.Phase
+	if phase == v1.NodePhaseReady {
 		t.Errorf("node-99 is Ready without an agent: %s", phase)
 	}
 }

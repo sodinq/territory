@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/minecraft"
 	"github.com/sodinq/territory/internal/agent/runtime/papermc"
@@ -152,7 +152,7 @@ func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	return nil
 }
 
-func validate(spec v1alpha1.AllocationSpec) error {
+func validate(spec v1.AllocationSpec) error {
 	if spec.Java.Memory != "" {
 		if _, err := quantity.ParseBytes(string(spec.Java.Memory)); err != nil {
 			return fmt.Errorf("spec.java.memory: %w", err)
@@ -170,7 +170,7 @@ func validate(spec v1alpha1.AllocationSpec) error {
 // proxyConfigFrom reads the backends and try order from the allocation's
 // minecraft.velocity extension config; the ProxyGroup controller writes them
 // there.
-func proxyConfigFrom(spec v1alpha1.AllocationSpec) (proxyConfig, error) {
+func proxyConfigFrom(spec v1.AllocationSpec) (proxyConfig, error) {
 	requirement, ok := spec.Extensions[Name]
 	if !ok || len(requirement.Config) == 0 {
 		return proxyConfig{}, fmt.Errorf("spec.extensions[%q].config is required (backends, optional try)", Name)
@@ -208,7 +208,7 @@ func proxyConfigFrom(spec v1alpha1.AllocationSpec) (proxyConfig, error) {
 
 // writeConfig writes velocity.toml: the bind address and MOTD from the
 // allocation, the servers and try order from the ProxyGroup.
-func writeConfig(workDir string, spec v1alpha1.AllocationSpec, config proxyConfig, port int32) error {
+func writeConfig(workDir string, spec v1.AllocationSpec, config proxyConfig, port int32) error {
 	if err := os.MkdirAll(filepath.Join(workDir, minecraft.LogsDir), 0o750); err != nil {
 		return fmt.Errorf("create log directory: %w", err)
 	}

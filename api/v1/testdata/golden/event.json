@@ -1,0 +1,31 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "Event",
+  "metadata": {
+    "name": "survival.0001",
+    "uid": "uid-survival.0001",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "involvedObject": {
+    "kind": "Workload",
+    "name": "survival"
+  },
+  "type": "Normal",
+  "reason": "Scheduled",
+  "message": "assigned survival-0 to node-01",
+  "source": "scheduler",
+  "count": 2,
+  "firstTimestamp": "2026-12-18T10:00:00Z",
+  "lastTimestamp": "2026-12-18T10:00:00Z"
+}

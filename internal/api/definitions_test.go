@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -23,18 +23,18 @@ const apiProxyGroupSchema = `{
   }
 }`
 
-func definitionBody(t *testing.T, name string, mutate func(*v1alpha1.ResourceDefinitionSpec)) []byte {
+func definitionBody(t *testing.T, name string, mutate func(*v1.ResourceDefinitionSpec)) []byte {
 	t.Helper()
-	definition := &v1alpha1.ResourceDefinition{
-		TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindResourceDefinition},
-		Spec: v1alpha1.ResourceDefinitionSpec{
+	definition := &v1.ResourceDefinition{
+		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindResourceDefinition},
+		Spec: v1.ResourceDefinitionSpec{
 			Group:             "networking.io.github.sodinq.territory",
 			Version:           "v1",
 			Kind:              "ProxyGroup",
 			Plural:            "proxygroups",
 			Singular:          "proxygroup",
 			ShortNames:        []string{"pg"},
-			Scope:             v1alpha1.ScopeCluster,
+			Scope:             v1.ScopeCluster,
 			StatusSubresource: true,
 			Schema:            []byte(apiProxyGroupSchema),
 		},
@@ -170,11 +170,11 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	}
 
 	// Definition status counts instances.
-	definition := decodeBodyInto[v1alpha1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
-	if definition.Status.Phase != v1alpha1.DefinitionPhaseEstablished || definition.Status.InstanceCount != 2 {
+	definition := decodeBodyInto[v1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
+	if definition.Status.Phase != v1.DefinitionPhaseEstablished || definition.Status.InstanceCount != 2 {
 		t.Errorf("definition status = %+v", definition.Status)
 	}
-	if len(definition.Status.Conditions) != 1 || definition.Status.Conditions[0].Type != "Established" || definition.Status.Conditions[0].Status != v1alpha1.ConditionTrue {
+	if len(definition.Status.Conditions) != 1 || definition.Status.Conditions[0].Type != "Established" || definition.Status.Conditions[0].Status != v1.ConditionTrue {
 		t.Errorf("definition conditions = %+v", definition.Status.Conditions)
 	}
 }
@@ -324,11 +324,11 @@ func TestTerminatingDefinitionStaysServedUntilFinalized(t *testing.T) {
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", nil)); rec.Code != http.StatusCreated {
 		t.Fatalf("create definition = %d: %s", rec.Code, rec.Body.String())
 	}
-	snapshot, err := client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
+	snapshot, err := client.Get(t.Context(), v1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("get definition: %v", err)
 	}
-	definition := snapshot.Object.(*v1alpha1.ResourceDefinition)
+	definition := snapshot.Object.(*v1.ResourceDefinition)
 	definition.ObjectMeta.AddFinalizer("io.github.sodinq.territory/resourcedefinition-protect")
 	if _, err := client.Update(t.Context(), definition, snapshot.Revision); err != nil {
 		t.Fatalf("add finalizer: %v", err)
@@ -337,11 +337,11 @@ func TestTerminatingDefinitionStaysServedUntilFinalized(t *testing.T) {
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete definition = %d: %s", rec.Code, rec.Body.String())
 	}
-	snapshot, err = client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
+	snapshot, err = client.Get(t.Context(), v1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("definition disappeared despite its finalizer: %v", err)
 	}
-	if snapshot.Object.(*v1alpha1.ResourceDefinition).ObjectMeta.DeletionTimestamp == nil {
+	if snapshot.Object.(*v1.ResourceDefinition).ObjectMeta.DeletionTimestamp == nil {
 		t.Error("definition is not marked for deletion")
 	}
 	if rec := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1/proxygroups", nil); rec.Code != http.StatusOK {
@@ -353,17 +353,17 @@ func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()
 
-	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1alpha1.ResourceDefinitionSpec) {
+	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1.ResourceDefinitionSpec) {
 		spec.Schema = []byte(`{"type": "object", "required": 3}`)
 	}))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("invalid definition create = %d, want 201 (status carries the error): %s", rec.Code, rec.Body.String())
 	}
-	definition := decodeBodyInto[v1alpha1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
-	if definition.Status.Phase != v1alpha1.DefinitionPhaseInvalid {
+	definition := decodeBodyInto[v1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
+	if definition.Status.Phase != v1.DefinitionPhaseInvalid {
 		t.Fatalf("phase = %q, want Invalid", definition.Status.Phase)
 	}
-	if len(definition.Status.Conditions) != 1 || definition.Status.Conditions[0].Status != v1alpha1.ConditionFalse || definition.Status.Conditions[0].Reason != "Invalid" {
+	if len(definition.Status.Conditions) != 1 || definition.Status.Conditions[0].Status != v1.ConditionFalse || definition.Status.Conditions[0].Reason != "Invalid" {
 		t.Errorf("conditions = %+v", definition.Status.Conditions)
 	}
 	if rec := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1", nil); rec.Code != http.StatusNotFound {
@@ -379,8 +379,8 @@ func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 	if rec := do(t, handler, http.MethodPut, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", body); rec.Code != http.StatusOK {
 		t.Fatalf("fix definition = %d: %s", rec.Code, rec.Body.String())
 	}
-	definition = decodeBodyInto[v1alpha1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
-	if definition.Status.Phase != v1alpha1.DefinitionPhaseEstablished {
+	definition = decodeBodyInto[v1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
+	if definition.Status.Phase != v1.DefinitionPhaseEstablished {
 		t.Errorf("phase after fix = %q, want Established", definition.Status.Phase)
 	}
 	if rec := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1", nil); rec.Code != http.StatusOK {
@@ -391,7 +391,7 @@ func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 func TestDefinitionCollidingWithBuiltinIsRejected(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()
-	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "workloads.other.io", func(spec *v1alpha1.ResourceDefinitionSpec) {
+	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "workloads.other.io", func(spec *v1.ResourceDefinitionSpec) {
 		spec.Group = "other.io"
 		spec.Kind = "OtherWorkload"
 		spec.Plural = "workloads"
@@ -401,8 +401,8 @@ func TestDefinitionCollidingWithBuiltinIsRejected(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d", rec.Code)
 	}
-	definition := decodeBodyInto[v1alpha1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/workloads.other.io", nil).Body.Bytes())
-	if definition.Status.Phase != v1alpha1.DefinitionPhaseInvalid {
+	definition := decodeBodyInto[v1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/workloads.other.io", nil).Body.Bytes())
+	if definition.Status.Phase != v1.DefinitionPhaseInvalid {
 		t.Errorf("phase = %q, want Invalid", definition.Status.Phase)
 	}
 	message := definition.Status.Conditions[0].Message

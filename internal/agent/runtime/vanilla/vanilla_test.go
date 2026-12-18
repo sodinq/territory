@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/minecraft"
 )
@@ -72,18 +72,18 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func vanillaAllocation(version string) *v1alpha1.Allocation {
-	allocation := &v1alpha1.Allocation{}
+func vanillaAllocation(version string) *v1.Allocation {
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "lobby-0"
-	allocation.Spec = v1alpha1.AllocationSpec{
+	allocation.Spec = v1.AllocationSpec{
 		Runtime: Name,
-		Server: v1alpha1.ServerSpec{
+		Server: v1.ServerSpec{
 			Version: version,
 			EULA:    true,
 			Port:    25571,
 			MOTD:    "vanilla lobby",
 		},
-		Java: v1alpha1.JavaSpec{Memory: "2Gi"},
+		Java: v1.JavaSpec{Memory: "2Gi"},
 	}
 	return allocation
 }

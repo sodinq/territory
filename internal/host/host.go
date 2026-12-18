@@ -27,7 +27,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
@@ -46,7 +46,7 @@ const (
 
 // Status is one transition of the supervised process, handed to OnStatus.
 type Status struct {
-	Phase        v1alpha1.ExtensionPhase
+	Phase        v1.ExtensionPhase
 	Reason       string
 	Message      string
 	RestartCount int32
@@ -202,13 +202,13 @@ func (h *Host) Controller() (controllerv1.ControllerServiceClient, bool) {
 func (h *Host) Run(ctx context.Context) error {
 	for {
 		if ctx.Err() != nil {
-			h.emit(Status{Phase: v1alpha1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
+			h.emit(Status{Phase: v1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
 			return nil
 		}
 		started := time.Now()
 		err := h.runOnce(ctx)
 		if ctx.Err() != nil {
-			h.emit(Status{Phase: v1alpha1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
+			h.emit(Status{Phase: v1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
 			return nil
 		}
 		if time.Since(started) > 60*time.Second {
@@ -224,10 +224,10 @@ func (h *Host) Run(ctx context.Context) error {
 		}
 		message := fmt.Sprintf("%s; restarting in %s", err, delay)
 		h.log.Warn("extension process down", zap.String("extension", h.opts.Manifest.ID), zap.String("reason", reason), zap.Error(err), zap.Duration("retryIn", delay))
-		h.emit(Status{Phase: v1alpha1.ExtensionPhaseDegraded, Reason: reason, Message: message, RestartCount: h.attempt})
+		h.emit(Status{Phase: v1.ExtensionPhaseDegraded, Reason: reason, Message: message, RestartCount: h.attempt})
 		select {
 		case <-ctx.Done():
-			h.emit(Status{Phase: v1alpha1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
+			h.emit(Status{Phase: v1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
 			return nil
 		case <-time.After(delay):
 		}
@@ -281,7 +281,7 @@ func (h *Host) runOnce(ctx context.Context) error {
 		return err
 	}
 	h.emit(Status{
-		Phase:        v1alpha1.ExtensionPhaseRunning,
+		Phase:        v1.ExtensionPhaseRunning,
 		Reason:       "Running",
 		Message:      fmt.Sprintf("pid %d", cmd.Process.Pid),
 		RestartCount: h.attempt,

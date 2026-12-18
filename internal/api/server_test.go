@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -32,9 +32,9 @@ func testServer(t *testing.T) (*Server, *resource.Client) {
 
 func workloadBody(t *testing.T, name string) []byte {
 	t.Helper()
-	workload := &v1alpha1.Workload{TypeMeta: v1alpha1.TypeMeta{
-		APIVersion: v1alpha1.GroupVersion,
-		Kind:       v1alpha1.KindWorkload,
+	workload := &v1.Workload{TypeMeta: v1.TypeMeta{
+		APIVersion: v1.GroupVersion,
+		Kind:       v1.KindWorkload,
 	}}
 	workload.ObjectMeta.Name = name
 	workload.Spec.Runtime = "minecraft.paper"
@@ -106,7 +106,7 @@ func TestResourceLifecycle(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d, want 201: %s", rec.Code, rec.Body.String())
 	}
-	var created v1alpha1.Workload
+	var created v1.Workload
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode created workload: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestResourceLifecycle(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	var afterUpdate v1alpha1.Workload
+	var afterUpdate v1.Workload
 	if err := json.Unmarshal(rec.Body.Bytes(), &afterUpdate); err != nil {
 		t.Fatalf("decode updated workload: %v", err)
 	}
@@ -177,12 +177,12 @@ func TestStatusSubresource(t *testing.T) {
 		t.Fatalf("create = %d, want 201", rec.Code)
 	}
 
-	snap, err := client.Get(t.Context(), v1alpha1.KindWorkload, "survival")
+	snap, err := client.Get(t.Context(), v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	workload := snap.Object.(*v1alpha1.Workload)
-	workload.Status.Phase = v1alpha1.WorkloadPhaseRunning
+	workload := snap.Object.(*v1.Workload)
+	workload.Status.Phase = v1.WorkloadPhaseRunning
 	workload.Status.ReadyReplicas = 1
 	body, err := json.Marshal(workload)
 	if err != nil {
@@ -195,11 +195,11 @@ func TestStatusSubresource(t *testing.T) {
 	}
 
 	rec = do(t, handler, http.MethodGet, apiPrefix+"/workloads/survival", nil)
-	var got v1alpha1.Workload
+	var got v1.Workload
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if got.Status.Phase != v1alpha1.WorkloadPhaseRunning {
+	if got.Status.Phase != v1.WorkloadPhaseRunning {
 		t.Errorf("status phase = %q, want Running", got.Status.Phase)
 	}
 	if got.Spec.Replicas != 1 {
@@ -211,10 +211,10 @@ func TestEventsFilterByInvolvedObject(t *testing.T) {
 	server, client := testServer(t)
 	handler := server.Handler()
 
-	for _, event := range []*v1alpha1.Event{
-		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1alpha1.EventNormal, Reason: "Scheduled", Message: "bound"},
-		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1alpha1.EventWarning, Reason: "Unschedulable", Message: "no node"},
-		{InvolvedObject: v1alpha1.ObjectReference{Kind: "Allocation", Name: "other-0"}, Type: v1alpha1.EventWarning, Reason: "Failed", Message: "boom"},
+	for _, event := range []*v1.Event{
+		{InvolvedObject: v1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1.EventNormal, Reason: "Scheduled", Message: "bound"},
+		{InvolvedObject: v1.ObjectReference{Kind: "Workload", Name: "survival"}, Type: v1.EventWarning, Reason: "Unschedulable", Message: "no node"},
+		{InvolvedObject: v1.ObjectReference{Kind: "Allocation", Name: "other-0"}, Type: v1.EventWarning, Reason: "Failed", Message: "boom"},
 	} {
 		event.ObjectMeta.Name = "event-" + strings.ToLower(event.Reason)
 		if _, err := client.Create(t.Context(), event); err != nil {
@@ -298,7 +298,7 @@ func TestWatchStreamsEvents(t *testing.T) {
 	if event.Type != string(resource.EventAdded) {
 		t.Errorf("event type = %q, want ADDED", event.Type)
 	}
-	var watched v1alpha1.Workload
+	var watched v1.Workload
 	if err := json.Unmarshal(event.Object, &watched); err != nil {
 		t.Fatalf("decode watched object: %v", err)
 	}

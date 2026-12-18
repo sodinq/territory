@@ -10,7 +10,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/registry"
@@ -204,7 +204,7 @@ func (l *controllerLoop) reconcile(ctx context.Context, request reconcileRequest
 	return response.GetRequeue()
 }
 
-func eventObject(event resource.Event) v1alpha1.Object {
+func eventObject(event resource.Event) v1.Object {
 	if event.Snapshot != nil && event.Snapshot.Object != nil {
 		return event.Snapshot.Object
 	}
@@ -271,7 +271,7 @@ func (l *controllerLoop) apply(ctx context.Context, write *controllerv1.Resource
 		if err != nil {
 			return err
 		}
-		source, ok := v1alpha1.AsStatusCarrier(written)
+		source, ok := v1.AsStatusCarrier(written)
 		if !ok {
 			return fmt.Errorf("kind %s has no status subresource", kind.Kind)
 		}
@@ -279,7 +279,7 @@ func (l *controllerLoop) apply(ctx context.Context, write *controllerv1.Resource
 		if err != nil {
 			return err
 		}
-		target, ok := v1alpha1.AsStatusCarrier(snapshot.Object)
+		target, ok := v1.AsStatusCarrier(snapshot.Object)
 		if !ok {
 			return fmt.Errorf("kind %s has no status subresource", kind.Kind)
 		}

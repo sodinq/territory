@@ -10,7 +10,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 const ManifestFileName = "extension.hcl"
@@ -55,7 +55,7 @@ func Load(path string) (*Manifest, error) {
 }
 
 func (m *Manifest) Validate() error {
-	if err := v1alpha1.ValidateName(m.ID); err != nil {
+	if err := v1.ValidateName(m.ID); err != nil {
 		return fmt.Errorf("id: %w", err)
 	}
 	if strings.TrimSpace(m.Version) == "" {
@@ -93,23 +93,23 @@ func (b ResourceBlock) validate() error {
 	if b.Group == "" || b.Version == "" || b.Kind == "" || b.Plural == "" {
 		return fmt.Errorf("resource blocks need group, version, kind and plural")
 	}
-	if err := v1alpha1.ValidateName(b.Plural); err != nil {
+	if err := v1.ValidateName(b.Plural); err != nil {
 		return fmt.Errorf("resource %s: plural: %w", b.Kind, err)
 	}
 	switch b.Scope {
-	case "", string(v1alpha1.ScopeCluster), string(v1alpha1.ScopeNamespaced):
+	case "", string(v1.ScopeCluster), string(v1.ScopeNamespaced):
 	default:
 		return fmt.Errorf("resource %s: scope %q must be Cluster or Namespaced", b.Kind, b.Scope)
 	}
 	return nil
 }
 
-func (m *Manifest) ToAPI() *v1alpha1.ExtensionManifest {
-	platform := v1alpha1.PlatformAgent
+func (m *Manifest) ToAPI() *v1.ExtensionManifest {
+	platform := v1.PlatformAgent
 	if m.Platform == "control-plane" {
-		platform = v1alpha1.PlatformControlPlane
+		platform = v1.PlatformControlPlane
 	}
-	out := &v1alpha1.ExtensionManifest{
+	out := &v1.ExtensionManifest{
 		ID:             m.ID,
 		Version:        m.Version,
 		Platform:       platform,
@@ -120,11 +120,11 @@ func (m *Manifest) ToAPI() *v1alpha1.ExtensionManifest {
 		HostAPIVersion: m.HostAPI,
 	}
 	for _, block := range m.Resources {
-		scope := v1alpha1.ScopeCluster
-		if block.Scope == string(v1alpha1.ScopeNamespaced) {
-			scope = v1alpha1.ScopeNamespaced
+		scope := v1.ScopeCluster
+		if block.Scope == string(v1.ScopeNamespaced) {
+			scope = v1.ScopeNamespaced
 		}
-		out.Resources = append(out.Resources, v1alpha1.ExtensionResource{
+		out.Resources = append(out.Resources, v1.ExtensionResource{
 			Group:   block.Group,
 			Version: block.Version,
 			Kind:    block.Kind,
@@ -135,12 +135,12 @@ func (m *Manifest) ToAPI() *v1alpha1.ExtensionManifest {
 	return out
 }
 
-func FromAPI(in *v1alpha1.ExtensionManifest) *Manifest {
+func FromAPI(in *v1.ExtensionManifest) *Manifest {
 	if in == nil {
 		return nil
 	}
 	platform := "agent"
-	if in.Platform == v1alpha1.PlatformControlPlane {
+	if in.Platform == v1.PlatformControlPlane {
 		platform = "control-plane"
 	}
 	out := &Manifest{

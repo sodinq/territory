@@ -12,7 +12,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 )
 
@@ -92,18 +92,18 @@ func newSupervisor(t *testing.T, spec *runtime.LaunchSpec) *Supervisor {
 	return supervisor
 }
 
-func testAllocation(name string, policy v1alpha1.RestartPolicyType) *v1alpha1.Allocation {
-	allocation := &v1alpha1.Allocation{}
+func testAllocation(name string, policy v1.RestartPolicyType) *v1.Allocation {
+	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = name
 	allocation.Spec.NodeName = "node-01"
 	allocation.Spec.Runtime = "test.runtime"
-	allocation.Spec.Restart = v1alpha1.RestartPolicy{Policy: policy}
+	allocation.Spec.Restart = v1.RestartPolicy{Policy: policy}
 	return allocation
 }
 
 func TestEnsureStartsAndStopEndsTheProcess(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("sleep"))
-	allocation := testAllocation("survival-0", v1alpha1.RestartAlways)
+	allocation := testAllocation("survival-0", v1.RestartAlways)
 
 	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
 		t.Fatalf("Ensure: %v", err)
@@ -131,7 +131,7 @@ func TestEnsureStartsAndStopEndsTheProcess(t *testing.T) {
 
 func TestLogCapture(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("print"))
-	if err := supervisor.Ensure(t.Context(), testAllocation("survival-0", v1alpha1.RestartNever)); err != nil {
+	if err := supervisor.Ensure(t.Context(), testAllocation("survival-0", v1.RestartNever)); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
@@ -153,28 +153,28 @@ func TestLogCapture(t *testing.T) {
 func TestRestartPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
-		policy       v1alpha1.RestartPolicy
+		policy       v1.RestartPolicy
 		mode         string
 		wantState    State
 		wantRestarts int32
 	}{
 		{
 			name:         "always restarts a crash",
-			policy:       v1alpha1.RestartPolicy{Policy: v1alpha1.RestartAlways, MaxAttempts: 2},
+			policy:       v1.RestartPolicy{Policy: v1.RestartAlways, MaxAttempts: 2},
 			mode:         "exit1",
 			wantState:    StateFailed,
 			wantRestarts: 2,
 		},
 		{
 			name:         "never leaves a crash stopped",
-			policy:       v1alpha1.RestartPolicy{Policy: v1alpha1.RestartNever},
+			policy:       v1.RestartPolicy{Policy: v1.RestartNever},
 			mode:         "exit1",
 			wantState:    StateStopped,
 			wantRestarts: 0,
 		},
 		{
 			name:         "on failure ignores a clean exit",
-			policy:       v1alpha1.RestartPolicy{Policy: v1alpha1.RestartOnFailure, MaxAttempts: 3},
+			policy:       v1.RestartPolicy{Policy: v1.RestartOnFailure, MaxAttempts: 3},
 			mode:         "exit0",
 			wantState:    StateStopped,
 			wantRestarts: 0,
@@ -225,7 +225,7 @@ func TestLogWriterSeesTheSameOutputAsTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if err := supervisor.Ensure(t.Context(), testAllocation("survival-0", v1alpha1.RestartNever)); err != nil {
+	if err := supervisor.Ensure(t.Context(), testAllocation("survival-0", v1.RestartNever)); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
 	deadline := time.After(3 * time.Second)
@@ -249,7 +249,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 func TestForgetStopsAndCleansUp(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("sleep"))
-	allocation := testAllocation("survival-0", v1alpha1.RestartAlways)
+	allocation := testAllocation("survival-0", v1.RestartAlways)
 	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
@@ -266,7 +266,7 @@ func TestForgetStopsAndCleansUp(t *testing.T) {
 
 func TestEnsureFailsWhenRuntimeIsMissing(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("sleep"))
-	allocation := testAllocation("survival-0", v1alpha1.RestartAlways)
+	allocation := testAllocation("survival-0", v1.RestartAlways)
 	allocation.Spec.Runtime = "minecraft.unknown"
 	if err := supervisor.Ensure(t.Context(), allocation); err == nil {
 		t.Fatal("Ensure accepted an unknown runtime")

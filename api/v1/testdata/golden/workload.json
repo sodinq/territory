@@ -1,0 +1,93 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "Workload",
+  "metadata": {
+    "name": "survival",
+    "uid": "uid-survival",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "runtime": "minecraft.paper",
+    "runtimeVersion": "1.21.11",
+    "replicas": 1,
+    "java": {
+      "version": "21",
+      "memory": "2Gi",
+      "flags": [
+        "-XX:+UseG1GC"
+      ]
+    },
+    "server": {
+      "version": "1.21.11",
+      "port": 25565,
+      "eula": true,
+      "motd": "territory test-env survival",
+      "properties": {
+        "difficulty": "hard"
+      },
+      "worldName": "world"
+    },
+    "resources": {
+      "cpu": "1",
+      "memory": "2Gi",
+      "disk": "10Gi"
+    },
+    "scheduling": {
+      "nodeSelector": {
+        "zone": "a"
+      },
+      "nodeName": "node-01",
+      "spread": true,
+      "priority": 10
+    },
+    "restart": {
+      "policy": "Always",
+      "maxAttempts": 3,
+      "backoffSeconds": 5,
+      "maxBackoffSeconds": 60
+    },
+    "network": {
+      "port": 25565,
+      "protocol": "TCP",
+      "proxyGroup": "tennismatch"
+    },
+    "extensions": {
+      "minecraft.paper": {
+        "version": "0.1.0",
+        "config": {
+          "level-name": "world",
+          "max-players": 20
+        }
+      }
+    },
+    "shutdownGraceSeconds": 30
+  },
+  "status": {
+    "phase": "Running",
+    "observedGeneration": 1,
+    "replicas": 1,
+    "readyReplicas": 1,
+    "allocations": [
+      "survival-0"
+    ],
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "AllocationsRunning",
+        "lastTransitionTime": "2026-12-18T10:00:00Z"
+      }
+    ]
+  }
+}

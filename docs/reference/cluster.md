@@ -22,7 +22,7 @@ The `cluster` block label (`<name>`) is required.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `api_version` | string | — | Configuration schema version, e.g. `"io.github.sodinq.territory/v1alpha1"`. Recorded, not enforced. |
+| `api_version` | string | — | Configuration schema version, e.g. `"io.github.sodinq.territory/v1"`. Recorded, not enforced. |
 
 ## `control_plane`
 
@@ -30,6 +30,7 @@ The `cluster` block label (`<name>`) is required.
 | --- | --- | --- | --- |
 | `endpoints` | list(string) | — | Addresses clients and agents use, e.g. `["cp1:9443"]`. The first is the bootstrap address. |
 | `leader_election` | bool | `true` | etcd-backed single-writer election: controllers, scheduler work and the control-plane extension supervisor run only on the leader replica; the API and agent services run on every replica. `false` skips the election for a deliberately unprotected single control plane; a store without election (in-memory `--dev`) always leads. |
+| `legacy_v1alpha1` | bool | `true` | Serve the deprecated `v1alpha1` view of the built-in API group. `false` removes its routes and discovery entries ahead of the release after 1.0 that drops it entirely. |
 
 ## `storage`
 

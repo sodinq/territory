@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/bootstrap"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
@@ -53,7 +53,7 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, ErrInvalid("join requires token and nodeName"))
 		return
 	}
-	if err := v1alpha1.ValidateName(request.NodeName); err != nil {
+	if err := v1.ValidateName(request.NodeName); err != nil {
 		writeError(w, ErrInvalid("nodeName: "+err.Error()))
 		return
 	}
@@ -64,7 +64,7 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusUnauthorized, reasonUnauthorized, err.Error(), nil))
 		return
 	}
-	tokenSnapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindBootstrapToken, tokenName)
+	tokenSnapshot, err := s.opts.Resources.Get(ctx, v1.KindBootstrapToken, tokenName)
 	if errors.Is(err, storage.ErrNotFound) {
 		writeError(w, newError(http.StatusUnauthorized, reasonUnauthorized, "unknown bootstrap token", nil))
 		return
@@ -73,8 +73,8 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	token := tokenSnapshot.Object.(*v1alpha1.BootstrapToken)
-	if err := bootstrap.Validate(token, request.Token, v1alpha1.UsageJoinAgent, s.now()); err != nil {
+	token := tokenSnapshot.Object.(*v1.BootstrapToken)
+	if err := bootstrap.Validate(token, request.Token, v1.UsageJoinAgent, s.now()); err != nil {
 		writeError(w, newError(http.StatusUnauthorized, reasonUnauthorized, err.Error(), nil))
 		return
 	}
@@ -103,7 +103,7 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	token.Status.Uses++
 	token.Status.UsedBy = request.NodeName
 	if token.Status.UsedAt == nil {
-		token.Status.UsedAt = v1alpha1.NewTimestamp(s.now())
+		token.Status.UsedAt = v1.NewTimestamp(s.now())
 	}
 	if _, err := s.opts.Resources.UpdateStatus(ctx, token, tokenSnapshot.StatusRevision); err != nil {
 		writeError(w, err)
@@ -119,7 +119,7 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 }
 
 // registerNode creates or updates the Node a token redeems.
-func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v1alpha1.BootstrapToken) (*v1alpha1.Node, error) {
+func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v1.BootstrapToken) (*v1.Node, error) {
 	labels := map[string]string{}
 	maps.Copy(labels, token.Spec.NodeLabels)
 	maps.Copy(labels, request.Labels)
@@ -127,12 +127,12 @@ func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v
 		labels = nil
 	}
 
-	existing, err := s.opts.Resources.Get(ctx, v1alpha1.KindNode, request.NodeName)
+	existing, err := s.opts.Resources.Get(ctx, v1.KindNode, request.NodeName)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return nil, err
 	}
 	if errors.Is(err, storage.ErrNotFound) {
-		node := &v1alpha1.Node{}
+		node := &v1.Node{}
 		node.ObjectMeta.Name = request.NodeName
 		node.ObjectMeta.Labels = labels
 		node.Spec.Region = firstNonEmpty(request.Region, token.Spec.NodeRegion)
@@ -144,7 +144,7 @@ func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v
 		return node, nil
 	}
 
-	node := existing.Object.(*v1alpha1.Node)
+	node := existing.Object.(*v1.Node)
 	node.ObjectMeta.Labels = labels
 	node.Spec.Region = firstNonEmpty(request.Region, token.Spec.NodeRegion)
 	node.Spec.Zone = firstNonEmpty(request.Zone, token.Spec.NodeZone)

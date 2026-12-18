@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/bootstrap"
 	"github.com/sodinq/territory/internal/client"
 )
@@ -51,14 +51,14 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			token := &v1alpha1.BootstrapToken{}
+			token := &v1.BootstrapToken{}
 			token.ObjectMeta.Name = name
 			token.Spec.TokenHash = hash
-			token.Spec.Usages = []v1alpha1.BootstrapTokenUsage{v1alpha1.BootstrapTokenUsage(usage)}
+			token.Spec.Usages = []v1.BootstrapTokenUsage{v1.BootstrapTokenUsage(usage)}
 			token.Spec.NodeName = nodeName
 			token.Spec.NodeLabels = tokenLabels
 			if ttl > 0 {
-				token.Spec.ExpiresAt = v1alpha1.NewTimestamp(time.Now().Add(ttl))
+				token.Spec.ExpiresAt = v1.NewTimestamp(time.Now().Add(ttl))
 			}
 			document, err := json.Marshal(token)
 			if err != nil {
@@ -66,7 +66,7 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-			if _, err := api.Create(ctx, v1alpha1.KindBootstrapToken, document); err != nil {
+			if _, err := api.Create(ctx, v1.KindBootstrapToken, document); err != nil {
 				return err
 			}
 			fmt.Fprintf(opts.Out, "%s\n", plaintext)
@@ -84,7 +84,7 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 	cmd.Flags().DurationVar(&ttl, "ttl", 24*time.Hour, "how long the token stays valid (0 = never expires)")
 	cmd.Flags().StringVar(&nodeName, "node-name", "", "bind the token to one node identity")
 	cmd.Flags().StringArrayVar(&labels, "labels", nil, "labels to stamp on the joining node, key=value")
-	cmd.Flags().StringVar(&usage, "usage", string(v1alpha1.UsageJoinAgent), "token usage")
+	cmd.Flags().StringVar(&usage, "usage", string(v1.UsageJoinAgent), "token usage")
 	return cmd
 }
 
@@ -100,7 +100,7 @@ func newTokenListCommand(opts *Options) *cobra.Command {
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-			list, err := api.List(ctx, v1alpha1.KindBootstrapToken, "")
+			list, err := api.List(ctx, v1.KindBootstrapToken, "")
 			if err != nil {
 				return err
 			}
@@ -111,7 +111,7 @@ func newTokenListCommand(opts *Options) *cobra.Command {
 			writer := tabwriter.NewWriter(opts.Out, 0, 4, 2, ' ', 0)
 			fmt.Fprintln(writer, "NAME\tUSES\tEXPIRES\tNODE\tREVOKED")
 			for _, raw := range list.Items {
-				token := &v1alpha1.BootstrapToken{}
+				token := &v1.BootstrapToken{}
 				if err := json.Unmarshal(raw, token); err != nil {
 					return err
 				}
@@ -138,11 +138,11 @@ func newTokenRevokeCommand(opts *Options) *cobra.Command {
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-			raw, err := api.Get(ctx, v1alpha1.KindBootstrapToken, args[0])
+			raw, err := api.Get(ctx, v1.KindBootstrapToken, args[0])
 			if err != nil {
 				return err
 			}
-			token := &v1alpha1.BootstrapToken{}
+			token := &v1.BootstrapToken{}
 			if err := json.Unmarshal(raw, token); err != nil {
 				return err
 			}
@@ -151,7 +151,7 @@ func newTokenRevokeCommand(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, err := api.Update(ctx, v1alpha1.KindBootstrapToken, args[0], document); err != nil {
+			if _, err := api.Update(ctx, v1.KindBootstrapToken, args[0], document); err != nil {
 				return err
 			}
 			fmt.Fprintf(opts.Out, "token %q revoked\n", args[0])
@@ -270,7 +270,7 @@ func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nod
 	}
 
 	if nodeName != "" {
-		if err := v1alpha1.ValidateName(nodeName); err != nil {
+		if err := v1.ValidateName(nodeName); err != nil {
 			checks = append(checks, check{name: "node name", detail: err.Error()})
 		} else {
 			checks = append(checks, check{name: "node name", detail: nodeName, ok: true})

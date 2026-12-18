@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // TestLoadExample asserts that the example manifest shipped in the repository
@@ -147,13 +147,13 @@ func TestRoundTripThroughAPIType(t *testing.T) {
 	}
 
 	api := manifest.ToAPI()
-	if api.Platform != v1alpha1.PlatformControlPlane {
+	if api.Platform != v1.PlatformControlPlane {
 		t.Errorf("platform = %q, want ControlPlane", api.Platform)
 	}
 	if len(api.Resources) != 1 || api.Resources[0].Kind != "ProxyGroup" {
 		t.Fatalf("resources = %+v, want one ProxyGroup", api.Resources)
 	}
-	if api.Resources[0].Scope != v1alpha1.ScopeCluster {
+	if api.Resources[0].Scope != v1.ScopeCluster {
 		t.Errorf("scope = %q, want Cluster", api.Resources[0].Scope)
 	}
 

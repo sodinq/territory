@@ -4,38 +4,38 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/storage"
 )
 
 func TestWorkloadQuantitiesAreValidated(t *testing.T) {
 	tests := []struct {
 		name    string
-		mutate  func(*v1alpha1.Workload)
+		mutate  func(*v1.Workload)
 		wantErr bool
 	}{
 		{
 			name:   "valid",
-			mutate: func(w *v1alpha1.Workload) {},
+			mutate: func(w *v1.Workload) {},
 		},
 		{
 			name:    "heap larger than the replica memory limit",
-			mutate:  func(w *v1alpha1.Workload) { w.Spec.Java.Memory = "16Gi" },
+			mutate:  func(w *v1.Workload) { w.Spec.Java.Memory = "16Gi" },
 			wantErr: true,
 		},
 		{
 			name:    "unparseable cpu",
-			mutate:  func(w *v1alpha1.Workload) { w.Spec.Resources.CPU = "four" },
+			mutate:  func(w *v1.Workload) { w.Spec.Resources.CPU = "four" },
 			wantErr: true,
 		},
 		{
 			name:    "negative disk",
-			mutate:  func(w *v1alpha1.Workload) { w.Spec.Resources.Disk = "-20Gi" },
+			mutate:  func(w *v1.Workload) { w.Spec.Resources.Disk = "-20Gi" },
 			wantErr: true,
 		},
 		{
 			name: "heap equal to the limit is fine",
-			mutate: func(w *v1alpha1.Workload) {
+			mutate: func(w *v1.Workload) {
 				w.Spec.Java.Memory = "8Gi"
 				w.Spec.Resources.Memory = "8Gi"
 			},
@@ -49,7 +49,7 @@ func TestWorkloadQuantitiesAreValidated(t *testing.T) {
 
 			workload := testWorkload("survival")
 			workload.Spec.Java.Memory = "4Gi"
-			workload.Spec.Resources = v1alpha1.ResourceRequirements{CPU: "4", Memory: "8Gi", Disk: "20Gi"}
+			workload.Spec.Resources = v1.ResourceRequirements{CPU: "4", Memory: "8Gi", Disk: "20Gi"}
 			tc.mutate(workload)
 
 			_, err := client.Create(t.Context(), workload)

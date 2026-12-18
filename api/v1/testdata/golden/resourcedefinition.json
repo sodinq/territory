@@ -1,0 +1,60 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "ResourceDefinition",
+  "metadata": {
+    "name": "proxygroups.networking.io.github.sodinq.territory",
+    "uid": "uid-proxygroups.networking.io.github.sodinq.territory",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "group": "networking.io.github.sodinq.territory",
+    "version": "v1",
+    "kind": "ProxyGroup",
+    "plural": "proxygroups",
+    "singular": "proxygroup",
+    "shortNames": [
+      "pg"
+    ],
+    "scope": "Cluster",
+    "statusSubresource": true,
+    "ownerExtension": "networking.proxy",
+    "schema": {
+      "type": "object",
+      "required": [
+        "members"
+      ],
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "status": {
+    "phase": "Established",
+    "observedGeneration": 1,
+    "instanceCount": 1,
+    "conditions": [
+      {
+        "type": "Established",
+        "status": "True",
+        "reason": "SchemaValid",
+        "lastTransitionTime": "2026-12-18T10:00:00Z"
+      }
+    ]
+  }
+}

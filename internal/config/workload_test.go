@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 func TestLoadWorkloadExample(t *testing.T) {
@@ -37,7 +37,7 @@ func TestLoadWorkloadExample(t *testing.T) {
 	if workload.Spec.Scheduling.NodeSelector["region"] != "cn" || !workload.Spec.Scheduling.Spread {
 		t.Errorf("scheduling = %+v", workload.Spec.Scheduling)
 	}
-	if workload.Spec.Restart.Policy != v1alpha1.RestartAlways || workload.Spec.Restart.MaxBackoffSeconds != 300 {
+	if workload.Spec.Restart.Policy != v1.RestartAlways || workload.Spec.Restart.MaxBackoffSeconds != 300 {
 		t.Errorf("restart = %+v", workload.Spec.Restart)
 	}
 	if workload.Spec.Java.Memory != "4Gi" || len(workload.Spec.Java.Flags) != 1 {

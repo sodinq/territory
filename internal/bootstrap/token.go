@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 )
 
 // Token format: "<id>.<secret>". The id names the BootstrapToken object, so a
@@ -61,7 +61,7 @@ func Name(plaintext string) (string, error) {
 }
 
 // Validate checks a presented token against its stored object.
-func Validate(stored *v1alpha1.BootstrapToken, plaintext string, usage v1alpha1.BootstrapTokenUsage, now time.Time) error {
+func Validate(stored *v1.BootstrapToken, plaintext string, usage v1.BootstrapTokenUsage, now time.Time) error {
 	if stored == nil {
 		return errors.New("bootstrap: token not found")
 	}
@@ -83,9 +83,9 @@ func Validate(stored *v1alpha1.BootstrapToken, plaintext string, usage v1alpha1.
 	return nil
 }
 
-func allowsUsage(stored *v1alpha1.BootstrapToken, usage v1alpha1.BootstrapTokenUsage) bool {
+func allowsUsage(stored *v1.BootstrapToken, usage v1.BootstrapTokenUsage) bool {
 	if len(stored.Spec.Usages) == 0 {
-		return usage == v1alpha1.UsageJoinAgent
+		return usage == v1.UsageJoinAgent
 	}
 	return slices.Contains(stored.Spec.Usages, usage)
 }

@@ -1,9 +1,13 @@
-// Package v1alpha1 holds the territory resource types. Pure data: no I/O and
-// no dependencies outside the standard library.
+// Package v1 holds the frozen territory API types. Pure data: no I/O and no
+// dependencies outside the standard library.
+//
+// v1 is the canonical JSON wire format and the format records are stored in.
+// The deprecated v1alpha1 package in this module is a view over these types;
+// api/v1 never imports it.
 //
 // Spec and status are separate documents in etcd (see internal/storage), which
 // is why each type implements StatusCarrier.
-package v1alpha1
+package v1
 
 import (
 	"encoding/json"

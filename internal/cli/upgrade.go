@@ -10,15 +10,21 @@ import (
 )
 
 func newUpgradeCommand(opts *Options) *cobra.Command {
-	return &cobra.Command{
+	var apiVersion string
+	cmd := &cobra.Command{
 		Use:   "upgrade",
 		Short: "Check versions before a rolling upgrade",
 		Long: `Report the control plane version, whether storage is reachable and the
 version of every agent, and warn when they differ.
 
-This command changes nothing. A rolling upgrade is a manual stop-and-restart
-with the new binary: upgrade the agents first, then the control-plane replicas
-one at a time, taking a trctl backup before starting.`,
+Without flags this command changes nothing. A rolling upgrade is a manual
+stop-and-restart with the new binary: upgrade the agents first, then the
+control-plane replicas one at a time, taking a trctl backup before starting.
+
+With --api-version v1 it instead rewrites every stored record still using the
+deprecated v1alpha1 format to the canonical v1 format, reports how many
+records of each kind changed, and is safe to run again. Both versions remain
+served while the migration runs.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			api, err := clientFor(opts)
@@ -27,6 +33,32 @@ one at a time, taking a trctl backup before starting.`,
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
+
+			if apiVersion != "" {
+				if apiVersion != "v1" {
+					return fmt.Errorf("unsupported --api-version %q: only v1 is supported", apiVersion)
+				}
+				report, err := api.Migrate(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(opts.Out, "migrated stored records to %s\n", report.To)
+				if len(report.Migrated) == 0 {
+					fmt.Fprintln(opts.Out, "  nothing to migrate")
+				} else {
+					kinds := make([]string, 0, len(report.Migrated))
+					for kind := range report.Migrated {
+						kinds = append(kinds, kind)
+					}
+					slices.Sort(kinds)
+					for _, kind := range kinds {
+						fmt.Fprintf(opts.Out, "  %-22s %d\n", kind, report.Migrated[kind])
+					}
+				}
+				fmt.Fprintf(opts.Out, "already current: %d\n", report.AlreadyCurrent)
+				fmt.Fprintf(opts.Out, "skipped:         %d\n", report.Skipped)
+				return nil
+			}
 
 			versionRaw, err := api.Version(ctx)
 			if err != nil {
@@ -101,4 +133,6 @@ one at a time, taking a trctl backup before starting.`,
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&apiVersion, "api-version", "", `migrate stored records to this API version (currently "v1")`)
+	return cmd
 }

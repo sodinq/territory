@@ -20,7 +20,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
@@ -78,7 +78,7 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 	if request.NodeName != name {
 		return nil, status.Errorf(codes.PermissionDenied, "certificate is for node %q, request is for %q", name, request.NodeName)
 	}
-	if err := v1alpha1.ValidateName(name); err != nil {
+	if err := v1.ValidateName(name); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "node name: %v", err)
 	}
 
@@ -105,13 +105,13 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 	}, nil
 }
 
-func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterRequest, name string) (*v1alpha1.Node, error) {
-	existing, err := s.opts.Resources.Get(ctx, v1alpha1.KindNode, name)
+func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterRequest, name string) (*v1.Node, error) {
+	existing, err := s.opts.Resources.Get(ctx, v1.KindNode, name)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return nil, err
 	}
 	if errors.Is(err, storage.ErrNotFound) {
-		node := &v1alpha1.Node{}
+		node := &v1.Node{}
 		node.ObjectMeta.Name = name
 		applyRegistration(node, request)
 		created, err := s.opts.Resources.Create(ctx, node)
@@ -121,7 +121,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
 	}
 
-	node := existing.Object.(*v1alpha1.Node)
+	node := existing.Object.(*v1.Node)
 	applyRegistration(node, request)
 	updated, err := s.opts.Resources.Update(ctx, node, existing.Revision)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -129,7 +129,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 	}
 	if errors.Is(err, storage.ErrNotFound) {
 		// The node was deleted between read and write; recreate it.
-		node = &v1alpha1.Node{}
+		node = &v1.Node{}
 		node.ObjectMeta.Name = name
 		applyRegistration(node, request)
 		created, err := s.opts.Resources.Create(ctx, node)
@@ -138,23 +138,23 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 		}
 		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
 	}
-	return s.writeAgentStatus(ctx, updated.Object.(*v1alpha1.Node), request, updated.StatusRevision)
+	return s.writeAgentStatus(ctx, updated.Object.(*v1.Node), request, updated.StatusRevision)
 }
 
 // writeAgentStatus stores what the agent reports about itself. Spec carries the
 // operator's intent (labels, cordon); status carries the machine.
-func (s *Service) writeAgentStatus(ctx context.Context, node *v1alpha1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1alpha1.Node, error) {
+func (s *Service) writeAgentStatus(ctx context.Context, node *v1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1.Node, error) {
 	applyAgentStatus(node, request)
 	updated, err := s.opts.Resources.UpdateStatus(ctx, node, statusRevision)
 	if errors.Is(err, storage.ErrAlreadyExists) || errors.Is(err, storage.ErrConflict) {
 		// The node controller wrote status between our read and write (a fresh
 		// node has status revision 0, so the first write was a create). Re-read
 		// and merge this agent's half instead of losing either side.
-		snapshot, getErr := s.opts.Resources.Get(ctx, v1alpha1.KindNode, node.ObjectMeta.Name)
+		snapshot, getErr := s.opts.Resources.Get(ctx, v1.KindNode, node.ObjectMeta.Name)
 		if getErr != nil {
 			return nil, err
 		}
-		current := snapshot.Object.(*v1alpha1.Node)
+		current := snapshot.Object.(*v1.Node)
 		applyAgentStatus(current, request)
 		updated, err = s.opts.Resources.UpdateStatus(ctx, current, snapshot.StatusRevision)
 	}
@@ -164,13 +164,13 @@ func (s *Service) writeAgentStatus(ctx context.Context, node *v1alpha1.Node, req
 	if err != nil {
 		return nil, err
 	}
-	return updated.Object.(*v1alpha1.Node), nil
+	return updated.Object.(*v1.Node), nil
 }
 
 // applyRegistration merges what an agent reports about its machine. Spec is
 // written by the join flow and the operator; the agent fills in what it knows
 // about itself.
-func applyRegistration(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
+func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
 	// Merge, never replace: the join flow stamped labels the scheduler reads,
 	// and the agent only adds to them.
 	if len(request.Labels) > 0 {
@@ -184,7 +184,7 @@ func applyRegistration(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
 	node.Spec.Region = request.Region
 	node.Spec.Zone = request.Zone
 	node.Spec.LeaseDurationSeconds = 40
-	node.Spec.Capacity = v1alpha1.NodeCapacity{
+	node.Spec.Capacity = v1.NodeCapacity{
 		CPUMillicores: request.GetCapacity().GetCpuMillicores(),
 		MemoryBytes:   request.GetCapacity().GetMemoryBytes(),
 		DiskBytes:     request.GetCapacity().GetDiskBytes(),
@@ -195,8 +195,8 @@ func applyRegistration(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
 // applyAgentStatus records what the agent reports about its machine. Liveness
 // is the lease's job and belongs to the node controller, which is the only
 // writer of Node.status; touching it here would race that controller.
-func applyAgentStatus(node *v1alpha1.Node, request *agentv1.RegisterRequest) {
-	node.Status.Agent = v1alpha1.AgentInfo{
+func applyAgentStatus(node *v1.Node, request *agentv1.RegisterRequest) {
+	node.Status.Agent = v1.AgentInfo{
 		Version:      request.AgentVersion,
 		OS:           request.Os,
 		Arch:         request.Arch,
@@ -240,7 +240,7 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 	// Subscribe before listing: an allocation created between a list and a
 	// later watch would be missed until the next event. Duplicates are fine,
 	// because the agent applies desired state idempotently.
-	events, stopWatch, err := s.opts.Resources.Watch(ctx, v1alpha1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
+	events, stopWatch, err := s.opts.Resources.Watch(ctx, v1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
 	if err != nil {
 		return status.Errorf(codes.Internal, "watch allocations: %v", err)
 	}
@@ -301,20 +301,20 @@ func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, rep
 	if report.GetExtensionId() == "" {
 		return
 	}
-	snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindExtension, report.GetExtensionId())
+	snapshot, err := s.opts.Resources.Get(ctx, v1.KindExtension, report.GetExtensionId())
 	if err != nil {
 		return
 	}
-	object, ok := snapshot.Object.(*v1alpha1.Extension)
-	if !ok || object.Spec.Platform != v1alpha1.PlatformAgent {
+	object, ok := snapshot.Object.(*v1.Extension)
+	if !ok || object.Spec.Platform != v1.PlatformAgent {
 		return
 	}
 	if report.GetVersion() != "" && report.GetVersion() != object.Spec.Version {
 		return
 	}
-	phase := v1alpha1.ExtensionPhase(report.GetPhase())
+	phase := v1.ExtensionPhase(report.GetPhase())
 	nodes := slices.Clone(object.Status.InstalledNodes)
-	loaded := phase == v1alpha1.ExtensionPhaseRunning || phase == v1alpha1.ExtensionPhaseInstalled
+	loaded := phase == v1.ExtensionPhaseRunning || phase == v1.ExtensionPhaseInstalled
 	if loaded {
 		if !slices.Contains(nodes, nodeName) {
 			nodes = append(nodes, nodeName)
@@ -328,28 +328,28 @@ func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, rep
 		message = nodeName + ": " + text
 	}
 	generation := object.ObjectMeta.Generation
-	current := v1alpha1.ExtensionPhaseRunning
-	readyStatus := v1alpha1.ConditionTrue
+	current := v1.ExtensionPhaseRunning
+	readyStatus := v1.ConditionTrue
 	readyReason := report.GetReason()
 	switch {
 	case len(nodes) > 0:
-		current = v1alpha1.ExtensionPhaseRunning
+		current = v1.ExtensionPhaseRunning
 	case report.GetReason() == "Stopped":
-		current = v1alpha1.ExtensionPhaseInstalled
+		current = v1.ExtensionPhaseInstalled
 		readyReason = "Stopped"
 	case phase == "":
-		current = v1alpha1.ExtensionPhaseInstalled
+		current = v1.ExtensionPhaseInstalled
 	default:
 		current = phase
-		readyStatus = v1alpha1.ConditionFalse
+		readyStatus = v1.ConditionFalse
 	}
-	updated := v1alpha1.ExtensionStatus{
+	updated := v1.ExtensionStatus{
 		Phase:              current,
 		ObservedGeneration: generation,
 		InstalledNodes:     nodes,
 		Message:            message,
-		Conditions: []v1alpha1.Condition{{
-			Type:               v1alpha1.ConditionReady,
+		Conditions: []v1.Condition{{
+			Type:               v1.ConditionReady,
 			Status:             readyStatus,
 			Reason:             readyReason,
 			Message:            message,
@@ -370,11 +370,11 @@ func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, rep
 // another node's replicas.
 func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agentv1.StatusReport) {
 	for _, reported := range report.GetAllocations() {
-		snapshot, err := s.opts.Resources.Get(ctx, v1alpha1.KindAllocation, reported.GetAllocationName())
+		snapshot, err := s.opts.Resources.Get(ctx, v1.KindAllocation, reported.GetAllocationName())
 		if err != nil {
 			continue
 		}
-		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		allocation := snapshot.Object.(*v1.Allocation)
 		if allocation.Spec.NodeName != nodeName {
 			s.log.Warn("agent reported an allocation from another node",
 				zap.String("node", nodeName),
@@ -386,7 +386,7 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 		previous := allocation.Status.Phase
 		allocation.Status = allocationStatus(reported)
 		if s.opts.Events != nil && allocation.Status.Phase != "" && allocation.Status.Phase != previous {
-			if allocation.Status.Phase == v1alpha1.AllocationPhaseFailed {
+			if allocation.Status.Phase == v1.AllocationPhaseFailed {
 				s.opts.Events.Warning(ctx, "agent-session", allocation, "Failed", allocation.Status.AgentMessage)
 			} else {
 				s.opts.Events.Normal(ctx, "agent-session", allocation, string(allocation.Status.Phase), allocation.Status.AgentMessage)
@@ -398,9 +398,9 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 	}
 }
 
-func allocationStatus(reported *agentv1.AllocationStatus) v1alpha1.AllocationStatus {
-	out := v1alpha1.AllocationStatus{
-		Phase:              v1alpha1.AllocationPhase(reported.GetPhase()),
+func allocationStatus(reported *agentv1.AllocationStatus) v1.AllocationStatus {
+	out := v1.AllocationStatus{
+		Phase:              v1.AllocationPhase(reported.GetPhase()),
 		ObservedGeneration: reported.GetObservedGeneration(),
 		PID:                reported.GetPid(),
 		WorkDir:            reported.GetWorkDir(),
@@ -410,12 +410,12 @@ func allocationStatus(reported *agentv1.AllocationStatus) v1alpha1.AllocationSta
 		AgentMessage:       reported.GetMessage(),
 	}
 	if reported.GetStartedAtUnixMillis() != 0 {
-		out.StartedAt = v1alpha1.NewTimestamp(time.UnixMilli(reported.GetStartedAtUnixMillis()))
+		out.StartedAt = v1.NewTimestamp(time.UnixMilli(reported.GetStartedAtUnixMillis()))
 	}
-	if phase := out.Phase; phase != "" && phase != v1alpha1.AllocationPhaseRunning {
-		out.Conditions = v1alpha1.SetCondition(nil, v1alpha1.Condition{
-			Type:    v1alpha1.ConditionReady,
-			Status:  v1alpha1.ConditionFalse,
+	if phase := out.Phase; phase != "" && phase != v1.AllocationPhaseRunning {
+		out.Conditions = v1.SetCondition(nil, v1.Condition{
+			Type:    v1.ConditionReady,
+			Status:  v1.ConditionFalse,
 			Reason:  string(phase),
 			Message: out.AgentMessage,
 		})
@@ -425,13 +425,13 @@ func allocationStatus(reported *agentv1.AllocationStatus) v1alpha1.AllocationSta
 
 // syncDesiredState sends every allocation currently bound to the node.
 func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) error {
-	snapshots, err := s.opts.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{})
+	snapshots, err := s.opts.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		return err
 	}
 	sort.Slice(snapshots, func(i, j int) bool { return snapshots[i].Name() < snapshots[j].Name() })
 	for _, snapshot := range snapshots {
-		allocation := snapshot.Object.(*v1alpha1.Allocation)
+		allocation := snapshot.Object.(*v1.Allocation)
 		if allocation.Spec.NodeName != nodeName {
 			continue
 		}
@@ -455,12 +455,12 @@ func (s *Service) pumpDesiredState(ctx context.Context, nodeName string, events 
 				return
 			}
 			if event.Type == resource.EventDeleted {
-				var deleted *v1alpha1.Allocation
+				var deleted *v1.Allocation
 				if event.Prev != nil {
-					deleted, _ = event.Prev.(*v1alpha1.Allocation)
+					deleted, _ = event.Prev.(*v1.Allocation)
 				}
 				if deleted == nil && event.Snapshot != nil {
-					deleted, _ = event.Snapshot.Object.(*v1alpha1.Allocation)
+					deleted, _ = event.Snapshot.Object.(*v1.Allocation)
 				}
 				if deleted == nil || deleted.Spec.NodeName != nodeName {
 					continue
@@ -470,7 +470,7 @@ func (s *Service) pumpDesiredState(ctx context.Context, nodeName string, events 
 				}})
 				continue
 			}
-			allocation, isAllocation := event.Snapshot.Object.(*v1alpha1.Allocation)
+			allocation, isAllocation := event.Snapshot.Object.(*v1.Allocation)
 			if !isAllocation || allocation.Spec.NodeName != nodeName {
 				continue
 			}
@@ -483,7 +483,7 @@ func (s *Service) pumpDesiredState(ctx context.Context, nodeName string, events 
 	}
 }
 
-func allocationUpdate(allocation *v1alpha1.Allocation) (*agentv1.ControlPlaneMessage, error) {
+func allocationUpdate(allocation *v1.Allocation) (*agentv1.ControlPlaneMessage, error) {
 	document, err := json.Marshal(allocation)
 	if err != nil {
 		return nil, err
@@ -502,9 +502,9 @@ func (s *Service) Logs() *LogStore { return s.logs }
 // renewLease writes the node's heartbeat. It touches one small document, so
 // a renewal never contends with the controller writing Node.status.
 func (s *Service) renewLease(ctx context.Context, nodeName, holder string) {
-	lease := &v1alpha1.Lease{
+	lease := &v1.Lease{
 		HolderIdentity:  holder,
-		RenewTime:       v1alpha1.NewTimestamp(s.opts.Now()),
+		RenewTime:       v1.NewTimestamp(s.opts.Now()),
 		DurationSeconds: int32(s.opts.LeaseDuration.Seconds()),
 	}
 	if _, err := s.opts.Resources.PutLease(ctx, nodeName, lease); err != nil {
