@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/metrics"
 )
 
 // nodeWithLease builds a node and the lease that was last renewed ago, both
@@ -147,5 +150,45 @@ func TestLeaseRenewalDoesNotTouchStatus(t *testing.T) {
 	}
 	if after.StatusRevision != before {
 		t.Errorf("status revision moved on a lease renewal: %d -> %d", before, after.StatusRevision)
+	}
+}
+
+func TestNodeReconcilerRecordsReadyMetric(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 8000, nil)
+	if _, err := f.client.PutLease(t.Context(), "node-a", &v1alpha1.Lease{HolderIdentity: "node-a", RenewTime: v1alpha1.Now(), DurationSeconds: 40}); err != nil {
+		t.Fatalf("put lease: %v", err)
+	}
+	instruments := metrics.New()
+	reconciler := NewNodeReconciler(f.client)
+	reconciler.Metrics = instruments
+	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "node-a"}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	if got := testutil.ToFloat64(instruments.NodeReady.WithLabelValues("node-a")); got != 1 {
+		t.Errorf("territory_node_ready{node=node-a} = %v, want 1", got)
+	}
+
+	if err := f.client.Delete(t.Context(), v1alpha1.KindNode, "node-a", 0); err != nil {
+		t.Fatalf("delete node: %v", err)
+	}
+	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "node-a"}); err != nil {
+		t.Fatalf("Reconcile after delete: %v", err)
+	}
+	families, err := instruments.Registry.Gather()
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() != "territory_node_ready" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			for _, label := range metric.GetLabel() {
+				if label.GetValue() == "node-a" {
+					t.Error("territory_node_ready kept the deleted node's label")
+				}
+			}
+		}
 	}
 }

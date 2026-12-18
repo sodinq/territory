@@ -22,6 +22,15 @@ type Set struct {
 	ReconcileDurationSeconds *prometheus.HistogramVec
 	// PlanDurationSeconds observes scheduler planning time.
 	PlanDurationSeconds prometheus.Histogram
+	// Leader is 1 while this control-plane replica holds leadership and 0
+	// while it is a follower; alert rules sum it across replicas.
+	Leader prometheus.Gauge
+	// StorageUp is 1 while the control plane can reach etcd and 0 when the
+	// storage probe fails.
+	StorageUp prometheus.Gauge
+	// NodeReady is per-node 1 while the node's phase is Ready and 0
+	// otherwise; the node reconciler sets it.
+	NodeReady *prometheus.GaugeVec
 }
 
 // New builds a registry with the control-loop instruments registered.
@@ -43,8 +52,20 @@ func New() *Set {
 			Help:    "Time spent computing placement decisions.",
 			Buckets: prometheus.DefBuckets,
 		}),
+		Leader: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "territory_control_plane_leader",
+			Help: "1 on the replica holding the single-writer election, 0 on a follower.",
+		}),
+		StorageUp: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "territory_storage_up",
+			Help: "1 while etcd is reachable, 0 when the storage probe fails.",
+		}),
+		NodeReady: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "territory_node_ready",
+			Help: "1 while the node's phase is Ready, 0 otherwise.",
+		}, []string{"node"}),
 	}
-	registry.MustRegister(set.ReconcileTotal, set.ReconcileDurationSeconds, set.PlanDurationSeconds)
+	registry.MustRegister(set.ReconcileTotal, set.ReconcileDurationSeconds, set.PlanDurationSeconds, set.Leader, set.StorageUp, set.NodeReady)
 	return set
 }
 

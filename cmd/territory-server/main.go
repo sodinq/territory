@@ -137,6 +137,7 @@ func run(parent context.Context, opts *options) error {
 	}
 
 	instruments := metrics.New()
+	go monitorStorage(ctx, store, instruments)
 	placement := scheduler.New(scheduler.Options{
 		Resources: resources,
 		OnPlan:    func(d time.Duration) { instruments.PlanDurationSeconds.Observe(d.Seconds()) },
@@ -146,8 +147,10 @@ func run(parent context.Context, opts *options) error {
 	workloadReconciler.Events = recorder
 	allocationReconciler := controller.NewAllocationReconciler(resources)
 	allocationReconciler.Events = recorder
+	nodeReconciler := controller.NewNodeReconciler(resources)
+	nodeReconciler.Metrics = instruments
 	reconcilerList := []controller.Reconciler{
-		controller.NewNodeReconciler(resources),
+		nodeReconciler,
 		workloadReconciler,
 		allocationReconciler,
 		controller.NewDefinitionReconciler(resources),
@@ -164,6 +167,8 @@ func run(parent context.Context, opts *options) error {
 	// Controllers and the control-plane extension supervisor are leader-only:
 	// with several control planes in front of one etcd, exactly one runs them.
 	runLeader := func(termCtx context.Context) {
+		instruments.Leader.Set(1)
+		defer instruments.Leader.Set(0)
 		leaderErrs := make(chan error, 2)
 		go func() {
 			if err := manager.Run(termCtx); err != nil {
@@ -430,6 +435,38 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
 	return grpcServer, listener, service.Logs(), nil
+}
+
+// monitorStorage keeps territory_storage_up in step with etcd so a scrape
+// can alert on storage loss without calling /readyz.
+func monitorStorage(ctx context.Context, store storage.Store, instruments *metrics.Set) {
+	prober, ok := store.(interface {
+		KeyCount(ctx context.Context) (int64, error)
+	})
+	probe := func() {
+		if !ok {
+			instruments.StorageUp.Set(1)
+			return
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if _, err := prober.KeyCount(probeCtx); err != nil {
+			instruments.StorageUp.Set(0)
+			return
+		}
+		instruments.StorageUp.Set(1)
+	}
+	probe()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			probe()
+		}
+	}
 }
 
 // openExtensionStore resolves where extension packages live: --extensions-dir,

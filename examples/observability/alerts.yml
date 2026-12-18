@@ -1,0 +1,61 @@
+# Prometheus alerting rules for a territory control plane.
+#
+# Check with:  promtool check rules examples/observability/alerts.yml
+# Load by adding to prometheus.yml:
+#   rule_files:
+#     - alerts.yml
+#
+# Every alert names its runbook entry in docs/operations.md.
+
+groups:
+  - name: territory
+    rules:
+      - alert: TerritoryNoLeader
+        expr: (sum(territory_control_plane_leader) or absent(territory_control_plane_leader)) != 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No territory control plane replica holds leadership"
+          description: "territory_control_plane_leader sums to {{ $value }} across scraped replicas; controllers and control-plane extensions are not running."
+          runbook_url: "docs/operations.md#no-leader"
+
+      - alert: TerritoryNodeNotReady
+        expr: territory_node_ready == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node {{ $labels.node }} is not Ready"
+          description: "The node has been Pending or NotReady for 5 minutes; check its agent's lease and logs."
+          runbook_url: "docs/operations.md#node-not-ready"
+
+      - alert: TerritoryReconcileErrors
+        expr: sum by (reconciler) (rate(territory_controller_reconcile_total{outcome="error"}[5m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Reconciler {{ $labels.reconciler }} is failing"
+          description: "Reconcile errors for {{ $labels.reconciler }} exceed 0.2 per second for 10 minutes."
+          runbook_url: "docs/operations.md#reconcile-errors"
+
+      - alert: TerritoryStorageUnavailable
+        expr: territory_storage_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "territory cannot reach etcd"
+          description: "The storage probe has failed for 2 minutes; /readyz answers 503 and writes are failing."
+          runbook_url: "docs/operations.md#storage-unavailable"
+
+      - alert: TerritoryAPIErrors
+        expr: sum(rate(territory_apiserver_requests_total{code=~"5.."}[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "territory API server is returning 5xx"
+          description: "More than 0.5 server errors per second for 10 minutes."
+          runbook_url: "docs/operations.md#api-errors"

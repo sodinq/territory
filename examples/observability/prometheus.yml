@@ -6,6 +6,13 @@
 # With TLS enabled the scrape needs the cluster CA and a client certificate
 # with read access, e.g. the admin certificate `trctl init` writes.
 
+# Alert rules live in alerts.yml; load them by adding (path relative to
+# Prometheus's working directory):
+#   rule_files:
+#     - alerts.yml
+rule_files:
+  - alerts.yml
+
 global:
   scrape_interval: 15s
 

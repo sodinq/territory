@@ -245,10 +245,14 @@ Exposed on `/metrics`, labelled by route pattern (never by object name):
 | `territory_apiserver_active_watches` | gauge | — |
 | `territory_controller_reconcile_total` | counter | `reconciler`, `outcome` (`ok`/`error`) |
 | `territory_controller_reconcile_duration_seconds` | histogram | `reconciler` |
-| `territory_scheduler_plan_duration_seconds` | histogram | — |
+| `territory_scheduler_plan_duration_seconds` | histogram | - |
+| `territory_control_plane_leader` | gauge | - (1 on the leader replica, 0 on followers) |
+| `territory_storage_up` | gauge | - (1 while etcd is reachable) |
+| `territory_node_ready` | gauge | `node` (1 while the node phase is `Ready`) |
 
-`examples/observability/` has a Prometheus scrape config and a Grafana
-dashboard covering these.
+`examples/observability/` has a Prometheus scrape config, alert rules
+(`alerts.yml`) and a Grafana dashboard covering these; every alert names its
+entry in [Operating a cluster](../operations.md).
 
 ## Agent session
 

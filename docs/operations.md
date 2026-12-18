@@ -1,0 +1,178 @@
+# Operating a cluster
+
+Tasks for running a territory cluster day to day: high availability, backup
+and restore, node reset, rolling upgrades and what to do when an alert fires.
+Field-by-field configuration is in the [cluster reference](reference/cluster.md);
+commands are in the [CLI reference](reference/cli.md).
+
+## Topology
+
+| Component | Shape | Notes |
+| --- | --- | --- |
+| etcd | 3 or 5 nodes, external, TLS | `storage.etcd_endpoints` on every control plane; the single source of truth. |
+| Control plane | 2+ `territory-server` replicas | All serve the API (`:9443`) and the agent gRPC service (`:9444`); exactly one holds leadership and runs controllers, scheduler work and control-plane extensions. Put the API behind a load balancer. |
+| Agents | one per node | `--control-plane cp1:9444,cp2:9444` and `--api-server https://cp1:9443,https://cp2:9443`; the lists are tried in turn on reconnect, so any replica can disappear. |
+| Extension packages | `<extensions_dir>/<id>/<version>/` on the control plane | The install request writes to the replica that handled it; with several replicas give them a shared directory (or install on each) so agents can download from any of them. |
+
+`control_plane.leader_election` defaults to `true`. Set it to `false` only for
+a deliberately unprotected single control plane.
+
+## Leader election and failover
+
+Exactly one replica holds leadership, an etcd session lease of 15 seconds on
+`/territory/election/control-plane`. The leader runs the controllers, the
+scheduler's reconcile work and the control-plane extension supervisor; the API
+server and agent gRPC service run on every replica.
+
+- Logs: `acquired leadership` / `leadership ended; campaigning again`.
+- Metric: `territory_control_plane_leader` is 1 on the leader and 0 on
+  followers.
+
+When the leader dies or is partitioned its lease expires (up to 15 s), another
+replica wins the campaign, starts its controllers and extension supervisor,
+and agents reconnect to a surviving replica from their endpoint list.
+
+To rehearse a failover: note which replica logs `acquired leadership`, stop it,
+and watch the other replica log `acquired leadership` within the lease TTL.
+`trctl get nodes` against the survivor shows nodes re-registering as `Ready`.
+
+## Backup and restore
+
+`trctl backup` exports every record under `/territory` as a JSON document;
+`trctl restore` writes one back. Both need a cluster-admin certificate.
+
+```console
+$ trctl backup --file backup-$(date +%F).json
+wrote 148 records to backup-2026-12-17.json
+```
+
+Included: nodes, workloads, allocations (with status), extensions (the
+`Extension` objects), resource definitions, bootstrap tokens and events.
+**Not included:** the cluster CA and certificates (run `trctl init` for the
+new cluster), and extension package directories on the control plane's disk.
+
+Restore procedure:
+
+1. Take a fresh backup of the current cluster if it is not empty.
+2. Stop writers: stop the control-plane replicas (or run against an empty
+   cluster started from an empty etcd).
+3. `trctl restore --file backup.json` into the empty cluster; if the cluster
+   has records, restore refuses with the count — `--force` deletes existing
+   records first (`trctl restore --file backup.json --force`).
+4. Re-install extensions: `trctl get extensions` lists what the backup
+   recorded; `trctl extension install <id> --source <package>` each one.
+5. Start the agents. Nodes report `NotReady` until their agent session opens
+   again; lease expiry and re-registration refresh them. Allocations come back
+   as recorded, and the agents re-sync desired state on session open.
+
+Caveats: restore writes records in order and is not one transaction — a failure
+part way leaves a partial restore, so take a backup first. Restoring into a
+cluster with a **different CA** means nodes must re-join (`trctl reset node`,
+then `trctl join` on the machine).
+
+## Reset a node
+
+`trctl reset node <name>` removes a Node, its lease and the allocations bound
+to it so the machine can re-join cleanly.
+
+```console
+$ trctl reset node node-02
+Error: node "node-02" still has 1 active allocation(s): survival-2; delete them first or pass --force
+$ trctl reset node node-02 --force
+reset node "node-02": deleted 1 allocation(s), removed the node and its lease
+```
+
+1. Stop the agent on the machine (`systemctl stop territory-agent`).
+2. `trctl reset node <name> [--force]` (other nodes are untouched).
+3. Re-join: `trctl join <endpoint> --token <t> --data-dir /var/lib/territory
+   --node-name <name>` — or keep the existing `<data-dir>/pki` and start the
+   agent; it registers the Node again on connect.
+
+## Rolling upgrade
+
+`trctl upgrade` changes nothing; it reports the control plane version, whether
+storage answers, and every agent's version, and warns when they differ.
+
+1. `trctl upgrade` and read the report. `trctl backup --file pre-upgrade.json`.
+2. Upgrade agents first, one at a time: install the new binary, restart the
+   agent, confirm the node returns to `Ready` and `trctl upgrade` shows the new
+   version for it.
+3. Upgrade control-plane replicas one at a time, starting with a follower
+   (check `territory_control_plane_leader` or the logs). Stop it, replace the
+   binary, start it; it re-campaigns and follows. Then the leader.
+4. If an extension package version changed, build and install it
+   (`just extension-packages`, `trctl extension upgrade <id> --source <dir>`);
+   agents pick it up on their next sync.
+5. `trctl upgrade` should show every agent and the control plane on the same
+   version.
+
+Rolling back is the same procedure with the previous binary; extension
+rollback is `trctl extension install <id> --source <older-version>` (the older
+version directory is kept).
+
+## Alerts
+
+`examples/observability/alerts.yml` holds the Prometheus rules; every alert
+names its section below in `runbook_url`.
+
+### No leader
+
+`TerritoryNoLeader` — `territory_control_plane_leader` does not sum to 1 for
+2 minutes (or no replica is scraped). Controllers and control-plane extensions
+are not running.
+
+1. Check the control-plane processes and their logs for `leader election
+   failed` or etcd errors.
+2. Check etcd (`territory_storage_up`, `trctl get nodes` via any replica).
+3. With several replicas: is one partition unable to reach etcd? Restart the
+   replica whose session is stuck; the others campaign automatically.
+
+### Node not ready
+
+`TerritoryNodeNotReady` — `territory_node_ready{node=...}` is 0 for 5 minutes.
+
+1. `trctl get node <name> -o json` — `status.conditions` says why
+   (`NoHeartbeat`, `LeaseExpired`, `Deleting`).
+2. On the machine: is `territory-agent` running? `journalctl -u
+   territory-agent`. Does it reach any of its `--control-plane` endpoints?
+3. Certificate expired or wrong node name: re-join with `trctl reset node
+   <name>` and `trctl join`.
+4. Allocations on a lost node are marked `NodeLost` and re-created by the
+   workload controller when another node has room.
+
+### Reconcile errors
+
+`TerritoryReconcileErrors` — one reconciler's error rate exceeds 0.2/s for
+10 minutes.
+
+1. Find the reconciler in the alert label (`node`, `workload`, `allocation`,
+   `resourcedefinition`) and grep its log lines: the control plane logs
+   `reconcile failed` with the request and error.
+2. `storage: revision conflict` once in a while is a retried race; sustained
+   errors usually mean validation refused an object (the message names the
+   field) or etcd is failing (`TerritoryStorageUnavailable`).
+3. Fix the offending object (`trctl get <kind> <name> -o json`, correct the
+   field, `trctl apply -f`), or the storage, and the rate falls back to zero.
+
+### Storage unavailable
+
+`TerritoryStorageUnavailable` — `territory_storage_up` is 0 for 2 minutes;
+`/readyz` answers 503 and writes fail.
+
+1. Check etcd: `etcdctl endpoint health` against each endpoint, and the
+   `storage.etcd_endpoints` list on the control plane.
+2. Check certificates if the store uses TLS (`storage.ca_cert`/`cert`/`key`).
+3. Restore quorum: bring back lost etcd members before restarting control
+   planes; a minority side cannot write and its lease expires, so the
+   majority side keeps or takes leadership.
+
+### API errors
+
+`TerritoryAPIErrors` — more than 0.5 5xx responses per second for 10 minutes.
+
+1. Look at `territory_apiserver_requests_total{code=~"5.."}` by `pattern` to
+   find the endpoint, then at the control plane log around those requests
+   (`encode response`, `storage failure`).
+2. Storage faults usually show up as `TerritoryStorageUnavailable` first;
+   failure part way through a forced restore leaves partial state and needs a
+   restore from backup.

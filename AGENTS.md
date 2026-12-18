@@ -99,6 +99,7 @@ The site in `docs/` uses four modes, and a page belongs to exactly one:
 | `docs/reference/` | Reference | Complete, terse; no teaching, no explanation |
 | `docs/explanation/` | Explanation | Why, with no instructions |
 | `docs/contributing.md` | Contributor how-to | Tasks for changing the repo |
+| `docs/operations.md` | Operator how-to | Tasks for running a cluster: failover, backup/restore, reset, upgrade, alerts |
 
 Adding "or you can use TLS here" to a tutorial turns it into a how-to; adding
 reasoning to a reference page turns it into an explanation. Link across modes

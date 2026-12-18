@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased - 0.3.0
+## v0.3.0 - 2026-12-18
+
+The operator release: several control planes with one leader, backup and
+restore, node reset, upgrade preflight, alert rules and a runbook, and proxy
+groups that front real servers with Velocity.
 
 **Works**
 
@@ -69,6 +73,44 @@
   `control_plane.leader_election` defaults to `true`; `false` bypasses the
   election, and an in-memory store (`--dev`) always leads. Shutdown waits for
   leader-only work to stop.
+- Observability: new gauges `territory_control_plane_leader`,
+  `territory_storage_up` (etcd probe every 15 s) and `territory_node_ready`
+  (per node, by the node reconciler); `examples/observability/alerts.yml`
+  carries Prometheus alert rules for no leader, node not ready, reconcile
+  errors, storage unavailable and API 5xx, each with a runbook URL, and
+  `prometheus.yml` loads them.
+- Docs: `docs/operations.md` (operator how-to) covers HA topology, leader
+  failover, backup/restore, node reset, rolling upgrade and one section per
+  alert; `docs/reference/cli.md` and `docs/reference/http-api.md` document the
+  new commands, metrics and backup endpoints.
+
+**Known limitations**
+
+- etcd stays external (no embedded or managed etcd).
+- Restore is not one transaction: a failure part way leaves partial state, so
+  take a backup before a forced restore. Backups hold `/territory` records
+  only — not the cluster CA, not extension package directories.
+- Extension package directories live on each control plane's disk: with
+  several replicas, share the directory or install on each one.
+- `trctl upgrade` is a preflight; the rolling restart is manual. `trctl
+  reset` removes a node's objects, not the certificates on the machine.
+- ProxyGroup backends are addressed as `127.0.0.1:<port>` (single host);
+  removing a member from the list leaves its Workload until the group is
+  deleted.
+- Controller extensions get the watched object in the request and can write
+  declared kinds; there is no read/watch RPC for other objects yet.
+- Extensions run as the host's user over a Unix socket without a separate
+  sandbox; packages are flat directories; RBAC has no per-kind rules.
+- No live migration of running servers; no rate limiting; etcd integration
+  tests are not run in CI (`just test-etcd` locally).
+
+**Prerequisites**
+
+- Go 1.25+ to build; `just` optional; `uv` for the docs site.
+- etcd 3.5+ (external) for anything durable; Docker for the local test
+  environment and etcd integration tests.
+- A JDK on each node (21+) for Minecraft servers and Velocity; runtimes
+  download their jars unless one is pre-placed.
 
 ## v0.2.0 - 2026-12-17
 

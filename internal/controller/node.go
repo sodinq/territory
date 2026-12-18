@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1alpha1"
+	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 )
@@ -15,6 +16,8 @@ import (
 type NodeReconciler struct {
 	Resources *resource.Client
 	Now       func() time.Time
+	// Metrics, when set, records territory_node_ready per node.
+	Metrics *metrics.Set
 }
 
 func NewNodeReconciler(client *resource.Client) *NodeReconciler {
@@ -30,6 +33,9 @@ func (n *NodeReconciler) Watches() []Watch {
 func (n *NodeReconciler) Reconcile(ctx context.Context, req Request) (Result, error) {
 	snapshot, err := n.Resources.Get(ctx, v1alpha1.KindNode, req.Name)
 	if errors.Is(err, storage.ErrNotFound) {
+		if n.Metrics != nil {
+			n.Metrics.NodeReady.DeleteLabelValues(req.Name)
+		}
 		return Result{}, nil
 	}
 	if err != nil {
@@ -49,6 +55,13 @@ func (n *NodeReconciler) Reconcile(ctx context.Context, req Request) (Result, er
 	}
 
 	phase, conditions := EvaluateNode(node, lease, now())
+	if n.Metrics != nil {
+		ready := 0.0
+		if phase == v1alpha1.NodePhaseReady {
+			ready = 1
+		}
+		n.Metrics.NodeReady.WithLabelValues(req.Name).Set(ready)
+	}
 	heartbeat := node.Status.LastHeartbeatTime
 	if lease != nil && lease.RenewTime != nil {
 		heartbeat = lease.RenewTime

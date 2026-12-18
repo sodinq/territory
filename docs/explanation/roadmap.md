@@ -60,6 +60,16 @@ coordination, and per-kind RBAC. The reference is
 - Events, log streaming, dashboards, alerts.
 - Proxy groups: Velocity/BungeeCord fronting.
 
+Current state: shipped as v0.3.0 - etcd-backed leader election with
+multi-replica correctness and agent failover, `trctl backup|restore`,
+`trctl reset node`, `trctl init|join --check`, `trctl upgrade`, the
+`minecraft.velocity` runtime, a ProxyGroup controller that creates member
+servers plus the Velocity proxy, alert rules and the
+[operations guide](../operations.md). What remains for 1.0: per-kind RBAC and
+audit logging, cross-node proxy backends, controller read/watch RPCs,
+extension sandboxing, embedded etcd management and live migration (not
+planned).
+
 ## 1.0 — Stable
 
 - `territory.io/v1` frozen, with conversion from the alpha versions.

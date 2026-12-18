@@ -1,6 +1,6 @@
 // Package version holds the build identity, overridden at link time:
 //
-//	go build -ldflags "-X .../internal/version.Version=v0.2.0 ..."
+//	go build -ldflags "-X .../internal/version.Version=v0.3.0 ..."
 package version
 
 import (
@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	Version   = "v0.2.0-dev"
+	Version   = "v0.3.0-dev"
 	GitCommit = "unknown"
 	BuildDate = "unknown"
 )
