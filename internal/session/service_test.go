@@ -338,11 +338,68 @@ func testAllocation(t *testing.T, name, nodeName string) *v1alpha1.Allocation {
 	allocation := &v1alpha1.Allocation{}
 	allocation.ObjectMeta.Name = name
 	allocation.ObjectMeta.Labels = map[string]string{
-		"territory.io/node":     nodeName,
-		"territory.io/workload": "survival",
+		"io.github.sodinq.territory/node":     nodeName,
+		"io.github.sodinq.territory/workload": "survival",
 	}
 	allocation.Spec.WorkloadName = "survival"
 	allocation.Spec.NodeName = nodeName
 	allocation.Spec.Runtime = "minecraft.paper"
 	return allocation
+}
+
+func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
+	store := storage.NewMemStore()
+	t.Cleanup(func() { _ = store.Close() })
+	resources := resource.NewClient(store)
+	service, err := New(Options{Resources: resources})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := t.Context()
+
+	// The agent's register flow holds a fresh node whose status revision is 0.
+	node := &v1alpha1.Node{}
+	node.ObjectMeta.Name = "node-01"
+	if _, err := resources.Create(ctx, node); err != nil {
+		t.Fatalf("create node: %v", err)
+	}
+
+	// Before the agent's status write lands, the node controller writes its
+	// half (phase and conditions) from a reconcile of the same fresh node.
+	controllerView := *node
+	controllerView.Status.Phase = v1alpha1.NodePhaseReady
+	controllerView.Status.Conditions = v1alpha1.SetCondition(nil, v1alpha1.Condition{
+		Type: v1alpha1.ConditionReady, Status: v1alpha1.ConditionTrue, Reason: "HeartbeatFresh",
+	})
+	if _, err := resources.UpdateStatus(ctx, &controllerView, 0); err != nil {
+		t.Fatalf("controller status write: %v", err)
+	}
+
+	// The agent's write, still expecting revision 0, must merge instead of
+	// clobbering the phase or failing registration.
+	request := &agentv1.RegisterRequest{
+		NodeName:     "node-01",
+		AgentVersion: "v-test",
+		Os:           "linux",
+		Arch:         "amd64",
+		Runtimes:     []string{"minecraft.paper"},
+		Capacity:     &agentv1.Capacity{CpuMillicores: 4000},
+	}
+	if _, err := service.writeAgentStatus(ctx, node, request, 0); err != nil {
+		t.Fatalf("writeAgentStatus: %v", err)
+	}
+	snapshot, err := resources.Get(ctx, v1alpha1.KindNode, "node-01")
+	if err != nil {
+		t.Fatalf("get node: %v", err)
+	}
+	current := snapshot.Object.(*v1alpha1.Node)
+	if current.Status.Agent.Version != "v-test" || len(current.Status.Agent.Runtimes) != 1 {
+		t.Errorf("agent status lost: %+v", current.Status.Agent)
+	}
+	if current.Status.Phase != v1alpha1.NodePhaseReady {
+		t.Errorf("controller status lost: phase = %q", current.Status.Phase)
+	}
+	if len(current.Status.Conditions) != 1 || current.Status.Conditions[0].Reason != "HeartbeatFresh" {
+		t.Errorf("conditions lost: %+v", current.Status.Conditions)
+	}
 }

@@ -93,7 +93,7 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 		t.Errorf("capabilities = %v", describe.GetCapabilities())
 	}
 
-	objectJSON := []byte(`{"apiVersion":"networking.io/v1","kind":"ProxyGroup","metadata":{"name":"pvp"},"spec":{"members":["alice"]}}`)
+	objectJSON := []byte(`{"apiVersion":"networking.io.github.sodinq.territory/v1","kind":"ProxyGroup","metadata":{"name":"pvp"},"spec":{"members":["alice"]}}`)
 	response, err := (*client).Reconcile(ctx, &controllerv1.ReconcileRequest{
 		Kind: "ProxyGroup", Name: "pvp", ObjectJson: objectJSON, Generation: 3,
 	})

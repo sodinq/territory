@@ -12,7 +12,7 @@ import (
 func groupObject(t *testing.T, name, spec string) controllerhost.Object {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{
-		"apiVersion": "networking.io/v1",
+		"apiVersion": "networking.io.github.sodinq.territory/v1",
 		"kind":       "ProxyGroup",
 		"metadata":   map[string]any{"name": name, "generation": 1},
 		"spec":       json.RawMessage(spec),

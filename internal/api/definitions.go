@@ -129,7 +129,7 @@ func syncDefinitions(ctx context.Context, resources *resource.Client) error {
 			continue
 		}
 		definition.Status = status
-		if _, err := resources.UpdateStatus(ctx, definition, 0); err != nil {
+		if _, err := resources.UpdateStatus(ctx, definition, resource.AnyStatusRevision); err != nil {
 			return fmt.Errorf("resourcedefinition %q: record status: %w", definition.Name, err)
 		}
 	}
@@ -194,7 +194,7 @@ func refreshDefinitionsFor(ctx context.Context, resources *resource.Client, kind
 			continue
 		}
 		definition.Status = status
-		if _, err := resources.UpdateStatus(ctx, definition, 0); err != nil {
+		if _, err := resources.UpdateStatus(ctx, definition, resource.AnyStatusRevision); err != nil {
 			return fmt.Errorf("resourcedefinition %q: record status: %w", definition.Name, err)
 		}
 	}

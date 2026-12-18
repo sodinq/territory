@@ -130,7 +130,7 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 
 	// Uninstall is refused while a workload uses the extension.
 	workload := writeManifest(t, dir, "workload.json", `{
-  "apiVersion": "territory.io/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
   "kind": "Workload",
   "metadata": {"name": "survival"},
   "spec": {

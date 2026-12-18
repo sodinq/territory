@@ -225,7 +225,7 @@ func TestWorkloadReconcileStatusAggregation(t *testing.T) {
 	allocation := f.allocations(t)[0]
 	allocation.Status.Phase = v1alpha1.AllocationPhaseRunning
 	allocation.Status.PID = 42
-	if _, err := f.client.UpdateStatus(t.Context(), allocation, 0); err != nil {
+	if _, err := f.client.UpdateStatus(t.Context(), allocation, resource.AnyStatusRevision); err != nil {
 		t.Fatalf("mark running: %v", err)
 	}
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1alpha1.KindWorkload, Name: "survival"}); err != nil {

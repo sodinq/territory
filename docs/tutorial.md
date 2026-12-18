@@ -132,14 +132,14 @@ Applying the same file again is a no-op: the spec is unchanged, so
 In a third terminal, stream events:
 
 ```console
-$ curl -sN 'http://127.0.0.1:9443/apis/territory.io/v1alpha1/workloads?watch=true'
+$ curl -sN 'http://127.0.0.1:9443/apis/io.github.sodinq.territory/v1alpha1/workloads?watch=true'
 ```
 
 Each line is one event. In the second terminal, change `two.hcl` again — for
 example `motd = "territory tutorial"` — and apply it. The watch prints:
 
 ```
-{"type":"MODIFIED","object":{"apiVersion":"territory.io/v1alpha1","kind":"Workload","metadata":{"name":"survival",...
+{"type":"MODIFIED","object":{"apiVersion":"io.github.sodinq.territory/v1alpha1","kind":"Workload","metadata":{"name":"survival",...
 ```
 
 The event carries the whole object, not a diff. That is what makes reconnecting

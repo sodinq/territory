@@ -30,7 +30,7 @@ func newGetCommand(opts *Options) *cobra.Command {
 		Short:   "List resources, or print one resource as a table",
 		Example: `  trctl get workloads
   trctl get workload survival
-  trctl get allocations -l territory.io/node=node-01
+  trctl get allocations -l io.github.sodinq.territory/node=node-01
   trctl get nodes -o json`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +66,7 @@ func newGetCommand(opts *Options) *cobra.Command {
 			return printList(opts.Out, info, list, opts.Output)
 		},
 	}
-	cmd.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. territory.io/node=node-01")
+	cmd.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. io.github.sodinq.territory/node=node-01")
 	cmd.Flags().StringVar(&involved, "for", "", "only events about this object, e.g. Workload/survival")
 	return cmd
 }

@@ -32,7 +32,7 @@ extension "minecraft.paper" {
   # extensions such as the ProxyGroup example in docs/architecture.md.
   #
   # resource {
-  #   group   = "networking.io"
+  #   group   = "networking.io.github.sodinq.territory"
   #   version = "v1"
   #   kind    = "ProxyGroup"
   #   plural  = "proxygroups"

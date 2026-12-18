@@ -71,7 +71,7 @@ extension %q {
   requires     = ["resources.read", "resources.write"]
   writes       = ["Workload"]
   resource {
-    group   = "networking.io"
+    group   = "networking.io.github.sodinq.territory"
     version = "v1"
     kind    = "ProxyGroup"
     plural  = "proxygroups"
@@ -153,7 +153,7 @@ func setExtensionStatus(t *testing.T, resources *resource.Client, object *v1alph
 	}
 	current := snapshot.Object.(*v1alpha1.Extension)
 	current.Status = status
-	if _, err := resources.UpdateStatus(ctx, current, 0); err != nil {
+	if _, err := resources.UpdateStatus(ctx, current, resource.AnyStatusRevision); err != nil {
 		t.Fatalf("update extension status: %v", err)
 	}
 }
@@ -266,9 +266,9 @@ func TestControlPlaneStartsAndUpgradesExtensions(t *testing.T) {
 func TestControlPlaneRunsControllerExtension(t *testing.T) {
 	plane, resources, extensionStore := planeControlPlane(t)
 	definition := &v1alpha1.ResourceDefinition{TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindResourceDefinition}}
-	definition.ObjectMeta.Name = "proxygroups.networking.io"
+	definition.ObjectMeta.Name = "proxygroups.networking.io.github.sodinq.territory"
 	definition.Spec = v1alpha1.ResourceDefinitionSpec{
-		Group:             "networking.io",
+		Group:             "networking.io.github.sodinq.territory",
 		Version:           "v1",
 		Kind:              "ProxyGroup",
 		Plural:            "proxygroups",
@@ -288,7 +288,7 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 		return object.Status.Phase == v1alpha1.ExtensionPhaseRunning
 	})
 
-	group := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	group := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	group.ObjectMeta.Name = "tennismatch"
 	group.Spec = []byte(`{"members":["alice","bob"]}`)
 	if _, err := resources.Create(t.Context(), group); err != nil {

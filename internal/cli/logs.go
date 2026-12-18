@@ -57,7 +57,7 @@ func resolveAllocation(cmd *cobra.Command, api *client.Client, workloadName, exp
 	if explicit != "" {
 		return explicit, nil
 	}
-	list, err := api.List(cmd.Context(), v1alpha1.KindAllocation, "territory.io/workload="+workloadName)
+	list, err := api.List(cmd.Context(), v1alpha1.KindAllocation, "io.github.sodinq.territory/workload="+workloadName)
 	if err != nil {
 		return "", err
 	}

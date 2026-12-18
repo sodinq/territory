@@ -25,8 +25,8 @@ import (
 // Well-known finalizers, so that controllers agree on the strings they
 // exchange through metadata.finalizers.
 const (
-	FinalizerWorkloadOrphans = "territory.io/workload-orphans"
-	FinalizerNodeDrain       = "territory.io/node-drain"
+	FinalizerWorkloadOrphans = "io.github.sodinq.territory/workload-orphans"
+	FinalizerNodeDrain       = "io.github.sodinq.territory/node-drain"
 )
 
 var ErrInvalid = errors.New("resource: invalid object")
@@ -236,6 +236,12 @@ func (c *Client) Update(ctx context.Context, obj v1alpha1.Object, expectRevision
 	return snap, nil
 }
 
+// AnyStatusRevision asks UpdateStatus to write without a status precondition.
+// Passing 0 — the StatusRevision of a fresh object — instead means "only if no
+// status has been written yet", so a writer working from a stale snapshot
+// cannot overwrite another writer's status.
+const AnyStatusRevision int64 = -1
+
 func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectStatusRevision int64) (*Snapshot, error) {
 	info, err := c.kindOf(obj)
 	if err != nil {
@@ -270,7 +276,14 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1alpha1.Object, expectSt
 	if err != nil {
 		return nil, fmt.Errorf("resource: marshal status document %s/%s: %w", info.Kind, obj.GetObjectMeta().Name, err)
 	}
-	rec, err := c.store.Put(ctx, c.ref(info, obj.GetObjectMeta().Name, storage.SectionStatus), data, storage.PutOptions{ExpectRevision: expectStatusRevision})
+	putOptions := storage.PutOptions{ExpectRevision: expectStatusRevision}
+	switch expectStatusRevision {
+	case 0:
+		putOptions = storage.PutOptions{CreateOnly: true}
+	case AnyStatusRevision:
+		putOptions = storage.PutOptions{}
+	}
+	rec, err := c.store.Put(ctx, c.ref(info, obj.GetObjectMeta().Name, storage.SectionStatus), data, putOptions)
 	if err != nil {
 		return nil, err
 	}

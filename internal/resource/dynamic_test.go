@@ -24,9 +24,9 @@ func dynamicClient(t *testing.T) *Client {
 	t.Helper()
 	kinds := registry.New()
 	definition := &v1alpha1.ResourceDefinition{}
-	definition.Name = "proxygroups.networking.io"
+	definition.Name = "proxygroups.networking.io.github.sodinq.territory"
 	definition.Spec = v1alpha1.ResourceDefinitionSpec{
-		Group:             "networking.io",
+		Group:             "networking.io.github.sodinq.territory",
 		Version:           "v1",
 		Kind:              "ProxyGroup",
 		Plural:            "proxygroups",
@@ -42,7 +42,7 @@ func dynamicClient(t *testing.T) *Client {
 }
 
 func proxyGroup(name, spec string) *v1alpha1.Unstructured {
-	object := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	object := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	object.ObjectMeta.Name = name
 	object.Spec = []byte(spec)
 	return object
@@ -70,7 +70,7 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("record is not under the dynamic prefix: %v", err)
 	}
-	if stored.Key != "/territory/resources/networking.io/v1/proxygroups/tennismatch" {
+	if stored.Key != "/territory/resources/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch" {
 		t.Errorf("key = %q", stored.Key)
 	}
 
@@ -79,7 +79,7 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 		t.Fatalf("Get: %v", err)
 	}
 	fetchedObject := fetched.Object.(*v1alpha1.Unstructured)
-	if fetchedObject.GetTypeMeta().APIVersion != "networking.io/v1" || fetchedObject.GetTypeMeta().Kind != "ProxyGroup" {
+	if fetchedObject.GetTypeMeta().APIVersion != "networking.io.github.sodinq.territory/v1" || fetchedObject.GetTypeMeta().Kind != "ProxyGroup" {
 		t.Errorf("TypeMeta = %+v", fetchedObject.GetTypeMeta())
 	}
 	if !strings.Contains(string(fetchedObject.Spec), `"maxPlayers":20`) {

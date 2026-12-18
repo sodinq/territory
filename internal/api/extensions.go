@@ -264,7 +264,7 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 			ObservedGeneration: generation,
 		}},
 	}
-	if _, err := s.opts.Resources.UpdateStatus(ctx, object, 0); err != nil {
+	if _, err := s.opts.Resources.UpdateStatus(ctx, object, resource.AnyStatusRevision); err != nil {
 		return nil, fmt.Errorf("record extension status: %w", err)
 	}
 	return object, nil

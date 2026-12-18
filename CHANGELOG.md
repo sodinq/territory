@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased - 1.0.0
+
+**Changed**
+
+- Breaking: the API group and label/finalizer prefix move off the unowned
+  `territory.io` domain to the project's GitHub Pages address
+  `sodinq.github.io/territory` (one Pages site per user, projects under
+  `/territory`), written in reverse DNS with the project last:
+  `io.github.sodinq.territory`. Built-in kinds are served at
+  `io.github.sodinq.territory/v1alpha1`, territory's labels and finalizers use
+  `io.github.sodinq.territory/...`, and the example ProxyGroup kind lives under
+  it as `networking.io.github.sodinq.territory/v1`. Storage keys
+  (`/territory/...`), metric names, extension ids and binary names are
+  unchanged; stored objects remain readable (the API stamps the served
+  apiVersion on read), but clients must switch `apiVersion` and label
+  selectors.
 ## v0.3.0 - 2026-12-18
 
 The operator release: several control planes with one leader, backup and
@@ -83,6 +99,15 @@ groups that front real servers with Velocity.
   failover, backup/restore, node reset, rolling upgrade and one section per
   alert; `docs/reference/cli.md` and `docs/reference/http-api.md` document the
   new commands, metrics and backup endpoints.
+
+**Fixed**
+
+- Node status write race: `UpdateStatus` with an expectation of 0 (the
+  `StatusRevision` of a fresh object) is now create-only rather than
+  unconditional, and the agent session re-reads and merges when the node
+  controller wins that first write; previously a fresh node could lose its
+  `status.agent` (version, runtimes) to a concurrent controller write. Callers
+  that intentionally overwrite without a read pass `resource.AnyStatusRevision`.
 
 **Known limitations**
 

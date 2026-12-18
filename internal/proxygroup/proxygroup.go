@@ -158,7 +158,7 @@ func buildWorkload(name, groupName string) *v1alpha1.Workload {
 	}
 	workload.ObjectMeta.Name = name
 	workload.ObjectMeta.OwnerReferences = []v1alpha1.OwnerReference{{
-		APIVersion: "networking.io/v1",
+		APIVersion: "networking.io.github.sodinq.territory/v1",
 		Kind:       "ProxyGroup",
 		Name:       groupName,
 		Controller: true,

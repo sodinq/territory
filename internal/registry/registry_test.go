@@ -12,9 +12,9 @@ const proxyGroupSchema = `{"type":"object","required":["members"],"properties":{
 
 func definition(mutate func(*v1alpha1.ResourceDefinition)) *v1alpha1.ResourceDefinition {
 	definition := &v1alpha1.ResourceDefinition{}
-	definition.Name = "proxygroups.networking.io"
+	definition.Name = "proxygroups.networking.io.github.sodinq.territory"
 	definition.Spec = v1alpha1.ResourceDefinitionSpec{
-		Group:             "networking.io",
+		Group:             "networking.io.github.sodinq.territory",
 		Version:           "v1",
 		Kind:              "ProxyGroup",
 		Plural:            "proxygroups",
@@ -59,10 +59,10 @@ func TestDefinitionAddsAServedKind(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Resolve(%q): %v", name, err)
 		}
-		if kind.Key() != "networking.io/v1/proxygroups" {
+		if kind.Key() != "networking.io.github.sodinq.territory/v1/proxygroups" {
 			t.Errorf("Resolve(%q).Key() = %q", name, kind.Key())
 		}
-		if kind.Prefix() != "/territory/resources/networking.io/v1/proxygroups/" {
+		if kind.Prefix() != "/territory/resources/networking.io.github.sodinq.territory/v1/proxygroups/" {
 			t.Errorf("Prefix() = %q", kind.Prefix())
 		}
 		if kind.Builtin || !kind.StatusSubresource {
@@ -72,19 +72,19 @@ func TestDefinitionAddsAServedKind(t *testing.T) {
 		if _, ok := object.(*v1alpha1.Unstructured); !ok {
 			t.Fatalf("NewObject returned %T, want *v1alpha1.Unstructured", object)
 		}
-		if object.GetTypeMeta().APIVersion != "networking.io/v1" || object.GetTypeMeta().Kind != "ProxyGroup" {
+		if object.GetTypeMeta().APIVersion != "networking.io.github.sodinq.territory/v1" || object.GetTypeMeta().Kind != "ProxyGroup" {
 			t.Errorf("NewObject type = %+v", object.GetTypeMeta())
 		}
 	}
-	byResource, err := r.ByResource("networking.io", "v1", "proxygroups")
+	byResource, err := r.ByResource("networking.io.github.sodinq.territory", "v1", "proxygroups")
 	if err != nil || byResource.Kind != "ProxyGroup" {
 		t.Errorf("ByResource = %+v, %v", byResource, err)
 	}
-	if _, err := r.ByResource("networking.io", "v2", "proxygroups"); !errors.Is(err, ErrUnknownKind) {
+	if _, err := r.ByResource("networking.io.github.sodinq.territory", "v2", "proxygroups"); !errors.Is(err, ErrUnknownKind) {
 		t.Errorf("ByResource with wrong version error = %v", err)
 	}
 	groupVersions := r.GroupVersions()
-	if len(groupVersions) != 2 || groupVersions[0].String() != "networking.io/v1" || groupVersions[1].String() != "territory.io/v1alpha1" {
+	if len(groupVersions) != 2 || groupVersions[0].String() != "io.github.sodinq.territory/v1alpha1" || groupVersions[1].String() != "networking.io.github.sodinq.territory/v1" {
 		t.Errorf("GroupVersions = %v", groupVersions)
 	}
 	kinds := r.Kinds()
@@ -110,10 +110,10 @@ func TestAddDefinitionIsIdempotent(t *testing.T) {
 	if _, err := r.Resolve("proxygroups"); !errors.Is(err, ErrUnknownKind) {
 		t.Errorf("old plural still resolves: %v", err)
 	}
-	if kind, err := r.Resolve("proxies"); err != nil || kind.Prefix() != "/territory/resources/networking.io/v1/proxies/" {
+	if kind, err := r.Resolve("proxies"); err != nil || kind.Prefix() != "/territory/resources/networking.io.github.sodinq.territory/v1/proxies/" {
 		t.Errorf("Resolve(proxies) = %+v, %v", kind, err)
 	}
-	if definitions := r.Definitions(); len(definitions) != 1 || definitions[0] != "proxygroups.networking.io" {
+	if definitions := r.Definitions(); len(definitions) != 1 || definitions[0] != "proxygroups.networking.io.github.sodinq.territory" {
 		t.Errorf("Definitions = %v, want one owner", definitions)
 	}
 }
@@ -187,7 +187,7 @@ func TestRemoveDefinition(t *testing.T) {
 	if err := r.AddDefinition(definition(nil)); err != nil {
 		t.Fatalf("AddDefinition: %v", err)
 	}
-	r.RemoveDefinition("proxygroups.networking.io")
+	r.RemoveDefinition("proxygroups.networking.io.github.sodinq.territory")
 	if _, err := r.Resolve("proxygroups"); !errors.Is(err, ErrUnknownKind) {
 		t.Errorf("Resolve after remove = %v, want ErrUnknownKind", err)
 	}
@@ -197,19 +197,19 @@ func TestRemoveDefinition(t *testing.T) {
 }
 
 func TestDefinitionPrefix(t *testing.T) {
-	valid := v1alpha1.ResourceDefinitionSpec{Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"}
-	if got := DefinitionPrefix(valid); got != "/territory/resources/networking.io/v1/proxygroups/" {
+	valid := v1alpha1.ResourceDefinitionSpec{Group: "networking.io.github.sodinq.territory", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"}
+	if got := DefinitionPrefix(valid); got != "/territory/resources/networking.io.github.sodinq.territory/v1/proxygroups/" {
 		t.Errorf("DefinitionPrefix(valid) = %q", got)
 	}
 	tests := map[string]v1alpha1.ResourceDefinitionSpec{
 		"built-in group":  {Group: v1alpha1.GroupName, Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
 		"no dot":          {Group: "networking", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
-		"bad version":     {Group: "networking.io", Version: "V1", Kind: "ProxyGroup", Plural: "proxygroups"},
-		"bad plural":      {Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "../x"},
-		"bad kind":        {Group: "networking.io", Version: "v1", Kind: "proxygroup", Plural: "proxygroups"},
+		"bad version":     {Group: "networking.io.github.sodinq.territory", Version: "V1", Kind: "ProxyGroup", Plural: "proxygroups"},
+		"bad plural":      {Group: "networking.io.github.sodinq.territory", Version: "v1", Kind: "ProxyGroup", Plural: "../x"},
+		"bad kind":        {Group: "networking.io.github.sodinq.territory", Version: "v1", Kind: "proxygroup", Plural: "proxygroups"},
 		"upper group":     {Group: "Networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "proxygroups"},
-		"empty plural":    {Group: "networking.io", Version: "v1", Kind: "ProxyGroup"},
-		"slash in plural": {Group: "networking.io", Version: "v1", Kind: "ProxyGroup", Plural: "a/b"},
+		"empty plural":    {Group: "networking.io.github.sodinq.territory", Version: "v1", Kind: "ProxyGroup"},
+		"slash in plural": {Group: "networking.io.github.sodinq.territory", Version: "v1", Kind: "ProxyGroup", Plural: "a/b"},
 	}
 	for name, spec := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -229,18 +229,18 @@ func TestValidateAppliesTheDefinitionSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	valid := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	valid := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	valid.Spec = []byte(`{"members":["alice"]}`)
 	if err := r.Validate(kind, valid); err != nil {
 		t.Errorf("valid object rejected: %v", err)
 	}
-	invalid := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	invalid := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	invalid.Spec = []byte(`{"members":"alice"}`)
 	err = r.Validate(kind, invalid)
 	if err == nil {
 		t.Fatal("invalid object accepted")
 	}
-	for _, want := range []string{"ProxyGroup", "proxygroups.networking.io", "spec.members: got string, want array"} {
+	for _, want := range []string{"ProxyGroup", "proxygroups.networking.io.github.sodinq.territory", "spec.members: got string, want array"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want it to contain %q", err, want)
 		}

@@ -85,7 +85,7 @@ func Default() *Cluster {
 	embedded := true
 	return &Cluster{Cluster: ClusterBlock{
 		Name:       "dev",
-		APIVersion: "territory.io/v1alpha1",
+		APIVersion: "io.github.sodinq.territory/v1alpha1",
 		ControlPlane: &ControlPlaneBlock{
 			Endpoints: []string{"127.0.0.1:9443"},
 		},

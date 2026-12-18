@@ -339,7 +339,7 @@ func (c *ControlPlane) writeStatus(ctx context.Context, name string, want v1alph
 		return
 	}
 	object.Status = want
-	if _, err := c.Resources.UpdateStatus(ctx, object, 0); err != nil {
+	if _, err := c.Resources.UpdateStatus(ctx, object, resource.AnyStatusRevision); err != nil {
 		c.Logger.Warn("record extension status", zap.String("extension", name), zap.Error(err))
 	}
 }

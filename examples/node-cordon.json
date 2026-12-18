@@ -1,5 +1,5 @@
 {
-  "apiVersion": "territory.io/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
   "kind": "Node",
   "metadata": { "name": "node-01" },
   "spec": {

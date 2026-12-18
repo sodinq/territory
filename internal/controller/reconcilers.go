@@ -248,7 +248,7 @@ func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1alpha1.Workl
 // allocations lists the allocations owned by a workload, by ordinal.
 func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v1alpha1.Allocation, error) {
 	snapshots, err := w.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
-		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"territory.io/workload": name}},
+		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/workload": name}},
 	})
 	if err != nil {
 		return nil, err
@@ -423,7 +423,7 @@ func (a *AllocationReconciler) Reconcile(ctx context.Context, req Request) (Resu
 // reconcileNode re-reconciles every allocation bound to the node.
 func (a *AllocationReconciler) reconcileNode(ctx context.Context, nodeName string) (Result, error) {
 	snapshots, err := a.Resources.List(ctx, v1alpha1.KindAllocation, resource.ListOptions{
-		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"territory.io/node": nodeName}},
+		LabelSelector: &v1alpha1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/node": nodeName}},
 	})
 	if err != nil {
 		return Result{}, err

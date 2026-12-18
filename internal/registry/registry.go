@@ -337,7 +337,7 @@ func kindFromDefinition(def *v1alpha1.ResourceDefinition) (Kind, error) {
 		return Kind{}, fmt.Errorf("group %q is reserved for built-in kinds", v1alpha1.GroupName)
 	}
 	if err := v1alpha1.ValidateName(spec.Group); err != nil || !strings.Contains(spec.Group, ".") {
-		return Kind{}, fmt.Errorf("spec.group %q must be a DNS subdomain with a dot, e.g. networking.io", spec.Group)
+		return Kind{}, fmt.Errorf("spec.group %q must be a DNS subdomain with a dot, e.g. networking.io.github.sodinq.territory", spec.Group)
 	}
 	if !versionPattern.MatchString(spec.Version) {
 		return Kind{}, fmt.Errorf("spec.version %q must be lowercase letters and digits, starting with a letter", spec.Version)

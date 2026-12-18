@@ -134,7 +134,7 @@ func TestRoundTripThroughAPIType(t *testing.T) {
   requires     = ["resources.read"]
 
   resource {
-    group   = "networking.io"
+    group   = "networking.io.github.sodinq.territory"
     version = "v1"
     kind    = "ProxyGroup"
     plural  = "proxygroups"

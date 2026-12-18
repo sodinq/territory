@@ -146,6 +146,18 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 func (s *Service) writeAgentStatus(ctx context.Context, node *v1alpha1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1alpha1.Node, error) {
 	applyAgentStatus(node, request)
 	updated, err := s.opts.Resources.UpdateStatus(ctx, node, statusRevision)
+	if errors.Is(err, storage.ErrAlreadyExists) || errors.Is(err, storage.ErrConflict) {
+		// The node controller wrote status between our read and write (a fresh
+		// node has status revision 0, so the first write was a create). Re-read
+		// and merge this agent's half instead of losing either side.
+		snapshot, getErr := s.opts.Resources.Get(ctx, v1alpha1.KindNode, node.ObjectMeta.Name)
+		if getErr != nil {
+			return nil, err
+		}
+		current := snapshot.Object.(*v1alpha1.Node)
+		applyAgentStatus(current, request)
+		updated, err = s.opts.Resources.UpdateStatus(ctx, current, snapshot.StatusRevision)
+	}
 	if errors.Is(err, storage.ErrNotFound) {
 		return node, nil
 	}
@@ -348,7 +360,7 @@ func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, rep
 		return
 	}
 	object.Status = updated
-	if _, err := s.opts.Resources.UpdateStatus(ctx, object, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+	if _, err := s.opts.Resources.UpdateStatus(ctx, object, resource.AnyStatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
 		s.log.Warn("write extension status", zap.String("extension", object.ObjectMeta.Name), zap.Error(err))
 	}
 }

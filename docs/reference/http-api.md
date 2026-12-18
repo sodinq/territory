@@ -1,7 +1,7 @@
 # HTTP API reference
 
 Base path: `/apis/<group>/<version>`. Built-in kinds are served under
-`/apis/territory.io/v1alpha1`; a kind a `ResourceDefinition` established is
+`/apis/io.github.sodinq.territory/v1alpha1`; a kind a `ResourceDefinition` established is
 served under its own group and version ([Kinds defined at runtime](kinds.md)).
 Transport: HTTPS with JSON bodies, `Content-Type: application/json`. Request
 bodies are capped at 4 MiB.
@@ -56,7 +56,7 @@ CA configured.
   "createdAt": "2026-12-17T10:00:00Z",
   "recordCount": 2,
   "records": [
-    {"key": "/territory/workloads/survival", "data": {"apiVersion": "territory.io/v1alpha1", "kind": "Workload"}}
+    {"key": "/territory/workloads/survival", "data": {"apiVersion": "io.github.sodinq.territory/v1alpha1", "kind": "Workload"}}
   ]
 }
 ```
@@ -121,8 +121,8 @@ message naming the failing field, e.g. `spec.members: got string, want array`.
 
 | Method | Path | Meaning |
 | --- | --- | --- |
-| `POST` | `/apis/territory.io/v1alpha1/extensions/{name}/package` | Install or upgrade one version of an extension. |
-| `GET` | `/apis/territory.io/v1alpha1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
+| `POST` | `/apis/io.github.sodinq.territory/v1alpha1/extensions/{name}/package` | Install or upgrade one version of an extension. |
+| `GET` | `/apis/io.github.sodinq.territory/v1alpha1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
 
 Request for `POST`: `multipart/form-data` with a `manifest` form field
 holding `extension.hcl`, followed by one file part per package file (the
@@ -167,7 +167,7 @@ Response:
 
 ```json
 {
-  "apiVersion": "territory.io/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
   "kind": "WorkloadList",
   "metadata": { "resourceVersion": 42 },
   "items": [ { }, { } ]
@@ -214,7 +214,7 @@ Every error is a `Status` object:
 ```json
 {
   "kind": "Status",
-  "apiVersion": "territory.io/v1alpha1",
+  "apiVersion": "io.github.sodinq.territory/v1alpha1",
   "status": "Failure",
   "message": "metadata.resourceVersion is required for updates; read the object and retry",
   "reason": "Conflict",

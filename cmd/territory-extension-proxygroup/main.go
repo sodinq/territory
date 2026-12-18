@@ -1,5 +1,5 @@
 // Command territory-extension-proxygroup is the example controller
-// extension: it reconciles ProxyGroup objects (networking.io/v1) into one
+// extension: it reconciles ProxyGroup objects (networking.io.github.sodinq.territory/v1) into one
 // Workload each, and removes that Workload when the group is deleted.
 package main
 

@@ -18,8 +18,8 @@ import (
 
 const (
 	definitionHCL = `
-resourcedefinition "proxygroups.networking.io" {
-  group              = "networking.io"
+resourcedefinition "proxygroups.networking.io.github.sodinq.territory" {
+  group              = "networking.io.github.sodinq.territory"
   version            = "v1"
   kind               = "ProxyGroup"
   plural             = "proxygroups"
@@ -106,7 +106,7 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply definition: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "resourcedefinitions/proxygroups.networking.io created") {
+	if !strings.Contains(out, "resourcedefinitions/proxygroups.networking.io.github.sodinq.territory created") {
 		t.Errorf("apply definition output = %q", out)
 	}
 
@@ -139,7 +139,7 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get pg: %v\n%s", err, out)
 	}
-	for _, want := range []string{`"apiVersion": "networking.io/v1"`, `"kind": "ProxyGroup"`, `"region": "eu"`, `"alice"`} {
+	for _, want := range []string{`"apiVersion": "networking.io.github.sodinq.territory/v1"`, `"kind": "ProxyGroup"`, `"region": "eu"`, `"alice"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("json output lacks %s:\n%s", want, out)
 		}
@@ -157,7 +157,7 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 
 	// Labels survive a JSON apply and are selectable.
 	labelled := writeManifest(t, dir, "pvp.json", `{
-  "apiVersion": "networking.io/v1",
+  "apiVersion": "networking.io.github.sodinq.territory/v1",
   "kind": "ProxyGroup",
   "metadata": {"name": "pvp", "labels": {"app": "pvp"}},
   "spec": {"members": ["carol"]}
@@ -200,7 +200,7 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	}
 
 	// Deleting the definition is refused while instances exist.
-	_, err = runCLI(t, server, dir, "delete", "resourcedefinition", "proxygroups.networking.io")
+	_, err = runCLI(t, server, dir, "delete", "resourcedefinition", "proxygroups.networking.io.github.sodinq.territory")
 	if err == nil {
 		t.Fatal("delete of a definition with instances succeeded")
 	}
@@ -214,7 +214,7 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 			t.Fatalf("delete %s: %v\n%s", name, err, out)
 		}
 	}
-	out, err = runCLI(t, server, dir, "delete", "resourcedefinition", "proxygroups.networking.io")
+	out, err = runCLI(t, server, dir, "delete", "resourcedefinition", "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("delete definition: %v\n%s", err, out)
 	}

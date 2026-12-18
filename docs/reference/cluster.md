@@ -22,7 +22,7 @@ The `cluster` block label (`<name>`) is required.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `api_version` | string | — | Configuration schema version, e.g. `"territory.io/v1alpha1"`. Recorded, not enforced. |
+| `api_version` | string | — | Configuration schema version, e.g. `"io.github.sodinq.territory/v1alpha1"`. Recorded, not enforced. |
 
 ## `control_plane`
 

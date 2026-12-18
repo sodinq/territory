@@ -22,7 +22,7 @@ page lists every accepted field.
 | `runtime` | string | — (required) | Runtime ID. A bare name gets the `minecraft.` prefix, so `"paper"` means `"minecraft.paper"`. |
 | `runtime_version` | string | latest | Pin the runtime implementation version. Not the Minecraft version. |
 | `replicas` | number | `1` | Independent server processes. `0` scales to zero and keeps the object. |
-| `labels` | map(string) | — | Labels on the Workload object. `territory.io/` is reserved. |
+| `labels` | map(string) | — | Labels on the Workload object. `io.github.sodinq.territory/` is reserved. |
 | `shutdown_grace_seconds` | number | `30` | Wait before the supervisor kills the process. |
 
 ## `java`

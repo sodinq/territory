@@ -67,7 +67,7 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
 - Resource kinds: `Node`, `Workload`, `Allocation`, `Extension`,
   `BootstrapToken`, `ResourceDefinition`; plurals are the URL and etcd path
   segment.
-- `territory.io/` is reserved for labels and finalizers.
+- `io.github.sodinq.territory/` is reserved for labels and finalizers.
 - `TODO(T10): ...` comments carry a task ID from the release plan. When you
   finish a task, update the plan in the same change.
 - Sentinels live next to their package and callers use `errors.Is`. The API

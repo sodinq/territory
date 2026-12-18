@@ -101,7 +101,7 @@ extension "networking.fabric" {
   writes       = ["Workload"]
 
   resource {
-    group   = "networking.io"
+    group   = "networking.io.github.sodinq.territory"
     version = "v1"
     kind    = "FabricGroup"
     plural  = "fabricgroups"

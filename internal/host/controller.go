@@ -286,7 +286,7 @@ func (l *controllerLoop) apply(ctx context.Context, write *controllerv1.Resource
 		if err := target.SetStatusJSON(statusData); err != nil {
 			return err
 		}
-		_, err = l.resources.UpdateStatus(ctx, snapshot.Object, 0)
+		_, err = l.resources.UpdateStatus(ctx, snapshot.Object, resource.AnyStatusRevision)
 		return err
 	case controllerv1.ResourceWrite_OPERATION_DELETE:
 		return l.resources.Delete(ctx, kind.Plural, envelope.Metadata.Name, 0)

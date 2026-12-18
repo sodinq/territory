@@ -7,7 +7,7 @@ restarting the control plane.
 
 ```hcl
 resourcedefinition "<name>" {
-  group              = "networking.io"
+  group              = "networking.io.github.sodinq.territory"
   version            = "v1"
   kind               = "ProxyGroup"
   plural             = "proxygroups"
@@ -27,7 +27,7 @@ resourcedefinition "<name>" {
 
 | Argument | JSON field | Type | Meaning |
 | --- | --- | --- | --- |
-| `group` | `group` | string | API group; DNS subdomain containing a dot. `territory.io` is reserved. |
+| `group` | `group` | string | API group; DNS subdomain containing a dot. `io.github.sodinq.territory` is reserved. |
 | `version` | `version` | string | Lowercase letters and digits, starting with a letter. |
 | `kind` | `kind` | string | Starts with an uppercase letter. |
 | `plural` | `plural` | string | Lowercase letters and digits; the URL segment. |
@@ -47,13 +47,13 @@ validates `spec` only: `apiVersion`, `kind` and `metadata` are the API's own.
 - Kind name, plural, singular and short names are unique across every served
   kind, built-in and runtime. A definition that collides is accepted as an
   object but stays `Invalid` and its kind is not served.
-- Each definition is owned by its object name (`proxygroups.networking.io`).
+- Each definition is owned by its object name (`proxygroups.networking.io.github.sodinq.territory`).
   Re-applying it replaces that definition's kind; `instanceCount` and the
   schema update too.
 - A kind whose schema violates its instances cannot be removed while they
   exist: deleting the definition answers `409 Conflict` naming the count.
 - Every definition carries the finalizer
-  `territory.io/resourcedefinition-protect`. A delete that still lands with
+  `io.github.sodinq.territory/resourcedefinition-protect`. A delete that still lands with
   instances present (for example one racing an instance create) marks the
   object for deletion instead of removing it: phase `Terminating`,
   `Established=False/Terminating` with the count in the message, and the kind

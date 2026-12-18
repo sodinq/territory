@@ -357,7 +357,7 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbUpdate, Kind: info.Kind, Name: name, Subresource: "status"}) {
 		return
 	}
-	snap, err := s.opts.Resources.UpdateStatus(r.Context(), obj, 0)
+	snap, err := s.opts.Resources.UpdateStatus(r.Context(), obj, resource.AnyStatusRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			err = notFound(info.Kind, name)

@@ -19,7 +19,7 @@ func testDefinition(name string) *v1alpha1.ResourceDefinition {
 	}
 	definition.ObjectMeta.Name = name
 	definition.Spec = v1alpha1.ResourceDefinitionSpec{
-		Group:             "networking.io",
+		Group:             "networking.io.github.sodinq.territory",
 		Version:           "v1",
 		Kind:              "ProxyGroup",
 		Plural:            "proxygroups",
@@ -57,7 +57,7 @@ func (f *fixture) definition(t *testing.T, name string, instances int) *v1alpha1
 
 func (f *fixture) proxyGroup(t *testing.T, name string) {
 	t.Helper()
-	object := v1alpha1.NewUnstructured("networking.io/v1", "ProxyGroup")
+	object := v1alpha1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	object.ObjectMeta.Name = name
 	object.Spec = []byte(`{"members":["alice"]}`)
 	if _, err := f.client.Create(t.Context(), object); err != nil {
@@ -76,30 +76,30 @@ func (f *fixture) getDefinition(t *testing.T, name string) *v1alpha1.ResourceDef
 
 func TestDefinitionReconcilerAddsFinalizer(t *testing.T) {
 	f := newFixture(t)
-	f.definition(t, "proxygroups.networking.io", 0)
+	f.definition(t, "proxygroups.networking.io.github.sodinq.territory", 0)
 	reconciler := &DefinitionReconciler{Resources: f.client, Resync: 5 * time.Second}
 
-	result, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io"})
+	result, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"})
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
 	if result.RequeueAfter != 5*time.Second {
 		t.Errorf("RequeueAfter = %s, want the resync interval", result.RequeueAfter)
 	}
-	definition := f.getDefinition(t, "proxygroups.networking.io")
+	definition := f.getDefinition(t, "proxygroups.networking.io.github.sodinq.territory")
 	if !definition.ObjectMeta.HasFinalizer(FinalizerDefinitionProtect) {
 		t.Fatalf("finalizers = %v, want %s", definition.ObjectMeta.Finalizers, FinalizerDefinitionProtect)
 	}
 
 	// A second pass changes nothing.
-	before, err := f.client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io")
+	before, err := f.client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io"}); err != nil {
+	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"}); err != nil {
 		t.Fatalf("second Reconcile: %v", err)
 	}
-	after, err := f.client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io")
+	after, err := f.client.Get(t.Context(), v1alpha1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -110,14 +110,14 @@ func TestDefinitionReconcilerAddsFinalizer(t *testing.T) {
 
 func TestDefinitionReconcilerRefreshesInstanceCount(t *testing.T) {
 	f := newFixture(t)
-	f.definition(t, "proxygroups.networking.io", 0)
+	f.definition(t, "proxygroups.networking.io.github.sodinq.territory", 0)
 	reconciler := &DefinitionReconciler{Resources: f.client}
 
 	f.proxyGroup(t, "tennismatch")
-	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io"}); err != nil {
+	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
-	definition := f.getDefinition(t, "proxygroups.networking.io")
+	definition := f.getDefinition(t, "proxygroups.networking.io.github.sodinq.territory")
 	if definition.Status.InstanceCount != 1 || definition.Status.Phase != v1alpha1.DefinitionPhaseEstablished {
 		t.Errorf("status after instance create = %+v", definition.Status)
 	}
@@ -125,10 +125,10 @@ func TestDefinitionReconcilerRefreshesInstanceCount(t *testing.T) {
 	if err := f.client.Delete(t.Context(), "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
-	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io"}); err != nil {
+	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"}); err != nil {
 		t.Fatalf("Reconcile after delete: %v", err)
 	}
-	if definition = f.getDefinition(t, "proxygroups.networking.io"); definition.Status.InstanceCount != 0 {
+	if definition = f.getDefinition(t, "proxygroups.networking.io.github.sodinq.territory"); definition.Status.InstanceCount != 0 {
 		t.Errorf("instanceCount after delete = %d, want 0", definition.Status.InstanceCount)
 	}
 }
@@ -136,7 +136,7 @@ func TestDefinitionReconcilerRefreshesInstanceCount(t *testing.T) {
 func TestDefinitionReconcilerFinalizesDeletionAfterInstancesGo(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	const name = "proxygroups.networking.io"
+	const name = "proxygroups.networking.io.github.sodinq.territory"
 	f.definition(t, name, 0)
 	reconciler := &DefinitionReconciler{Resources: f.client}
 	if _, err := reconciler.Reconcile(ctx, Request{Name: name}); err != nil {
@@ -194,7 +194,7 @@ func TestDefinitionReconcilerFinalizesDeletionAfterInstancesGo(t *testing.T) {
 func TestDefinitionReconcilerDeletesEmptyDefinitions(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	const name = "proxygroups.networking.io"
+	const name = "proxygroups.networking.io.github.sodinq.territory"
 	f.definition(t, name, 0)
 	reconciler := &DefinitionReconciler{Resources: f.client}
 	if _, err := reconciler.Reconcile(ctx, Request{Name: name}); err != nil {

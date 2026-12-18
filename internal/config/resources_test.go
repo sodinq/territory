@@ -7,8 +7,8 @@ import (
 )
 
 const manifestHCL = `
-resourcedefinition "proxygroups.networking.io" {
-  group             = "networking.io"
+resourcedefinition "proxygroups.networking.io.github.sodinq.territory" {
+  group             = "networking.io.github.sodinq.territory"
   version           = "v1"
   kind              = "ProxyGroup"
   plural            = "proxygroups"
@@ -56,7 +56,7 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	}
 
 	definitionResource := resources[0]
-	if definitionResource.Kind != "ResourceDefinition" || definitionResource.Name != "proxygroups.networking.io" {
+	if definitionResource.Kind != "ResourceDefinition" || definitionResource.Name != "proxygroups.networking.io.github.sodinq.territory" {
 		t.Errorf("definition resource = %+v", definitionResource)
 	}
 	var definition struct {
@@ -72,7 +72,7 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if err := json.Unmarshal(definitionResource.Document, &definition); err != nil {
 		t.Fatalf("decode definition document: %v", err)
 	}
-	if definition.Spec.Group != "networking.io" || definition.Spec.Kind != "ProxyGroup" || definition.Spec.Plural != "proxygroups" || !definition.Spec.StatusSubresource {
+	if definition.Spec.Group != "networking.io.github.sodinq.territory" || definition.Spec.Kind != "ProxyGroup" || definition.Spec.Plural != "proxygroups" || !definition.Spec.StatusSubresource {
 		t.Errorf("definition spec = %+v", definition.Spec)
 	}
 	if len(definition.Spec.ShortNames) != 1 || definition.Spec.ShortNames[0] != "pg" {
@@ -120,15 +120,15 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if err := json.Unmarshal(workloadResource.Document, &workload); err != nil {
 		t.Fatalf("decode workload document: %v", err)
 	}
-	if workload["apiVersion"] != "territory.io/v1alpha1" {
+	if workload["apiVersion"] != "io.github.sodinq.territory/v1alpha1" {
 		t.Errorf("workload apiVersion = %v", workload["apiVersion"])
 	}
 }
 
 func TestDecodeResourcesAcceptsJSONSchemaString(t *testing.T) {
 	resources, err := DecodeResources("test.hcl", []byte(`
-resourcedefinition "proxygroups.networking.io" {
-  group   = "networking.io"
+resourcedefinition "proxygroups.networking.io.github.sodinq.territory" {
+  group   = "networking.io.github.sodinq.territory"
   version = "v1"
   kind    = "ProxyGroup"
   plural  = "proxygroups"

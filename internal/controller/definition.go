@@ -16,7 +16,7 @@ import (
 // FinalizerDefinitionProtect keeps a ResourceDefinition alive until its
 // instances are gone, so a delete that races an instance create cannot leave
 // objects behind that nothing serves or validates any more.
-const FinalizerDefinitionProtect = "territory.io/resourcedefinition-protect"
+const FinalizerDefinitionProtect = "io.github.sodinq.territory/resourcedefinition-protect"
 
 // DefinitionReconciler owns the parts of a ResourceDefinition's lifecycle that
 // are not an API write: adding the protection finalizer, finishing deletions
@@ -93,7 +93,7 @@ func (d *DefinitionReconciler) Reconcile(ctx context.Context, req Request) (Resu
 	}
 	definition.Status.InstanceCount = int32(instances)
 	definition.Status.ObservedGeneration = definition.ObjectMeta.Generation
-	if _, err := d.Resources.UpdateStatus(ctx, definition, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+	if _, err := d.Resources.UpdateStatus(ctx, definition, resource.AnyStatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return Result{}, err
 	}
 	return Result{RequeueAfter: interval}, nil
@@ -127,7 +127,7 @@ func (d *DefinitionReconciler) finalizeDeletion(ctx context.Context, definition 
 		})
 		if !reflect.DeepEqual(updated, definition.Status) {
 			definition.Status = updated
-			if _, err := d.Resources.UpdateStatus(ctx, definition, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			if _, err := d.Resources.UpdateStatus(ctx, definition, resource.AnyStatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
 				return Result{}, err
 			}
 		}

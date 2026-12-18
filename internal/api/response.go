@@ -119,7 +119,7 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 	writeJSON(w, code, statusResponse{
 		Kind:       "Status",
-		APIVersion: "territory.io/v1alpha1",
+		APIVersion: "io.github.sodinq.territory/v1alpha1",
 		Status:     "Failure",
 		Message:    message,
 		Reason:     reason,

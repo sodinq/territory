@@ -1,5 +1,5 @@
-resourcedefinition "proxygroups.networking.io" {
-  group              = "networking.io"
+resourcedefinition "proxygroups.networking.io.github.sodinq.territory" {
+  group              = "networking.io.github.sodinq.territory"
   version            = "v1"
   kind               = "ProxyGroup"
   plural             = "proxygroups"

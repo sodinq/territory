@@ -417,7 +417,7 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 		t.Fatalf("create requiring workload = %d: %s", rec.Code, rec.Body.String())
 	}
 	// A resource definition owned by the extension blocks deletion too.
-	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io", func(spec *v1alpha1.ResourceDefinitionSpec) {
+	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1alpha1.ResourceDefinitionSpec) {
 		spec.OwnerExtension = "minecraft.test"
 	})); rec.Code != http.StatusCreated {
 		t.Fatalf("create definition = %d: %s", rec.Code, rec.Body.String())
@@ -427,7 +427,7 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 		t.Fatalf("delete with two dependents = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 	status = decodeBodyInto[statusResponse](t, rec.Body.Bytes())
-	for _, want := range []string{"workload requires-ext", "resourcedefinition proxygroups.networking.io", "remove them first"} {
+	for _, want := range []string{"workload requires-ext", "resourcedefinition proxygroups.networking.io.github.sodinq.territory", "remove them first"} {
 		if !strings.Contains(status.Message, want) {
 			t.Errorf("message = %q, want it to contain %q", status.Message, want)
 		}
@@ -436,7 +436,7 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/workloads/requires-ext", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete requiring workload = %d", rec.Code)
 	}
-	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io", nil); rec.Code != http.StatusOK {
+	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete definition = %d", rec.Code)
 	}
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/extensions/minecraft.test", nil); rec.Code != http.StatusOK {

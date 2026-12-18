@@ -12,7 +12,7 @@ Kind names, plurals and short names are in the [CLI reference](cli.md#kinds).
 | `uid` | string | Assigned by the API server on create; never changes. |
 | `resourceVersion` | int64 | etcd mod revision of the spec document. Echo it back to update. |
 | `generation` | int64 | Increments when the spec changes. Status reports `observedGeneration` against it. |
-| `labels` | map(string) | Selector-matchable. `territory.io/` is reserved. |
+| `labels` | map(string) | Selector-matchable. `io.github.sodinq.territory/` is reserved. |
 | `annotations` | map(string) | Free-form; never used for scheduling. |
 | `creationTimestamp` | RFC 3339 | Set once on create. |
 | `deletionTimestamp` | RFC 3339 | Set while finalizers remain. |
@@ -166,7 +166,7 @@ and limits are on [Kinds defined at runtime](kinds.md).
 
 | `spec` field | Type | Meaning |
 | --- | --- | --- |
-| `group`, `version`, `kind`, `plural`, `singular` | string | Identity. `group` needs a dot and may not be `territory.io`; kind, plural, singular and short names are unique across all served kinds. |
+| `group`, `version`, `kind`, `plural`, `singular` | string | Identity. `group` needs a dot and may not be `io.github.sodinq.territory`; kind, plural, singular and short names are unique across all served kinds. |
 | `shortNames` | list(string) | Alternative names. |
 | `scope` | string | `Cluster`. `Namespaced` is refused in 0.2. |
 | `statusSubresource` | bool | Whether `/<name>/status` is served. |

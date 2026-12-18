@@ -72,7 +72,7 @@ planned).
 
 ## 1.0 — Stable
 
-- `territory.io/v1` frozen, with conversion from the alpha versions.
+- `io.github.sodinq.territory/v1` frozen, with conversion from the alpha versions.
 - User-defined roles and audit logging.
 - One minor version of compatibility for agents and extensions.
 - A documented performance envelope.

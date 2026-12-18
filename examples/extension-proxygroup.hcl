@@ -5,7 +5,7 @@
 #     ...
 #   }
 #
-# It registers networking.io/v1 ProxyGroup. In 0.1 this parses and validates;
+# It registers networking.io.github.sodinq.territory/v1 ProxyGroup. In 0.1 this parses and validates;
 # the dynamic resource kind is served from 0.2 (see docs/roadmap).
 
 extension "networking.proxy" {
@@ -22,7 +22,7 @@ extension "networking.proxy" {
   writes = ["Workload"]
 
   resource {
-    group   = "networking.io"
+    group   = "networking.io.github.sodinq.territory"
     version = "v1"
     kind    = "ProxyGroup"
     plural  = "proxygroups"

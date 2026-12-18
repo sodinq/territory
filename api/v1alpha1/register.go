@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	GroupName    = "territory.io"
+	GroupName    = "io.github.sodinq.territory"
 	Version      = "v1alpha1"
 	GroupVersion = GroupName + "/" + Version
 )

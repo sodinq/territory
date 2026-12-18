@@ -234,8 +234,8 @@ func NewAllocation(workload *v1alpha1.Workload, decision Decision) *v1alpha1.All
 	}
 	allocation.ObjectMeta.Name = fmt.Sprintf("%s-%d", workloadName, decision.Ordinal)
 	allocation.ObjectMeta.Labels = map[string]string{
-		"territory.io/workload": workloadName,
-		"territory.io/node":     decision.Node.GetObjectMeta().Name,
+		"io.github.sodinq.territory/workload": workloadName,
+		"io.github.sodinq.territory/node":     decision.Node.GetObjectMeta().Name,
 	}
 	allocation.ObjectMeta.OwnerReferences = []v1alpha1.OwnerReference{{
 		APIVersion: v1alpha1.GroupVersion,

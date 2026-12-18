@@ -38,7 +38,7 @@ extension %q {
   writes       = ["Workload"]
 
   resource {
-    group   = "networking.io"
+    group   = "networking.io.github.sodinq.territory"
     version = "v1"
     kind    = "ProxyGroup"
     plural  = "proxygroups"
@@ -181,7 +181,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	definition := &v1alpha1.ResourceDefinition{
 		TypeMeta: v1alpha1.TypeMeta{APIVersion: v1alpha1.GroupVersion, Kind: v1alpha1.KindResourceDefinition},
 		Spec: v1alpha1.ResourceDefinitionSpec{
-			Group:             "networking.io",
+			Group:             "networking.io.github.sodinq.territory",
 			Version:           "v1",
 			Kind:              "ProxyGroup",
 			Plural:            "proxygroups",
@@ -192,7 +192,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 			Schema:            []byte(`{"type":"object","required":["members"]}`),
 		},
 	}
-	definition.ObjectMeta.Name = "proxygroups.networking.io"
+	definition.ObjectMeta.Name = "proxygroups.networking.io.github.sodinq.territory"
 	definitionBody, err := json.Marshal(definition)
 	if err != nil {
 		t.Fatalf("marshal definition: %v", err)
@@ -201,7 +201,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		t.Fatalf("create definition: %v", err)
 	}
 	waitForCondition(t, "definition finalizer", func() bool {
-		raw, err := apiClient.Get(ctx, "resourcedefinitions", "proxygroups.networking.io")
+		raw, err := apiClient.Get(ctx, "resourcedefinitions", "proxygroups.networking.io.github.sodinq.territory")
 		if err != nil {
 			return false
 		}
@@ -247,7 +247,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	})
 
 	groupBody, err := json.Marshal(map[string]any{
-		"apiVersion": "networking.io/v1",
+		"apiVersion": "networking.io.github.sodinq.territory/v1",
 		"kind":       "ProxyGroup",
 		"metadata":   map[string]any{"name": "tennismatch"},
 		"spec":       map[string]any{"members": []string{"alice", "bob"}},
@@ -300,7 +300,7 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	if _, err := apiClient.Create(ctx, "proxygroups", groupBody); err != nil {
 		t.Fatalf("re-create ProxyGroup: %v", err)
 	}
-	if err := apiClient.Delete(ctx, "resourcedefinitions", "proxygroups.networking.io", 0); err == nil || !strings.Contains(err.Error(), "ProxyGroup") {
+	if err := apiClient.Delete(ctx, "resourcedefinitions", "proxygroups.networking.io.github.sodinq.territory", 0); err == nil || !strings.Contains(err.Error(), "ProxyGroup") {
 		t.Errorf("delete definition with instance error = %v, want a refusal naming ProxyGroup", err)
 	}
 	if err := apiClient.Delete(ctx, "extensions", "networking.proxy", 0); err == nil || !strings.Contains(err.Error(), "in use by resourcedefinition") {
@@ -312,11 +312,11 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	if err := apiClient.Delete(ctx, "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
-	if err := apiClient.Delete(ctx, "resourcedefinitions", "proxygroups.networking.io", 0); err != nil {
+	if err := apiClient.Delete(ctx, "resourcedefinitions", "proxygroups.networking.io.github.sodinq.territory", 0); err != nil {
 		t.Fatalf("delete definition: %v", err)
 	}
 	waitForCondition(t, "definition finalized", func() bool {
-		_, err := apiClient.Get(ctx, "resourcedefinitions", "proxygroups.networking.io")
+		_, err := apiClient.Get(ctx, "resourcedefinitions", "proxygroups.networking.io.github.sodinq.territory")
 		return client.IsNotFound(err)
 	})
 	waitForCondition(t, "ProxyGroup kind unserved", func() bool {

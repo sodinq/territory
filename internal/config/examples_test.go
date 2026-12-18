@@ -27,7 +27,7 @@ func TestShippedProxyGroupExamples(t *testing.T) {
 	if err := json.Unmarshal(definitionResources[0].Document, &definition); err != nil {
 		t.Fatalf("decode definition: %v", err)
 	}
-	if definition.Spec.Group != "networking.io" || definition.Spec.Kind != "ProxyGroup" || definition.Spec.Plural != "proxygroups" {
+	if definition.Spec.Group != "networking.io.github.sodinq.territory" || definition.Spec.Kind != "ProxyGroup" || definition.Spec.Plural != "proxygroups" {
 		t.Errorf("definition identity = %+v", definition.Spec)
 	}
 	validator, err := schema.Compile(definition.Spec.Schema)

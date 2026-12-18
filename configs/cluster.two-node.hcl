@@ -6,7 +6,7 @@
 # balancer or list the control plane nodes directly.
 
 cluster "prod" {
-  api_version = "territory.io/v1alpha1"
+  api_version = "io.github.sodinq.territory/v1alpha1"
 
   control_plane {
     endpoints       = ["cp1:9443", "cp2:9443"]

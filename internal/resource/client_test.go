@@ -279,3 +279,41 @@ func TestWatchReportsSpecAndStatusChanges(t *testing.T) {
 		t.Errorf("status event lost the spec: %+v", merged.Spec)
 	}
 }
+
+func TestUpdateStatusPreconditions(t *testing.T) {
+	ctx := t.Context()
+	client := testClient(t)
+	created, err := client.Create(ctx, testWorkload("survival"))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	object := created.Object.(*v1alpha1.Workload)
+	object.Status.Phase = v1alpha1.WorkloadPhaseScheduling
+
+	// 0 (the StatusRevision of a fresh object) is create-only: the first
+	// writer wins and a second stale writer cannot overwrite it.
+	if _, err := client.UpdateStatus(ctx, object, 0); err != nil {
+		t.Fatalf("first status write: %v", err)
+	}
+	if _, err := client.UpdateStatus(ctx, object, 0); !errors.Is(err, storage.ErrAlreadyExists) {
+		t.Errorf("second create-only write error = %v, want ErrAlreadyExists", err)
+	}
+
+	// AnyStatusRevision overwrites without a precondition.
+	object.Status.Phase = v1alpha1.WorkloadPhaseRunning
+	if _, err := client.UpdateStatus(ctx, object, AnyStatusRevision); err != nil {
+		t.Fatalf("unconditional status write: %v", err)
+	}
+	fetched, err := client.Get(ctx, v1alpha1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got := fetched.Object.(*v1alpha1.Workload).Status.Phase; got != v1alpha1.WorkloadPhaseRunning {
+		t.Errorf("phase after unconditional write = %q", got)
+	}
+
+	// A stale real revision conflicts.
+	if _, err := client.UpdateStatus(ctx, object, fetched.StatusRevision+7); !errors.Is(err, storage.ErrConflict) {
+		t.Errorf("stale revision write error = %v, want ErrConflict", err)
+	}
+}
