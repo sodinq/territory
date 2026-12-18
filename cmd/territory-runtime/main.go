@@ -13,6 +13,7 @@ import (
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/paper"
 	"github.com/sodinq/territory/internal/agent/runtime/vanilla"
+	"github.com/sodinq/territory/internal/agent/runtime/velocity"
 	"github.com/sodinq/territory/internal/host"
 	"github.com/sodinq/territory/internal/runtimehost"
 )
@@ -40,7 +41,9 @@ func runtimeFor(id string) (agentruntime.Runtime, []string, error) {
 		return &paper.Runtime{Downloader: paper.NewDownloader(), JavaLocator: paper.NewJavaLocator()}, []string{"runtime.minecraft.paper"}, nil
 	case "minecraft.vanilla":
 		return &vanilla.Runtime{JavaLocator: paper.NewJavaLocator()}, []string{"runtime.minecraft.vanilla"}, nil
+	case "minecraft.velocity":
+		return &velocity.Runtime{Downloader: velocity.NewDownloader(), JavaLocator: paper.NewJavaLocator()}, []string{"runtime.minecraft.velocity"}, nil
 	default:
-		return nil, nil, fmt.Errorf("unknown extension id %q: this binary serves minecraft.paper and minecraft.vanilla (set %s)", id, host.EnvID)
+		return nil, nil, fmt.Errorf("unknown extension id %q: this binary serves minecraft.paper, minecraft.vanilla and minecraft.velocity (set %s)", id, host.EnvID)
 	}
 }

@@ -43,6 +43,23 @@
   partitioned) hung forever because the receive loop did not cancel the
   session — it now ends the session, logs the error and reconnects, moving to
   the next control-plane endpoint when one is configured.
+- `minecraft.velocity` runtime extension: papermc-style Fill v3 download of the
+  Velocity proxy (newest stable build, SHA-256 verified, pre-placed jar wins),
+  `velocity.toml` written from the allocation's `minecraft.velocity` extension
+  config (`backends`, optional `try`) with bind and MOTD from the allocation,
+  `java -jar` without `nogui`. The Fill downloader (retry with Range resume,
+  checksum verify, cache) moved to `internal/agent/runtime/papermc` and is
+  shared with Paper; `cmd/territory-runtime` serves the new runtime and
+  `just extension-packages` also builds `dist/extensions/minecraft.velocity/0.1.0/`.
+- ProxyGroup controller now fronts real members: every member becomes a member
+  server Workload (`<group>-<member>`, Paper, ports `base+1+i`) and the proxy
+  is a Velocity Workload (`proxy-<group>`, port `base` from optional
+  `spec.port`, default 25565) carrying the backend map and try order in its
+  `minecraft.velocity` extension config. Duplicate or invalid member names and
+  port overflow are reported instead of written. Deleting the group deletes
+  the proxy and every member Workload; controller deletions now carry the last
+  observed object JSON (protocol comment updated, `controllerhost` passes it
+  through) so a controller can name what it created.
 - Leader election: `internal/election` (`Elector`, `Drive`, `Single`) with an
   etcd session-lease elector (`clientv3/concurrency`, key
   `/territory/election/control-plane`, 15 s TTL). `territory-server` runs the

@@ -45,4 +45,5 @@ package() {
 
 package "$root/examples/extension-paper.hcl" "$tmp/territory-runtime"
 package "$root/examples/extension-vanilla.hcl" "$tmp/territory-runtime"
+package "$root/examples/extension-velocity.hcl" "$tmp/territory-runtime"
 package "$root/examples/extension-proxygroup.hcl" "$tmp/territory-extension-proxygroup"

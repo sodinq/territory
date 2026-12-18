@@ -15,6 +15,7 @@ import (
 
 	"github.com/sodinq/territory/api/v1alpha1"
 	"github.com/sodinq/territory/internal/agent/runtime"
+	"github.com/sodinq/territory/internal/agent/runtime/papermc"
 )
 
 // fakeDownloader writes a jar into the cache and records the call.
@@ -219,7 +220,7 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 	}))
 	defer server.Close()
 
-	d := &downloader{apiURL: server.URL, client: server.Client()}
+	d := &papermc.Downloader{Project: "paper", APIURL: server.URL, Client: server.Client()}
 	dest := t.TempDir()
 	path, gotChecksum, err := d.Fetch(t.Context(), "1.21.11", dest)
 	if err != nil {
@@ -277,9 +278,9 @@ func TestDownloadResumesAfterInterruptedTransfer(t *testing.T) {
 	}))
 	defer server.Close()
 
-	d := &downloader{apiURL: server.URL, client: server.Client()}
+	d := &papermc.Downloader{Project: "paper", APIURL: server.URL, Client: server.Client()}
 	target := filepath.Join(t.TempDir(), "paper-1.21.11-1.jar")
-	if err := d.download(t.Context(), server.URL+"/jar", target, checksum); err != nil {
+	if err := d.Download(t.Context(), server.URL+"/jar", target, checksum); err != nil {
 		t.Fatalf("download: %v", err)
 	}
 	content, err := os.ReadFile(target)
@@ -305,7 +306,7 @@ func TestPreplacedJarWins(t *testing.T) {
 	if err := os.WriteFile(preplacedPath, []byte("operator supplied"), 0o644); err != nil {
 		t.Fatalf("write jar: %v", err)
 	}
-	d := &downloader{apiURL: "http://127.0.0.1:1", client: http.DefaultClient}
+	d := &papermc.Downloader{Project: "paper", APIURL: "http://127.0.0.1:1", Client: http.DefaultClient}
 	path, checksum, err := d.Fetch(t.Context(), "1.21.11", dest)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)

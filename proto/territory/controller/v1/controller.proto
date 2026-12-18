@@ -43,7 +43,8 @@ message ReconcileRequest {
   string kind = 1;
   // name is the object's metadata.name.
   string name = 2;
-  // object_json is the complete object; empty when deleted is true.
+  // object_json is the complete object as last observed; sent with
+  // deleted=true too, so the controller can clean up what it created.
   bytes object_json = 3;
   // deleted is true for the final observation of an object being removed.
   bool deleted = 4;

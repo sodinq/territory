@@ -145,9 +145,7 @@ func (s *service) Reconcile(ctx context.Context, request *controllerv1.Reconcile
 		Generation: request.GetGeneration(),
 		Deleted:    request.GetDeleted(),
 	}
-	if !object.Deleted {
-		object.Raw = request.GetObjectJson()
-	}
+	object.Raw = request.GetObjectJson()
 	result, err := s.reconcile(ctx, object)
 	if err != nil {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())

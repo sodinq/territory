@@ -110,12 +110,13 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 		t.Errorf("message/requeue = %q/%v", response.GetMessage(), response.GetRequeue())
 	}
 
-	// A deleted observation carries no object bytes.
-	response, err = (*client).Reconcile(ctx, &controllerv1.ReconcileRequest{Kind: "ProxyGroup", Name: "pvp", Deleted: true})
+	// A deleted observation carries the last object state so the controller
+	// can clean up after its children.
+	response, err = (*client).Reconcile(ctx, &controllerv1.ReconcileRequest{Kind: "ProxyGroup", Name: "pvp", Deleted: true, ObjectJson: objectJSON})
 	if err != nil {
 		t.Fatalf("Reconcile deleted: %v", err)
 	}
-	if !seen.Deleted || seen.Raw != nil || seen.Name != "pvp" {
+	if !seen.Deleted || string(seen.Raw) != string(objectJSON) || seen.Name != "pvp" {
 		t.Errorf("reconciler saw deleted %+v", seen)
 	}
 	if len(response.GetWrites()) != 1 || response.GetWrites()[0].GetOperation() != controllerv1.ResourceWrite_OPERATION_DELETE {

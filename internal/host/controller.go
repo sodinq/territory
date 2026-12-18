@@ -168,14 +168,14 @@ func (l *controllerLoop) reconcile(ctx context.Context, request reconcileRequest
 		Generation: meta.Generation,
 		Deleted:    request.event.Type == resource.EventDeleted,
 	}
-	if !message.Deleted {
-		encoded, err := json.Marshal(object)
-		if err != nil {
-			l.logger.Warn("encode object for reconcile", zap.String("extension", l.manifest.ID), zap.Error(err))
-			return false
-		}
-		message.ObjectJson = encoded
+	// The object is sent with deletions too: a controller needs the last
+	// observed state to clean up what it created.
+	encoded, err := json.Marshal(object)
+	if err != nil {
+		l.logger.Warn("encode object for reconcile", zap.String("extension", l.manifest.ID), zap.Error(err))
+		return false
 	}
+	message.ObjectJson = encoded
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	response, err := l.client.Reconcile(callCtx, message)
 	cancel()

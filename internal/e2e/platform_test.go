@@ -267,20 +267,32 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		workload = decodeJSON[v1alpha1.Workload](t, raw)
 		return true
 	})
-	if workload.Spec.Runtime != "minecraft.paper" || workload.Spec.Server.MOTD != "2 members" || workload.Spec.Network.ProxyGroup != "tennismatch" {
-		t.Errorf("workload spec = %+v", workload.Spec)
+	if workload.Spec.Runtime != "minecraft.velocity" || workload.Spec.Server.MOTD != "2 members" || workload.Spec.Network.ProxyGroup != "tennismatch" {
+		t.Errorf("proxy workload spec = %+v", workload.Spec)
 	}
 	if len(workload.ObjectMeta.OwnerReferences) != 1 || workload.ObjectMeta.OwnerReferences[0].Name != "tennismatch" {
 		t.Errorf("owner references = %+v", workload.ObjectMeta.OwnerReferences)
 	}
+	waitForCondition(t, "member Workloads created", func() bool {
+		for _, name := range []string{"tennismatch-alice", "tennismatch-bob"} {
+			if _, err := apiClient.Get(ctx, "workloads", name); err != nil {
+				return false
+			}
+		}
+		return true
+	})
 
-	// Deleting the group removes the Workload.
+	// Deleting the group removes the proxy and the member Workloads.
 	if err := apiClient.Delete(ctx, "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
-	waitForCondition(t, "Workload removed with its ProxyGroup", func() bool {
-		_, err := apiClient.Get(ctx, "workloads", "proxy-tennismatch")
-		return client.IsNotFound(err)
+	waitForCondition(t, "Workloads removed with their ProxyGroup", func() bool {
+		for _, name := range []string{"proxy-tennismatch", "tennismatch-alice", "tennismatch-bob"} {
+			if _, err := apiClient.Get(ctx, "workloads", name); !client.IsNotFound(err) {
+				return false
+			}
+		}
+		return true
 	})
 
 	// 4. Refusals: a definition with instances, and an extension a definition

@@ -115,10 +115,13 @@ $ trctl extension install minecraft.vanilla --source dist/extensions/minecraft.v
 | --- | --- | --- |
 | `minecraft.paper` | PaperMC Fill v3 API, newest `STABLE` build, SHA-256 verified, cached in the artifact directory | The same implementation the agent compiles in; installing the extension moves it out of process. |
 | `minecraft.vanilla` | Mojang's version manifest v2, server jar checked against the published SHA-1, cached at `<artifact_dir>/vanilla/<version>/server.jar` | A jar already in that path is trusted and used without a network call. |
+| `minecraft.velocity` | PaperMC Fill v3 project `velocity`, newest `STABLE` build, SHA-256 verified, cached in the artifact directory | A proxy: writes `velocity.toml` (bind, MOTD, `[servers]`, `try`) from the allocation's `minecraft.velocity` extension config (`backends`, optional `try`); runs `java -jar velocity.jar` without `nogui`. |
 
-Both runtimes write `eula.txt`, `server.properties` and `logs/` through the
+Paper and Vanilla write `eula.txt`, `server.properties` and `logs/` through the
 shared `internal/agent/runtime/minecraft` helpers and launch `java ... -jar
-<absolute jar> nogui`. When no extension provides `minecraft.paper`, the
+<absolute jar> nogui`; Paper and Velocity share the Fill downloader in
+`internal/agent/runtime/papermc` (retry with Range resume, checksum verify,
+pre-placed jar wins). When no extension provides `minecraft.paper`, the
 agent's compiled-in runtime is still used as the fallback.
 
 ## Controller extensions
@@ -130,7 +133,7 @@ plane watches the declared kinds and calls the extension's gRPC service
 | RPC | Contract |
 | --- | --- |
 | `Describe` | Identity and capabilities, checked against the manifest exactly like a runtime extension: `name` must equal the manifest id, `capabilities` must equal the manifest's set, `host_api_version` must be `v1`. |
-| `Reconcile` | Called once per object change with `kind`, `name`, `generation`, the complete object as JSON, and `deleted=true` (without the object) for the removal observation. Answers ordered `writes`, an optional `message` that is logged, and `requeue` (retried after one second). |
+| `Reconcile` | Called once per object change with `kind`, `name`, `generation`, the complete object as JSON, and `deleted=true` for the removal observation (the object JSON is the last observed state, so a controller can name what it created). Answers ordered `writes`, an optional `message` that is logged, and `requeue` (retried after one second). |
 
 Each write is `{operation, object_json}`:
 
@@ -157,15 +160,22 @@ reconciler in `internal/proxygroup`:
 ```console
 $ trctl apply -f examples/resourcedefinition-proxygroup.hcl
 $ trctl extension install networking.proxy --source dist/extensions/networking.proxy/0.1.0
+$ trctl extension install minecraft.velocity --source dist/extensions/minecraft.velocity/0.1.0
 $ trctl apply -f examples/proxygroup-tennismatch.hcl
-$ trctl get workloads            # proxy-tennismatch appears
+$ trctl get workloads            # proxy-tennismatch + one Workload per member
 ```
 
 | ProxyGroup change | The controller answers |
 | --- | --- |
-| Created or updated with members | `APPLY` a `Workload` named `proxy-<group>`: owner reference `ProxyGroup`/`<group>` (controller), `runtime: minecraft.paper`, one replica, `server.version: 1.21.11`, `motd: "<n> members"`, `network.proxyGroup: <group>`. |
-| Created or updated without members | No write; a message naming the group is logged. |
-| Deleted | `DELETE` the `Workload` named `proxy-<group>`. |
+| Created or updated with members | One `APPLY` per member server: `<group>-<member>`, `runtime: minecraft.paper`, `server.version: 1.21.11`, port `base+1+i`, `motd: <member>`. Then the proxy `proxy-<group>`: `runtime: minecraft.velocity`, `server.version: 4.4.1`, port `base`, `motd: "<n> members"`, and the `minecraft.velocity` extension config `{backends: {<member>: "127.0.0.1:<port>"}, try: [<members>]}`. All carry an owner reference to the group and `network.proxyGroup: <group>`. |
+| Empty members, duplicate or invalid member names, or a port that leaves no room for member ports | No write; a message naming the problem is logged. |
+| Deleted | `DELETE` the proxy and every member Workload (the deletion carries the last observed object so the members can be named). |
+
+`base` is the ProxyGroup's optional `port`, defaulting to `25565`, so member
+servers listen on `25566`, `25567`, … Backend addresses use `127.0.0.1`: this
+example assumes proxy and members share a host; cross-node addressing is not
+part of 0.3. Removing a member from the list leaves its earlier Workload in
+place until the group is deleted.
 
 The example definition sets `owner_extension = "networking.proxy"`, so
 uninstalling the extension is refused while the kind exists, and deleting the

@@ -27,6 +27,11 @@ resourcedefinition "proxygroups.networking.io" {
         type    = "integer"
         minimum = 1
       }
+      port = {
+        type    = "integer"
+        minimum = 1024
+        maximum = 65535
+      }
     }
   }
 }

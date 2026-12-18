@@ -199,7 +199,8 @@ type ReconcileRequest struct {
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// name is the object's metadata.name.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// object_json is the complete object; empty when deleted is true.
+	// object_json is the complete object as last observed; sent with
+	// deleted=true too, so the controller can clean up what it created.
 	ObjectJson []byte `protobuf:"bytes,3,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
 	// deleted is true for the final observation of an object being removed.
 	Deleted bool `protobuf:"varint,4,opt,name=deleted,proto3" json:"deleted,omitempty"`

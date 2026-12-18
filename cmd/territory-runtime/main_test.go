@@ -13,6 +13,7 @@ func TestRuntimeFor(t *testing.T) {
 	}{
 		{"minecraft.paper", "minecraft.paper", []string{"runtime.minecraft.paper"}},
 		{"minecraft.vanilla", "minecraft.vanilla", []string{"runtime.minecraft.vanilla"}},
+		{"minecraft.velocity", "minecraft.velocity", []string{"runtime.minecraft.velocity"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.id, func(t *testing.T) {

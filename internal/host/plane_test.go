@@ -304,9 +304,21 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 		workload, _ = snapshot.Object.(*v1alpha1.Workload)
 		return workload != nil
 	})
-	if workload.Spec.Runtime != "minecraft.paper" || workload.Spec.Server.MOTD != "2 members" {
-		t.Errorf("workload spec = %+v", workload.Spec)
+	if workload.Spec.Runtime != "minecraft.velocity" || workload.Spec.Server.MOTD != "2 members" || workload.Spec.Network.ProxyGroup != "tennismatch" {
+		t.Errorf("proxy workload spec = %+v", workload.Spec)
 	}
+	backends := workload.Spec.Extensions["minecraft.velocity"].Config["backends"].(map[string]any)
+	if backends["alice"] != "127.0.0.1:25566" || backends["bob"] != "127.0.0.1:25567" {
+		t.Errorf("proxy backends = %v", backends)
+	}
+	waitForPlane(t, "controller-created member Workload", func() bool {
+		snapshot, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "tennismatch-alice")
+		if err != nil {
+			return false
+		}
+		member, _ := snapshot.Object.(*v1alpha1.Workload)
+		return member != nil && member.Spec.Runtime == "minecraft.paper" && member.Spec.Server.Port == 25566
+	})
 	if len(workload.ObjectMeta.OwnerReferences) != 1 || workload.ObjectMeta.OwnerReferences[0].Kind != "ProxyGroup" || workload.ObjectMeta.OwnerReferences[0].Name != "tennismatch" {
 		t.Errorf("owner references = %+v", workload.ObjectMeta.OwnerReferences)
 	}
@@ -314,9 +326,13 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 	if err := resources.Delete(t.Context(), "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
-	waitForPlane(t, "workload removed on ProxyGroup delete", func() bool {
-		_, err := resources.Get(t.Context(), v1alpha1.KindWorkload, "proxy-tennismatch")
-		return errors.Is(err, storage.ErrNotFound)
+	waitForPlane(t, "workloads removed on ProxyGroup delete", func() bool {
+		for _, name := range []string{"proxy-tennismatch", "tennismatch-alice", "tennismatch-bob"} {
+			if _, err := resources.Get(t.Context(), v1alpha1.KindWorkload, name); !errors.Is(err, storage.ErrNotFound) {
+				return false
+			}
+		}
+		return true
 	})
 }
 
