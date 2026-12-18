@@ -163,13 +163,14 @@ func newTokenRevokeCommand(opts *Options) *cobra.Command {
 // newJoinCommand redeems a token and writes the node's credentials.
 func newJoinCommand(opts *Options) *cobra.Command {
 	var (
-		token    string
-		dataDir  string
-		nodeName string
-		labels   []string
-		region   string
-		zone     string
-		unitDir  string
+		token     string
+		dataDir   string
+		nodeName  string
+		labels    []string
+		region    string
+		zone      string
+		unitDir   string
+		checkOnly bool
 	)
 	cmd := &cobra.Command{
 		Use:   "join <control-plane-endpoint>",
@@ -179,6 +180,9 @@ func newJoinCommand(opts *Options) *cobra.Command {
 the printed command is what to run.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if checkOnly {
+				return reportChecks(opts.Out, joinChecks(cmd, opts, args[0], token, dataDir, nodeName, labels, unitDir))
+			}
 			if token == "" {
 				return usagef("--token is required")
 			}
@@ -238,7 +242,71 @@ the printed command is what to run.`,
 	cmd.Flags().StringVar(&region, "region", "", "topology region")
 	cmd.Flags().StringVar(&zone, "zone", "", "topology zone")
 	cmd.Flags().StringVar(&unitDir, "unit-dir", "", "write a systemd unit here, e.g. /etc/systemd/system")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, "report preconditions and exit without redeeming the token")
 	return cmd
+}
+
+// joinChecks reports every precondition trctl join needs, without redeeming
+// the token: a single-use token must not be spent by a preflight.
+func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nodeName string, labels []string, unitDir string) []check {
+	var checks []check
+
+	if token == "" {
+		checks = append(checks, check{name: "join token", detail: "--token is required"})
+	} else {
+		id, secret, found := strings.Cut(token, ".")
+		if !found || id == "" || secret == "" {
+			checks = append(checks, check{name: "join token", detail: fmt.Sprintf("token %q does not look like an id.secret token from trctl token create", token)})
+		} else {
+			checks = append(checks, check{name: "join token", detail: "id.secret token given", ok: true})
+		}
+	}
+
+	if dataDir == "" {
+		checks = append(checks, check{name: "data directory", detail: "--data-dir is required"})
+	} else {
+		ok, detail := directoryCheck(dataDir)
+		checks = append(checks, check{name: "data directory", detail: detail, ok: ok})
+	}
+
+	if nodeName != "" {
+		if err := v1alpha1.ValidateName(nodeName); err != nil {
+			checks = append(checks, check{name: "node name", detail: err.Error()})
+		} else {
+			checks = append(checks, check{name: "node name", detail: nodeName, ok: true})
+		}
+	}
+
+	if _, err := parseKeyValues(labels); err != nil {
+		checks = append(checks, check{name: "labels", detail: err.Error()})
+	} else {
+		checks = append(checks, check{name: "labels", detail: fmt.Sprintf("%d label(s)", len(labels)), ok: true})
+	}
+
+	if unitDir != "" {
+		ok, detail := directoryCheck(unitDir)
+		checks = append(checks, check{name: "unit directory", detail: detail, ok: ok})
+	}
+
+	// The join endpoint needs no client certificate; only server verification.
+	api, err := client.New(client.Config{
+		Endpoint:   endpoint,
+		CACertFile: opts.CACert,
+		Insecure:   opts.Insecure,
+		Timeout:    opts.Timeout,
+	})
+	if err != nil {
+		checks = append(checks, check{name: "control plane", detail: err.Error()})
+		return checks
+	}
+	ctx, cancel := requestContext(cmd, opts)
+	defer cancel()
+	if _, err := api.Version(ctx); err != nil {
+		checks = append(checks, check{name: "control plane", detail: fmt.Sprintf("cannot reach %s: %v", endpoint, err)})
+	} else {
+		checks = append(checks, check{name: "control plane", detail: fmt.Sprintf("%s reachable", endpoint), ok: true})
+	}
+	return checks
 }
 
 type credentialPaths struct {

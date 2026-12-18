@@ -101,6 +101,8 @@ environment:
 		newExtensionCommand(&opts),
 		newBackupCommand(&opts),
 		newRestoreCommand(&opts),
+		newResetCommand(&opts),
+		newUpgradeCommand(&opts),
 		newLifecycleCommand(&opts),
 	)
 	return root

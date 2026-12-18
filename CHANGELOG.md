@@ -4,6 +4,22 @@
 
 **Works**
 
+- Preflight checks: `trctl init --check` reports cluster name, PKI directory,
+  existing CA / `--force`, endpoint `host:port` validity and unit directory;
+  `trctl join --check` reports token shape, data directory, node name, labels,
+  unit directory and control-plane reachability without redeeming the token or
+  writing files. A failing `trctl init` now rolls back everything the run
+  created (only paths that did not exist before; the whole directory when it
+  created it).
+- `trctl upgrade`: read-only preflight reporting the control plane version,
+  storage reachability and every agent's version grouped by node, warning when
+  agents differ from the control plane; changes nothing (rolling restart stays
+  manual and documented).
+- `trctl reset node <name> [--force]`: removes one Node, its lease and the
+  allocations bound to it. Refused while active allocations exist (any phase
+  other than `Succeeded`/`Failed`), naming them; `--force` deletes those
+  allocations first (the agent stops their processes). Certificates stay on
+  the machine; the operator stops the agent, re-joins and starts it again.
 - Backup and restore: stores implement an optional `BackupStore` capability
   (`Dump`, `PutRaw`, `DeleteAll`, implemented by etcd and the in-memory store);
   `GET /backup` exports every record under `/territory` as a formatted JSON

@@ -205,6 +205,24 @@ its extensions directory and creates or updates the `Extension` object:
 | `list` | Same as `trctl get extensions`; honours `-o`. |
 | `uninstall` | Deletes the Extension object and its package files; refused while a workload or a ResourceDefinition still uses the extension, naming what does. |
 
+## `trctl reset`
+
+```
+trctl reset node <name> [--force]
+```
+
+Removes one Node object, its lease and the allocations bound to it; other
+nodes and their allocations are untouched. Without `--force` it is refused
+while the node has active allocations (any phase other than `Succeeded` or
+`Failed`), naming them; with `--force` those allocations are deleted first,
+which tells the agent to stop their processes. Certificates stay on the
+machine: stop the agent, delete its data directory or run `trctl join` again,
+then start it to re-join.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--force` | `false` | Delete active allocations bound to the node instead of refusing. |
+
 ## `trctl backup` and `trctl restore`
 
 ```
@@ -242,6 +260,11 @@ enable it.
 
 The join endpoint authenticates with the token only: a node has no certificate
 yet. Everything else on the API requires one.
+
+With `--check` every precondition is reported (`ok`/`FAIL` lines) and nothing
+is redeemed or written: token shape (`id.secret`), data directory, node name,
+labels, unit directory and whether the control plane answers `/version` with
+the configured CA. The command exits non-zero when any check failed.
 
 ## `territory-agent`
 
@@ -288,12 +311,23 @@ create` command to mint the first join token. With `--unit-dir` it also writes
 `territory-server.service` pointing at the generated certificates. It starts
 nothing: etcd, the server and the controllers are separate steps.
 
-## Cluster lifecycle commands
+A failure part way removes what the run created (only files that did not
+exist before, or the whole directory when init made it), so no partial PKI is
+left behind. `--check` reports cluster name, PKI directory, existing CA /
+`--force`, endpoint `host:port` format and the unit directory without writing
+anything.
 
-| Command | Status |
-| --- | --- |
-| `trctl upgrade` | Planned for 0.3. |
-| `trctl reset` | Planned for 0.3. |
+## `trctl upgrade`
+
+```
+trctl upgrade
+```
+
+Prints the control plane version, storage reachability (`/readyz`) and every
+agent's version grouped by node, and warns when any agent differs from the
+control plane. It changes nothing: a rolling upgrade is a manual stop and
+restart with the new binary — agents first, then control-plane replicas one at
+a time, after `trctl backup`.
 
 ## Exit codes
 
