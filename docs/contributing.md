@@ -23,6 +23,9 @@ check and `just docs-build` (strict). The etcd integration tests are not run in
 CI; run `just test-etcd` locally before touching the etcd store. Pushing a `v*`
 tag runs `.github/workflows/release.yml`, which builds the archives with
 `just dist <tag>` and publishes them with `SHA256SUMS` to the GitHub release.
+Pushes to `main` that touch the docs, and manual `pages` runs, build the site
+strictly and publish it to GitHub Pages at
+<https://sodinq.github.io/territory/> through `.github/workflows/pages.yml`.
 
 Without `just`, every recipe is a plain `go` command; the `justfile` is short
 enough to read.

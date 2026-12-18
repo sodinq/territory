@@ -1,6 +1,10 @@
 site_name: territory
 site_description: A Kubernetes-style orchestrator for Minecraft server clusters.
 site_author: territory contributors
+site_url: https://sodinq.github.io/territory/
+repo_url: https://github.com/sodinq/territory
+repo_name: sodinq/territory
+edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
 
