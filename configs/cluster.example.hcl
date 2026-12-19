@@ -20,6 +20,10 @@ cluster "prod" {
     retention = "168h"
   }
 
+  worlds {
+    dir = "/var/lib/territory/worlds"
+  }
+
   server {
     listen = ":9443"
 

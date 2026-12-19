@@ -22,6 +22,7 @@ import (
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/sodinq/territory/internal/worlds"
 	"go.uber.org/zap"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -40,6 +41,7 @@ type Options struct {
 	Audit         *audit.Recorder
 	// ControlPlaneVersion overrides the version used for the agent compatibility window; defaults to this build's version.
 	ControlPlaneVersion string
+	Worlds              *worlds.Store
 }
 
 type Service struct {

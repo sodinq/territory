@@ -31,6 +31,7 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/storage/etcd"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/sodinq/territory/internal/worlds"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -49,6 +50,7 @@ type options struct {
 	listen        string
 	etcdAddrs     []string
 	extensionsDir string
+	worldsDir     string
 	dev           bool
 	insecure      bool
 	tlsCert       string
@@ -84,6 +86,7 @@ which is the fastest way to try territory and requires no etcd.`,
 	flags.StringVar(&opts.listen, "listen", "", "API server listen address (default :9443)")
 	flags.StringSliceVar(&opts.etcdAddrs, "etcd-endpoints", nil, "etcd endpoints (default 127.0.0.1:2379)")
 	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory where extension packages are installed (default "+extension.DefaultDir+")")
+	flags.StringVar(&opts.worldsDir, "worlds-dir", "", "directory holding world snapshot archives (default from cluster.hcl worlds.dir)")
 	flags.BoolVar(&opts.dev, "dev", false, "run a single-machine dev cluster: in-memory store, plaintext HTTP on loopback")
 	flags.BoolVar(&opts.insecure, "insecure", false, "serve plaintext HTTP (requires a loopback listen address)")
 	flags.StringVar(&opts.tlsCert, "tls-cert", "", "API server certificate")
@@ -129,6 +132,11 @@ func run(parent context.Context, opts *options) error {
 	if err != nil {
 		return err
 	}
+	worldStore, closeWorlds, err := openWorldsStore(cfg, opts, logger)
+	if err != nil {
+		return err
+	}
+	defer closeWorlds()
 	instruments := metrics.New()
 	go monitorStorage(ctx, store, instruments)
 	placement := scheduler.New(scheduler.Options{
@@ -210,7 +218,7 @@ func run(parent context.Context, opts *options) error {
 			}
 		}()
 	}
-	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, auditRecorder, logger)
+	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, auditRecorder, worldStore, logger)
 	if err != nil {
 		return err
 	}
@@ -378,7 +386,7 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 }
 
 // The returned LogSource backs the HTTP logs endpoint, so both read one buffer.
-func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, auditRecorder *audit.Recorder, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
+func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, auditRecorder *audit.Recorder, worldStore *worlds.Store, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
 	if opts.agentListen == "" {
 		return nil, nil, nil, nil
 	}
@@ -399,7 +407,7 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
 	}
-	service, err := session.New(session.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger), Audit: auditRecorder})
+	service, err := session.New(session.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger), Audit: auditRecorder, Worlds: worldStore})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -415,6 +423,32 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
 	return grpcServer, listener, service.Logs(), nil
+}
+
+func openWorldsStore(cfg *config.Cluster, opts *options, logger *zap.Logger) (*worlds.Store, func(), error) {
+	cleanup := func() {}
+	dir := opts.worldsDir
+	if dir == "" && !opts.dev && cfg != nil {
+		dir = cfg.Cluster.WorldsDir()
+	}
+	if opts.dev {
+		temp, err := os.MkdirTemp("", "territory-worlds-")
+		if err != nil {
+			return nil, nil, fmt.Errorf("worlds: create temp dir: %w", err)
+		}
+		dir = temp
+		cleanup = func() { _ = os.RemoveAll(temp) }
+	}
+	if dir == "" {
+		dir = "/var/lib/territory/worlds"
+	}
+	store, err := worlds.New(dir)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	logger.Info("world snapshot store", zap.String("dir", store.Dir()))
+	return store, cleanup, nil
 }
 
 func extensionRunAs(cfg *config.Cluster) string {

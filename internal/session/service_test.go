@@ -14,6 +14,7 @@ import (
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"github.com/sodinq/territory/internal/worlds"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -26,6 +27,7 @@ type sessionFixture struct {
 	client  *resource.Client
 	server  *grpc.Server
 	service *Service
+	worlds  *worlds.Store
 	dial    func(t *testing.T, nodeName string) agentv1.AgentServiceClient
 }
 
@@ -52,11 +54,16 @@ func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sess
 	if err != nil {
 		t.Fatalf("Issue server: %v", err)
 	}
+	worldStore, err := worlds.New(t.TempDir())
+	if err != nil {
+		t.Fatalf("worlds.New: %v", err)
+	}
 	service, err := New(Options{
 		Resources:           client,
 		HeartbeatInterval:   time.Second,
 		LeaseDuration:       5 * time.Second,
 		ControlPlaneVersion: controlPlaneVersion,
+		Worlds:              worldStore,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -72,7 +79,7 @@ func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sess
 	listener := bufconn.Listen(1 << 20)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
-	f := &sessionFixture{ca: ca, client: client, server: server, service: service}
+	f := &sessionFixture{ca: ca, client: client, server: server, service: service, worlds: worldStore}
 	f.dial = func(t *testing.T, nodeName string) agentv1.AgentServiceClient {
 		t.Helper()
 		nodeCert, err := ca.Issue(pki.IssueOptions{

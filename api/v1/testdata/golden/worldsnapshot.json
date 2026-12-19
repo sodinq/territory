@@ -1,0 +1,30 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "WorldSnapshot",
+  "metadata": {
+    "name": "survival-0-20261218t100000z-abc1",
+    "uid": "uid-survival-0-20261218t100000z-abc1",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "workloadName": "survival",
+    "ordinal": 0,
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "sizeBytes": 44040192,
+    "format": "tar.gz",
+    "sourceNode": "node-01",
+    "runtime": "minecraft.paper",
+    "reason": "manual"
+  }
+}

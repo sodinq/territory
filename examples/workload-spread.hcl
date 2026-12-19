@@ -1,5 +1,3 @@
-// Example: three replicas spread across nodes that carry region=cn.
-// Apply with: trctl apply -f examples/workload-spread.hcl
 workload "lobby" {
   runtime  = "paper"
   replicas = 3

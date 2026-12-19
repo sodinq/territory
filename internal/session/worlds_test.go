@@ -1,0 +1,205 @@
+package session
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"testing"
+
+	"github.com/sodinq/territory/api/v1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/resource"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func uploadSnapshot(t *testing.T, client agentv1.AgentServiceClient, messages []*agentv1.PutWorldSnapshotRequest) (*agentv1.PutWorldSnapshotResponse, error) {
+	t.Helper()
+	stream, err := client.PutWorldSnapshot(t.Context())
+	if err != nil {
+		return nil, err
+	}
+	for _, message := range messages {
+		if err := stream.Send(message); err != nil {
+			return nil, err
+		}
+	}
+	return stream.CloseAndRecv()
+}
+
+func TestUploadAndDownloadWorldSnapshot(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	data := bytes.Repeat([]byte("world-data-"), 32)
+	digest := sha256Hex(data)
+	header := &agentv1.WorldSnapshotHeader{
+		WorkloadName: "survival",
+		Ordinal:      0,
+		Sha256:       digest,
+		SizeBytes:    int64(len(data)),
+		Format:       "tar.gz",
+		Runtime:      "minecraft.paper",
+		Reason:       "manual",
+	}
+	response, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{
+		{Header: header, Chunk: data[:17]},
+		{Chunk: data[17:100]},
+		{Chunk: data[100:]},
+	})
+	if err != nil {
+		t.Fatalf("PutWorldSnapshot: %v", err)
+	}
+	if response.GetName() == "" || response.GetSha256() != digest || response.GetSizeBytes() != int64(len(data)) || response.GetDeduplicated() {
+		t.Fatalf("response = %+v", response)
+	}
+	if err := v1.ValidateName(response.GetName()); err != nil {
+		t.Fatalf("snapshot name %q invalid: %v", response.GetName(), err)
+	}
+	snapshot, err := f.client.Get(t.Context(), v1.KindWorldSnapshot, response.GetName())
+	if err != nil {
+		t.Fatalf("get WorldSnapshot: %v", err)
+	}
+	object := snapshot.Object.(*v1.WorldSnapshot)
+	if object.Spec.WorkloadName != "survival" || object.Spec.Ordinal != 0 || object.Spec.SHA256 != digest ||
+		object.Spec.SizeBytes != int64(len(data)) || object.Spec.Format != "tar.gz" || object.Spec.SourceNode != "node-01" ||
+		object.Spec.Runtime != "minecraft.paper" || object.Spec.Reason != "manual" {
+		t.Fatalf("snapshot spec = %+v", object.Spec)
+	}
+
+	stream, err := client.GetWorldSnapshot(t.Context(), &agentv1.GetWorldSnapshotRequest{Name: response.GetName()})
+	if err != nil {
+		t.Fatalf("GetWorldSnapshot: %v", err)
+	}
+	var downloaded []byte
+	for {
+		chunk, recvErr := stream.Recv()
+		if errors.Is(recvErr, io.EOF) {
+			break
+		}
+		if recvErr != nil {
+			t.Fatalf("Recv: %v", recvErr)
+		}
+		downloaded = append(downloaded, chunk.GetChunk()...)
+	}
+	if !bytes.Equal(downloaded, data) {
+		t.Fatalf("downloaded %d bytes, want %d matching upload", len(downloaded), len(data))
+	}
+
+	second, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{
+		{Header: &agentv1.WorldSnapshotHeader{WorkloadName: "survival", Ordinal: 1, Sha256: digest, SizeBytes: int64(len(data))}},
+		{Chunk: data},
+	})
+	if err != nil {
+		t.Fatalf("second upload: %v", err)
+	}
+	if !second.GetDeduplicated() || second.GetName() == response.GetName() {
+		t.Fatalf("second upload = %+v", second)
+	}
+	if second.GetName() == "" {
+		t.Fatal("second snapshot has no name")
+	}
+	entries, err := os.ReadDir(f.worlds.Dir())
+	if err != nil {
+		t.Fatalf("ReadDir world store: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("deduplicated upload stored %d blobs, want 1", len(entries))
+	}
+	if _, err := f.client.Get(t.Context(), v1.KindWorldSnapshot, second.GetName()); err != nil {
+		t.Fatalf("second snapshot metadata: %v", err)
+	}
+}
+
+func TestSnapshotUploadRejectsBadStreams(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	data := []byte("payload")
+	digest := sha256Hex(data)
+	good := func() *agentv1.WorldSnapshotHeader {
+		return &agentv1.WorldSnapshotHeader{WorkloadName: "survival", Ordinal: 0, Sha256: digest, SizeBytes: int64(len(data))}
+	}
+	cases := []struct {
+		name     string
+		messages []*agentv1.PutWorldSnapshotRequest
+		code     codes.Code
+	}{
+		{"missing header", []*agentv1.PutWorldSnapshotRequest{{Chunk: data}}, codes.InvalidArgument},
+		{"header in second message",
+			[]*agentv1.PutWorldSnapshotRequest{{Header: good()}, {Header: good(), Chunk: data}}, codes.InvalidArgument},
+		{"wrong digest", []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+			WorkloadName: "survival", Sha256: sha256Hex([]byte("other")), SizeBytes: int64(len(data)),
+		}}, {Chunk: data}}, codes.InvalidArgument},
+		{"size mismatch", []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+			WorkloadName: "survival", Sha256: digest, SizeBytes: int64(len(data) + 3),
+		}}, {Chunk: data}}, codes.InvalidArgument},
+		{"short data", []*agentv1.PutWorldSnapshotRequest{{Header: good()}, {Chunk: data[:2]}}, codes.InvalidArgument},
+		{"invalid workload name", []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+			WorkloadName: "Bad_Name", Sha256: digest, SizeBytes: int64(len(data)),
+		}}, {Chunk: data}}, codes.InvalidArgument},
+		{"invalid digest", []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+			WorkloadName: "survival", Sha256: "abc", SizeBytes: int64(len(data)),
+		}}, {Chunk: data}}, codes.InvalidArgument},
+		{"no messages", nil, codes.InvalidArgument},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := uploadSnapshot(t, client, tc.messages)
+			if status.Code(err) != tc.code {
+				t.Fatalf("error = %v, want code %s", err, tc.code)
+			}
+		})
+	}
+	snapshots, err := f.client.List(t.Context(), v1.KindWorldSnapshot, resource.ListOptions{})
+	if err != nil {
+		t.Fatalf("list snapshots: %v", err)
+	}
+	if len(snapshots) != 0 {
+		t.Fatalf("rejected uploads created %d snapshots", len(snapshots))
+	}
+	entries, err := os.ReadDir(f.worlds.Dir())
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("rejected uploads left %d blobs", len(entries))
+	}
+}
+
+func TestDownloadSnapshotErrors(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+
+	stream, err := client.GetWorldSnapshot(t.Context(), &agentv1.GetWorldSnapshotRequest{Name: "missing"})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("unknown snapshot error = %v, want NotFound", err)
+	}
+
+	snapshot := &v1.WorldSnapshot{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorldSnapshot}}
+	snapshot.ObjectMeta.Name = "missing-payload"
+	snapshot.Spec = v1.WorldSnapshotSpec{
+		WorkloadName: "survival",
+		SHA256:       sha256Hex([]byte("never-uploaded")),
+		SizeBytes:    14,
+	}
+	if _, err := f.client.Create(t.Context(), snapshot); err != nil {
+		t.Fatalf("create snapshot metadata: %v", err)
+	}
+	stream, err = client.GetWorldSnapshot(t.Context(), &agentv1.GetWorldSnapshotRequest{Name: "missing-payload"})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("missing payload error = %v, want FailedPrecondition", err)
+	}
+}

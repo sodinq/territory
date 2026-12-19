@@ -59,6 +59,12 @@ Setting none of `ca_cert`/`cert`/`key` connects to etcd without TLS.
 | `rate_limit.join_requests_per_second` | number | API rate | Separate bucket for `/bootstrap/join`, keyed by source address. |
 | `rate_limit.join_burst` | number | API burst | Burst for the join bucket. |
 
+## `worlds`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `dir` | string | `/var/lib/territory/worlds` (dev: temp dir) | Control-plane directory holding world snapshot archives, content-addressed by SHA-256. Agents transfer snapshots through the control plane; with several control-plane replicas this must be shared storage visible to all of them. |
+
 ## `audit`
 
 | Field | Type | Default | Meaning |

@@ -223,6 +223,20 @@ func goldenObjects() map[string]Object {
 				Detail:    "/apis/io.github.sodinq.territory/v1/workloads",
 			},
 		},
+		"worldsnapshot": &WorldSnapshot{
+			TypeMeta:   TypeMeta{APIVersion: GroupVersion, Kind: KindWorldSnapshot},
+			ObjectMeta: goldenMeta("survival-0-20261218t100000z-abc1"),
+			Spec: WorldSnapshotSpec{
+				WorkloadName: "survival",
+				Ordinal:      0,
+				SHA256:       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				SizeBytes:    44040192,
+				Format:       "tar.gz",
+				SourceNode:   "node-01",
+				Runtime:      "minecraft.paper",
+				Reason:       "manual",
+			},
+		},
 		"event": &Event{
 			TypeMeta:       TypeMeta{APIVersion: GroupVersion, Kind: KindEvent},
 			ObjectMeta:     goldenMeta("survival.0001"),
@@ -247,6 +261,7 @@ func goldenZeroObjects() map[string]Object {
 		"bootstraptoken":     &BootstrapToken{},
 		"resourcedefinition": &ResourceDefinition{},
 		"event":              &Event{},
+		"worldsnapshot":      &WorldSnapshot{},
 		"role":               &Role{},
 		"auditrecord":        &AuditRecord{},
 	}

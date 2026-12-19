@@ -21,8 +21,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_Register_FullMethodName = "/territory.agent.v1.AgentService/Register"
-	AgentService_Connect_FullMethodName  = "/territory.agent.v1.AgentService/Connect"
+	AgentService_Register_FullMethodName         = "/territory.agent.v1.AgentService/Register"
+	AgentService_Connect_FullMethodName          = "/territory.agent.v1.AgentService/Connect"
+	AgentService_PutWorldSnapshot_FullMethodName = "/territory.agent.v1.AgentService/PutWorldSnapshot"
+	AgentService_GetWorldSnapshot_FullMethodName = "/territory.agent.v1.AgentService/GetWorldSnapshot"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -32,6 +34,8 @@ type AgentServiceClient interface {
 	// It is called once per agent start, before Connect.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlPlaneMessage], error)
+	PutWorldSnapshot(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PutWorldSnapshotRequest, PutWorldSnapshotResponse], error)
+	GetWorldSnapshot(ctx context.Context, in *GetWorldSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetWorldSnapshotChunk], error)
 }
 
 type agentServiceClient struct {
@@ -65,6 +69,38 @@ func (c *agentServiceClient) Connect(ctx context.Context, opts ...grpc.CallOptio
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_ConnectClient = grpc.BidiStreamingClient[AgentMessage, ControlPlaneMessage]
 
+func (c *agentServiceClient) PutWorldSnapshot(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PutWorldSnapshotRequest, PutWorldSnapshotResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_PutWorldSnapshot_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[PutWorldSnapshotRequest, PutWorldSnapshotResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_PutWorldSnapshotClient = grpc.ClientStreamingClient[PutWorldSnapshotRequest, PutWorldSnapshotResponse]
+
+func (c *agentServiceClient) GetWorldSnapshot(ctx context.Context, in *GetWorldSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetWorldSnapshotChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[2], AgentService_GetWorldSnapshot_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[GetWorldSnapshotRequest, GetWorldSnapshotChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetWorldSnapshotClient = grpc.ServerStreamingClient[GetWorldSnapshotChunk]
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -72,6 +108,8 @@ type AgentServiceServer interface {
 	// It is called once per agent start, before Connect.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControlPlaneMessage]) error
+	PutWorldSnapshot(grpc.ClientStreamingServer[PutWorldSnapshotRequest, PutWorldSnapshotResponse]) error
+	GetWorldSnapshot(*GetWorldSnapshotRequest, grpc.ServerStreamingServer[GetWorldSnapshotChunk]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -87,6 +125,12 @@ func (UnimplementedAgentServiceServer) Register(context.Context, *RegisterReques
 }
 func (UnimplementedAgentServiceServer) Connect(grpc.BidiStreamingServer[AgentMessage, ControlPlaneMessage]) error {
 	return status.Error(codes.Unimplemented, "method Connect not implemented")
+}
+func (UnimplementedAgentServiceServer) PutWorldSnapshot(grpc.ClientStreamingServer[PutWorldSnapshotRequest, PutWorldSnapshotResponse]) error {
+	return status.Error(codes.Unimplemented, "method PutWorldSnapshot not implemented")
+}
+func (UnimplementedAgentServiceServer) GetWorldSnapshot(*GetWorldSnapshotRequest, grpc.ServerStreamingServer[GetWorldSnapshotChunk]) error {
+	return status.Error(codes.Unimplemented, "method GetWorldSnapshot not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -134,6 +178,24 @@ func _AgentService_Connect_Handler(srv interface{}, stream grpc.ServerStream) er
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_ConnectServer = grpc.BidiStreamingServer[AgentMessage, ControlPlaneMessage]
 
+func _AgentService_PutWorldSnapshot_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AgentServiceServer).PutWorldSnapshot(&grpc.GenericServerStream[PutWorldSnapshotRequest, PutWorldSnapshotResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_PutWorldSnapshotServer = grpc.ClientStreamingServer[PutWorldSnapshotRequest, PutWorldSnapshotResponse]
+
+func _AgentService_GetWorldSnapshot_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetWorldSnapshotRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).GetWorldSnapshot(m, &grpc.GenericServerStream[GetWorldSnapshotRequest, GetWorldSnapshotChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetWorldSnapshotServer = grpc.ServerStreamingServer[GetWorldSnapshotChunk]
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -152,6 +214,16 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _AgentService_Connect_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "PutWorldSnapshot",
+			Handler:       _AgentService_PutWorldSnapshot_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "GetWorldSnapshot",
+			Handler:       _AgentService_GetWorldSnapshot_Handler,
+			ServerStreams: true,
 		},
 	},
 	Metadata: "territory/agent/v1/agent.proto",

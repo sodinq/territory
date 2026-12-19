@@ -247,3 +247,30 @@ func ruleGrantsWrite(rule RoleRule) bool {
 	}
 	return false
 }
+
+var hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func (s *WorldSnapshot) Validate() error {
+	if err := ValidateObjectMeta(&s.ObjectMeta); err != nil {
+		return err
+	}
+	if err := ValidateName(s.Spec.WorkloadName); err != nil {
+		return fmt.Errorf("spec.workloadName: %w", err)
+	}
+	if s.Spec.Ordinal < 0 {
+		return fmt.Errorf("spec.ordinal must be >= 0")
+	}
+	if !hexDigest.MatchString(s.Spec.SHA256) {
+		return fmt.Errorf("spec.sha256 must be 64 lowercase hex characters")
+	}
+	if s.Spec.SizeBytes <= 0 {
+		return fmt.Errorf("spec.sizeBytes must be > 0")
+	}
+	if len(s.Spec.Format) > 32 || strings.ContainsAny(s.Spec.Format, "/\\") {
+		return fmt.Errorf("spec.format %q is not a simple format name", s.Spec.Format)
+	}
+	if len(s.Spec.Reason) > 64 {
+		return fmt.Errorf("spec.reason is longer than 64 characters")
+	}
+	return nil
+}

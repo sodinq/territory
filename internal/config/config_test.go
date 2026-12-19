@@ -195,3 +195,25 @@ func TestExtensionsRunAsConfig(t *testing.T) {
 		t.Fatalf("extensions = %+v", cfg.Cluster.Extensions)
 	}
 }
+
+func TestWorldsConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cluster.hcl")
+	src := "cluster \"c\" {\n  worlds {\n    dir = \"/var/lib/territory/worlds\"\n  }\n}\n"
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Cluster.WorldsDir(); got != "/var/lib/territory/worlds" {
+		t.Fatalf("WorldsDir = %q", got)
+	}
+	if def := Default(); def.Cluster.WorldsDir() == "" {
+		t.Fatal("Default config has no worlds dir")
+	}
+	if got := (&ClusterBlock{}).WorldsDir(); got != "" {
+		t.Fatalf("empty cluster WorldsDir = %q", got)
+	}
+}

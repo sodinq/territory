@@ -23,6 +23,18 @@ type ClusterBlock struct {
 	Extensions   *ExtensionsBlock   `hcl:"extensions,block"`
 	Defaults     *DefaultsBlock     `hcl:"defaults,block"`
 	Audit        *AuditBlock        `hcl:"audit,block"`
+	Worlds       *WorldsBlock       `hcl:"worlds,block"`
+}
+
+type WorldsBlock struct {
+	Dir string `hcl:"dir,optional"`
+}
+
+func (c *ClusterBlock) WorldsDir() string {
+	if c == nil || c.Worlds == nil {
+		return ""
+	}
+	return c.Worlds.Dir
 }
 
 type AuditBlock struct {
@@ -121,6 +133,7 @@ func Default() *Cluster {
 			DataDir:       "./.territory/etcd",
 		},
 		Server: &ServerBlock{Listen: "127.0.0.1:9443"},
+		Worlds: &WorldsBlock{Dir: "/var/lib/territory/worlds"},
 	}}
 }
 

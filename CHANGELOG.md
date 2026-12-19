@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased - 1.2.0
+
+**Added**
+
+- World snapshot store and transfer foundation: `WorldSnapshot` v1 kind
+  (`worldsnapshots`, cluster-scoped, no status subresource; golden snapshots
+  updated), content-addressed control-plane world store (`worlds { dir }`,
+  `--worlds-dir`; atomic temp+fsync+rename, streaming SHA-256/size verify,
+  dedupe, permission 0600), and `AgentService.PutWorldSnapshot` /
+  `GetWorldSnapshot` chunked mTLS RPCs with node-certificate identity,
+  metadata created only after a verified upload, audit record (`snapshot`)
+  and HTTP writes refused (`405`). This makes snapshots portable across nodes
+  through the control plane without shared agent storage or inbound agent
+  ports.
+
 ## v1.1.0 - 2026-12-19
 
 The fleet release: proxies route across nodes, rollouts and drains move

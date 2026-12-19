@@ -1,5 +1,4 @@
-// Package proxygroup turns a ProxyGroup into member Workloads and a Velocity
-// proxy whose backends follow member allocation endpoints and readiness.
+// Package proxygroup reconciles ProxyGroups into Workloads and a readiness-gated Velocity proxy.
 package proxygroup
 
 import (

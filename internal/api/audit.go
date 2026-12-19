@@ -164,6 +164,15 @@ func (s *Server) refuseAuditWrite(w http.ResponseWriter, info registry.Kind) boo
 	return true
 }
 
+func (s *Server) refuseSnapshotWrite(w http.ResponseWriter, info registry.Kind) bool {
+	if info.Kind != v1.KindWorldSnapshot {
+		return false
+	}
+	writeError(w, newError(http.StatusMethodNotAllowed, reasonMethodNotAllow,
+		"world snapshots are written by the agent snapshot protocol, not over HTTP", nil))
+	return true
+}
+
 type auditFilter struct {
 	user  string
 	kind  string

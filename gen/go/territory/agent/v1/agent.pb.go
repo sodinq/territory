@@ -1204,6 +1204,306 @@ func (x *Ping) GetNonce() int64 {
 	return 0
 }
 
+type WorldSnapshotHeader struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkloadName  string                 `protobuf:"bytes,1,opt,name=workload_name,json=workloadName,proto3" json:"workload_name,omitempty"`
+	Ordinal       int32                  `protobuf:"varint,2,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	Runtime       string                 `protobuf:"bytes,6,opt,name=runtime,proto3" json:"runtime,omitempty"`
+	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorldSnapshotHeader) Reset() {
+	*x = WorldSnapshotHeader{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorldSnapshotHeader) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorldSnapshotHeader) ProtoMessage() {}
+
+func (x *WorldSnapshotHeader) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorldSnapshotHeader.ProtoReflect.Descriptor instead.
+func (*WorldSnapshotHeader) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *WorldSnapshotHeader) GetWorkloadName() string {
+	if x != nil {
+		return x.WorkloadName
+	}
+	return ""
+}
+
+func (x *WorldSnapshotHeader) GetOrdinal() int32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *WorldSnapshotHeader) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *WorldSnapshotHeader) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *WorldSnapshotHeader) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+func (x *WorldSnapshotHeader) GetRuntime() string {
+	if x != nil {
+		return x.Runtime
+	}
+	return ""
+}
+
+func (x *WorldSnapshotHeader) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type PutWorldSnapshotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Header        *WorldSnapshotHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	Chunk         []byte                 `protobuf:"bytes,2,opt,name=chunk,proto3" json:"chunk,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutWorldSnapshotRequest) Reset() {
+	*x = PutWorldSnapshotRequest{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutWorldSnapshotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutWorldSnapshotRequest) ProtoMessage() {}
+
+func (x *PutWorldSnapshotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutWorldSnapshotRequest.ProtoReflect.Descriptor instead.
+func (*PutWorldSnapshotRequest) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PutWorldSnapshotRequest) GetHeader() *WorldSnapshotHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *PutWorldSnapshotRequest) GetChunk() []byte {
+	if x != nil {
+		return x.Chunk
+	}
+	return nil
+}
+
+type PutWorldSnapshotResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Deduplicated  bool                   `protobuf:"varint,4,opt,name=deduplicated,proto3" json:"deduplicated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PutWorldSnapshotResponse) Reset() {
+	*x = PutWorldSnapshotResponse{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PutWorldSnapshotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PutWorldSnapshotResponse) ProtoMessage() {}
+
+func (x *PutWorldSnapshotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PutWorldSnapshotResponse.ProtoReflect.Descriptor instead.
+func (*PutWorldSnapshotResponse) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PutWorldSnapshotResponse) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PutWorldSnapshotResponse) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *PutWorldSnapshotResponse) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *PutWorldSnapshotResponse) GetDeduplicated() bool {
+	if x != nil {
+		return x.Deduplicated
+	}
+	return false
+}
+
+type GetWorldSnapshotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorldSnapshotRequest) Reset() {
+	*x = GetWorldSnapshotRequest{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorldSnapshotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorldSnapshotRequest) ProtoMessage() {}
+
+func (x *GetWorldSnapshotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorldSnapshotRequest.ProtoReflect.Descriptor instead.
+func (*GetWorldSnapshotRequest) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetWorldSnapshotRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type GetWorldSnapshotChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Chunk         []byte                 `protobuf:"bytes,1,opt,name=chunk,proto3" json:"chunk,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWorldSnapshotChunk) Reset() {
+	*x = GetWorldSnapshotChunk{}
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWorldSnapshotChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWorldSnapshotChunk) ProtoMessage() {}
+
+func (x *GetWorldSnapshotChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_agent_v1_agent_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWorldSnapshotChunk.ProtoReflect.Descriptor instead.
+func (*GetWorldSnapshotChunk) Descriptor() ([]byte, []int) {
+	return file_territory_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetWorldSnapshotChunk) GetChunk() []byte {
+	if x != nil {
+		return x.Chunk
+	}
+	return nil
+}
+
 var File_territory_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_territory_agent_v1_agent_proto_rawDesc = "" +
@@ -1312,10 +1612,34 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1c\n" +
 	"\x04Ping\x12\x14\n" +
-	"\x05nonce\x18\x01 \x01(\x03R\x05nonce2\xbf\x01\n" +
+	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\"\xd5\x01\n" +
+	"\x13WorldSnapshotHeader\x12#\n" +
+	"\rworkload_name\x18\x01 \x01(\tR\fworkloadName\x12\x18\n" +
+	"\aordinal\x18\x02 \x01(\x05R\aordinal\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x16\n" +
+	"\x06format\x18\x05 \x01(\tR\x06format\x12\x18\n" +
+	"\aruntime\x18\x06 \x01(\tR\aruntime\x12\x16\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\"p\n" +
+	"\x17PutWorldSnapshotRequest\x12?\n" +
+	"\x06header\x18\x01 \x01(\v2'.territory.agent.v1.WorldSnapshotHeaderR\x06header\x12\x14\n" +
+	"\x05chunk\x18\x02 \x01(\fR\x05chunk\"\x89\x01\n" +
+	"\x18PutWorldSnapshotResponse\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\x12\"\n" +
+	"\fdeduplicated\x18\x04 \x01(\bR\fdeduplicated\"-\n" +
+	"\x17GetWorldSnapshotRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"-\n" +
+	"\x15GetWorldSnapshotChunk\x12\x14\n" +
+	"\x05chunk\x18\x01 \x01(\fR\x05chunk2\x9e\x03\n" +
 	"\fAgentService\x12U\n" +
 	"\bRegister\x12#.territory.agent.v1.RegisterRequest\x1a$.territory.agent.v1.RegisterResponse\x12X\n" +
-	"\aConnect\x12 .territory.agent.v1.AgentMessage\x1a'.territory.agent.v1.ControlPlaneMessage(\x010\x01B?Z=github.com/sodinq/territory/gen/go/territory/agent/v1;agentv1b\x06proto3"
+	"\aConnect\x12 .territory.agent.v1.AgentMessage\x1a'.territory.agent.v1.ControlPlaneMessage(\x010\x01\x12o\n" +
+	"\x10PutWorldSnapshot\x12+.territory.agent.v1.PutWorldSnapshotRequest\x1a,.territory.agent.v1.PutWorldSnapshotResponse(\x01\x12l\n" +
+	"\x10GetWorldSnapshot\x12+.territory.agent.v1.GetWorldSnapshotRequest\x1a).territory.agent.v1.GetWorldSnapshotChunk0\x01B?Z=github.com/sodinq/territory/gen/go/territory/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_territory_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -1329,28 +1653,33 @@ func file_territory_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_territory_agent_v1_agent_proto_rawDescData
 }
 
-var file_territory_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_territory_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_territory_agent_v1_agent_proto_goTypes = []any{
-	(*RegisterRequest)(nil),     // 0: territory.agent.v1.RegisterRequest
-	(*Capacity)(nil),            // 1: territory.agent.v1.Capacity
-	(*RegisterResponse)(nil),    // 2: territory.agent.v1.RegisterResponse
-	(*AgentMessage)(nil),        // 3: territory.agent.v1.AgentMessage
-	(*Heartbeat)(nil),           // 4: territory.agent.v1.Heartbeat
-	(*StatusReport)(nil),        // 5: territory.agent.v1.StatusReport
-	(*AllocationStatus)(nil),    // 6: territory.agent.v1.AllocationStatus
-	(*ExtensionStatus)(nil),     // 7: territory.agent.v1.ExtensionStatus
-	(*AllocationEvent)(nil),     // 8: territory.agent.v1.AllocationEvent
-	(*LogChunk)(nil),            // 9: territory.agent.v1.LogChunk
-	(*ControlPlaneMessage)(nil), // 10: territory.agent.v1.ControlPlaneMessage
-	(*AllocationUpdate)(nil),    // 11: territory.agent.v1.AllocationUpdate
-	(*AllocationDelete)(nil),    // 12: territory.agent.v1.AllocationDelete
-	(*NodeConfig)(nil),          // 13: territory.agent.v1.NodeConfig
-	(*Ping)(nil),                // 14: territory.agent.v1.Ping
-	nil,                         // 15: territory.agent.v1.RegisterRequest.LabelsEntry
-	nil,                         // 16: territory.agent.v1.NodeConfig.LabelsEntry
+	(*RegisterRequest)(nil),          // 0: territory.agent.v1.RegisterRequest
+	(*Capacity)(nil),                 // 1: territory.agent.v1.Capacity
+	(*RegisterResponse)(nil),         // 2: territory.agent.v1.RegisterResponse
+	(*AgentMessage)(nil),             // 3: territory.agent.v1.AgentMessage
+	(*Heartbeat)(nil),                // 4: territory.agent.v1.Heartbeat
+	(*StatusReport)(nil),             // 5: territory.agent.v1.StatusReport
+	(*AllocationStatus)(nil),         // 6: territory.agent.v1.AllocationStatus
+	(*ExtensionStatus)(nil),          // 7: territory.agent.v1.ExtensionStatus
+	(*AllocationEvent)(nil),          // 8: territory.agent.v1.AllocationEvent
+	(*LogChunk)(nil),                 // 9: territory.agent.v1.LogChunk
+	(*ControlPlaneMessage)(nil),      // 10: territory.agent.v1.ControlPlaneMessage
+	(*AllocationUpdate)(nil),         // 11: territory.agent.v1.AllocationUpdate
+	(*AllocationDelete)(nil),         // 12: territory.agent.v1.AllocationDelete
+	(*NodeConfig)(nil),               // 13: territory.agent.v1.NodeConfig
+	(*Ping)(nil),                     // 14: territory.agent.v1.Ping
+	(*WorldSnapshotHeader)(nil),      // 15: territory.agent.v1.WorldSnapshotHeader
+	(*PutWorldSnapshotRequest)(nil),  // 16: territory.agent.v1.PutWorldSnapshotRequest
+	(*PutWorldSnapshotResponse)(nil), // 17: territory.agent.v1.PutWorldSnapshotResponse
+	(*GetWorldSnapshotRequest)(nil),  // 18: territory.agent.v1.GetWorldSnapshotRequest
+	(*GetWorldSnapshotChunk)(nil),    // 19: territory.agent.v1.GetWorldSnapshotChunk
+	nil,                              // 20: territory.agent.v1.RegisterRequest.LabelsEntry
+	nil,                              // 21: territory.agent.v1.NodeConfig.LabelsEntry
 }
 var file_territory_agent_v1_agent_proto_depIdxs = []int32{
-	15, // 0: territory.agent.v1.RegisterRequest.labels:type_name -> territory.agent.v1.RegisterRequest.LabelsEntry
+	20, // 0: territory.agent.v1.RegisterRequest.labels:type_name -> territory.agent.v1.RegisterRequest.LabelsEntry
 	1,  // 1: territory.agent.v1.RegisterRequest.capacity:type_name -> territory.agent.v1.Capacity
 	4,  // 2: territory.agent.v1.AgentMessage.heartbeat:type_name -> territory.agent.v1.Heartbeat
 	5,  // 3: territory.agent.v1.AgentMessage.status:type_name -> territory.agent.v1.StatusReport
@@ -1363,16 +1692,21 @@ var file_territory_agent_v1_agent_proto_depIdxs = []int32{
 	12, // 10: territory.agent.v1.ControlPlaneMessage.allocation_delete:type_name -> territory.agent.v1.AllocationDelete
 	13, // 11: territory.agent.v1.ControlPlaneMessage.node_config:type_name -> territory.agent.v1.NodeConfig
 	14, // 12: territory.agent.v1.ControlPlaneMessage.ping:type_name -> territory.agent.v1.Ping
-	16, // 13: territory.agent.v1.NodeConfig.labels:type_name -> territory.agent.v1.NodeConfig.LabelsEntry
-	0,  // 14: territory.agent.v1.AgentService.Register:input_type -> territory.agent.v1.RegisterRequest
-	3,  // 15: territory.agent.v1.AgentService.Connect:input_type -> territory.agent.v1.AgentMessage
-	2,  // 16: territory.agent.v1.AgentService.Register:output_type -> territory.agent.v1.RegisterResponse
-	10, // 17: territory.agent.v1.AgentService.Connect:output_type -> territory.agent.v1.ControlPlaneMessage
-	16, // [16:18] is the sub-list for method output_type
-	14, // [14:16] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	21, // 13: territory.agent.v1.NodeConfig.labels:type_name -> territory.agent.v1.NodeConfig.LabelsEntry
+	15, // 14: territory.agent.v1.PutWorldSnapshotRequest.header:type_name -> territory.agent.v1.WorldSnapshotHeader
+	0,  // 15: territory.agent.v1.AgentService.Register:input_type -> territory.agent.v1.RegisterRequest
+	3,  // 16: territory.agent.v1.AgentService.Connect:input_type -> territory.agent.v1.AgentMessage
+	16, // 17: territory.agent.v1.AgentService.PutWorldSnapshot:input_type -> territory.agent.v1.PutWorldSnapshotRequest
+	18, // 18: territory.agent.v1.AgentService.GetWorldSnapshot:input_type -> territory.agent.v1.GetWorldSnapshotRequest
+	2,  // 19: territory.agent.v1.AgentService.Register:output_type -> territory.agent.v1.RegisterResponse
+	10, // 20: territory.agent.v1.AgentService.Connect:output_type -> territory.agent.v1.ControlPlaneMessage
+	17, // 21: territory.agent.v1.AgentService.PutWorldSnapshot:output_type -> territory.agent.v1.PutWorldSnapshotResponse
+	19, // 22: territory.agent.v1.AgentService.GetWorldSnapshot:output_type -> territory.agent.v1.GetWorldSnapshotChunk
+	19, // [19:23] is the sub-list for method output_type
+	15, // [15:19] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_territory_agent_v1_agent_proto_init() }
@@ -1400,7 +1734,7 @@ func file_territory_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_territory_agent_v1_agent_proto_rawDesc), len(file_territory_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

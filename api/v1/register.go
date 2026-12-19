@@ -21,6 +21,7 @@ const (
 	KindEvent              = "Event"
 	KindRole               = "Role"
 	KindAuditRecord        = "AuditRecord"
+	KindWorldSnapshot      = "WorldSnapshot"
 )
 
 type Scope string
@@ -122,6 +123,16 @@ var kinds = map[string]KindInfo{
 		NewObject:         func() Object { return &AuditRecord{} },
 		NewList:           func() ListObject { return &AuditRecordList{} },
 	},
+	KindWorldSnapshot: {
+		Kind:              KindWorldSnapshot,
+		Plural:            "worldsnapshots",
+		Singular:          "worldsnapshot",
+		ShortNames:        []string{"ws"},
+		Scope:             ScopeCluster,
+		StatusSubresource: false,
+		NewObject:         func() Object { return &WorldSnapshot{} },
+		NewList:           func() ListObject { return &WorldSnapshotList{} },
+	},
 	KindResourceDefinition: {
 		Kind:              KindResourceDefinition,
 		Plural:            "resourcedefinitions",
@@ -144,6 +155,7 @@ var kindOrder = []string{
 	KindEvent,
 	KindRole,
 	KindAuditRecord,
+	KindWorldSnapshot,
 }
 
 func Kinds() []KindInfo {

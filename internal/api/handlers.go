@@ -289,7 +289,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.refuseAuditWrite(w, info) {
+	if s.refuseAuditWrite(w, info) || s.refuseSnapshotWrite(w, info) {
 		return
 	}
 	obj, ok := s.decodeBody(w, r, info)
@@ -316,7 +316,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.refuseAuditWrite(w, info) {
+	if s.refuseAuditWrite(w, info) || s.refuseSnapshotWrite(w, info) {
 		return
 	}
 	obj, ok := s.decodeBody(w, r, info)
@@ -360,7 +360,7 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.refuseAuditWrite(w, info) {
+	if s.refuseAuditWrite(w, info) || s.refuseSnapshotWrite(w, info) {
 		return
 	}
 	if !info.StatusSubresource {
@@ -393,7 +393,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.refuseAuditWrite(w, info) {
+	if s.refuseAuditWrite(w, info) || s.refuseSnapshotWrite(w, info) {
 		return
 	}
 	name := r.PathValue("name")
