@@ -27,6 +27,27 @@ type ClusterBlock struct {
 	Agent        *AgentBlock        `hcl:"agent,block"`
 	Extensions   *ExtensionsBlock   `hcl:"extensions,block"`
 	Defaults     *DefaultsBlock     `hcl:"defaults,block"`
+	Audit        *AuditBlock        `hcl:"audit,block"`
+}
+
+type AuditBlock struct {
+	Retention string `hcl:"retention,optional"`
+}
+
+// AuditRetention returns how long AuditRecords are kept. The default is 168h
+// (one week); "0s" disables pruning so records are kept forever.
+func (c *ClusterBlock) AuditRetention() (time.Duration, error) {
+	if c == nil || c.Audit == nil || c.Audit.Retention == "" {
+		return 168 * time.Hour, nil
+	}
+	duration, err := time.ParseDuration(c.Audit.Retention)
+	if err != nil {
+		return 0, fmt.Errorf("audit.retention %q must be a duration like 168h: %w", c.Audit.Retention, err)
+	}
+	if duration < 0 {
+		return 0, fmt.Errorf("audit.retention %q must not be negative", c.Audit.Retention)
+	}
+	return duration, nil
 }
 
 type ExtensionsBlock struct {
@@ -58,11 +79,19 @@ type StorageBlock struct {
 }
 
 type ServerBlock struct {
-	Listen                   string `hcl:"listen,optional"`
-	TLSCert                  string `hcl:"tls_cert,optional"`
-	TLSKey                   string `hcl:"tls_key,optional"`
-	ClientCA                 string `hcl:"client_ca,optional"`
-	ReadHeaderTimeoutSeconds *int   `hcl:"read_header_timeout_seconds,optional"`
+	Listen                   string          `hcl:"listen,optional"`
+	TLSCert                  string          `hcl:"tls_cert,optional"`
+	TLSKey                   string          `hcl:"tls_key,optional"`
+	ClientCA                 string          `hcl:"client_ca,optional"`
+	ReadHeaderTimeoutSeconds *int            `hcl:"read_header_timeout_seconds,optional"`
+	RateLimit                *RateLimitBlock `hcl:"rate_limit,block"`
+}
+
+type RateLimitBlock struct {
+	RequestsPerSecond     float64 `hcl:"requests_per_second,optional"`
+	Burst                 int     `hcl:"burst,optional"`
+	JoinRequestsPerSecond float64 `hcl:"join_requests_per_second,optional"`
+	JoinBurst             int     `hcl:"join_burst,optional"`
 }
 
 type AgentBlock struct {
@@ -126,6 +155,20 @@ func (c *Cluster) Validate() error {
 		if cfg.Listen != "" && !hasCert && !isLoopbackListen(cfg.Listen) {
 			return fmt.Errorf("cluster %q: server %q needs tls_cert and tls_key unless it only listens on loopback", name, cfg.Listen)
 		}
+		if rl := cfg.RateLimit; rl != nil {
+			if rl.RequestsPerSecond <= 0 {
+				return fmt.Errorf("cluster %q: server.rate_limit.requests_per_second must be > 0", name)
+			}
+			if rl.Burst <= 0 {
+				return fmt.Errorf("cluster %q: server.rate_limit.burst must be > 0", name)
+			}
+			if rl.JoinRequestsPerSecond < 0 || rl.JoinBurst < 0 {
+				return fmt.Errorf("cluster %q: server.rate_limit join values must not be negative", name)
+			}
+		}
+	}
+	if _, err := c.Cluster.AuditRetention(); err != nil {
+		return fmt.Errorf("cluster %q: %w", name, err)
 	}
 	if c.Cluster.Agent != nil {
 		lease := c.Cluster.Agent.LeaseDurationSeconds

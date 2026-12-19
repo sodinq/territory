@@ -22,6 +22,7 @@ import (
 
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/audit"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
@@ -37,6 +38,8 @@ type Options struct {
 	LeaseDuration time.Duration
 	// Events, when set, records registration and allocation phase changes.
 	Events *events.Recorder
+	// Audit, when set, records agent-driven allocation mutations.
+	Audit *audit.Recorder
 }
 
 type Service struct {
@@ -392,8 +395,18 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 				s.opts.Events.Normal(ctx, "agent-session", allocation, string(allocation.Status.Phase), allocation.Status.AgentMessage)
 			}
 		}
-		if _, err := s.opts.Resources.UpdateStatus(ctx, allocation, snapshot.StatusRevision); err != nil && !errors.Is(err, storage.ErrNotFound) {
+		_, err = s.opts.Resources.UpdateStatus(ctx, allocation, snapshot.StatusRevision)
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			s.log.Warn("write allocation status", zap.String("allocation", allocation.Name), zap.Error(err))
+			if s.opts.Audit != nil {
+				s.opts.Audit.Record(audit.NewRecord(s.opts.Now(), "system:node:"+nodeName, "update-status", v1.KindAllocation,
+					allocation.Name, 500, nodeName, "", "agent status write failed: "+err.Error()))
+			}
+			continue
+		}
+		if err == nil && s.opts.Audit != nil {
+			s.opts.Audit.Record(audit.NewRecord(s.opts.Now(), "system:node:"+nodeName, "update-status", v1.KindAllocation,
+				allocation.Name, 200, nodeName, "", "phase "+string(allocation.Status.Phase)))
 		}
 	}
 }

@@ -1,0 +1,32 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "AuditRecord",
+  "metadata": {
+    "name": "1766059200000000000-0a1b2c3d",
+    "uid": "uid-1766059200000000000-0a1b2c3d",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "time": "2026-12-18T10:00:00Z",
+    "user": "system:node:ops-box",
+    "verb": "create",
+    "kind": "Workload",
+    "name": "survival",
+    "outcome": "Success",
+    "code": 201,
+    "source": "10.0.0.5",
+    "requestId": "0a1b2c3d",
+    "detail": "/apis/io.github.sodinq.territory/v1/workloads"
+  }
+}

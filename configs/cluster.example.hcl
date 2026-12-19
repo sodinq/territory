@@ -32,6 +32,12 @@ cluster "prod" {
     # key     = "/etc/territory/pki/etcd-client.key"
   }
 
+  # Audit trail retention (T05). Every mutation writes an AuditRecord;
+  # these are pruned once older than this window. "0s" keeps them forever.
+  audit {
+    retention = "168h"
+  }
+
   server {
     listen = ":9443"
 
@@ -42,6 +48,15 @@ cluster "prod" {
     client_ca = "/etc/territory/pki/ca.crt"
 
     read_header_timeout_seconds = 10
+
+    # Per-identity API rate limit and a separate join bucket. Omit the
+    # block to disable limiting.
+    rate_limit {
+      requests_per_second      = 50
+      burst                    = 100
+      join_requests_per_second = 2
+      join_burst               = 5
+    }
   }
 
   # Node defaults, applied by `trctl join` and by a bare territory-agent.

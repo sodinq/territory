@@ -27,6 +27,7 @@ func testServer(t *testing.T) (*Server, *resource.Client) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	t.Cleanup(server.Audit().Close)
 	return server, client
 }
 

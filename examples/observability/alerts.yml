@@ -59,3 +59,23 @@ groups:
           summary: "territory API server is returning 5xx"
           description: "More than 0.5 server errors per second for 10 minutes."
           runbook_url: "docs/operations.md#api-errors"
+
+      - alert: TerritoryAuditDropped
+        expr: increase(territory_apiserver_audit_dropped_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Audit records are being dropped"
+          description: "The audit queue was full or a write failed; the trail has gaps. Raise the queue/host capacity or reduce write spikes."
+          runbook_url: "docs/operations.md#audit-retention-and-drops"
+
+      - alert: TerritoryRateLimited
+        expr: sum by (endpoint) (rate(territory_apiserver_rate_limited_total[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API server is rejecting requests with 429 ({{ $labels.endpoint }})"
+          description: "More than one rate-limited request per second for 10 minutes on the {{ $labels.endpoint }} bucket; check the identity or raise server.rate_limit."
+          runbook_url: "docs/operations.md#rate-limiting"

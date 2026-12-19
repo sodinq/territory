@@ -2,7 +2,9 @@ package v1
 
 import (
 	"fmt"
+	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -133,4 +135,81 @@ func (a *Allocation) Validate() error {
 		return fmt.Errorf("spec.ordinal must be >= 0")
 	}
 	return nil
+}
+
+var roleVerbs = []string{"get", "list", "watch", "create", "update", "delete", "*"}
+
+var roleMutatingVerbs = []string{"create", "update", "delete", "*"}
+
+// ValidateRoleName checks a role name used in a Role object or on a
+// BootstrapToken. Role names become certificate organizations, so they must
+// be DNS labels and can never name the cluster-admin group.
+func ValidateRoleName(name string) error {
+	if err := ValidateName(name); err != nil {
+		return err
+	}
+	if name == "system:masters" || strings.HasPrefix(name, "system:") {
+		return fmt.Errorf("role name %q is reserved for built-in identities", name)
+	}
+	return nil
+}
+
+func (r *Role) Validate() error {
+	if err := ValidateObjectMeta(&r.ObjectMeta); err != nil {
+		return err
+	}
+	if err := ValidateRoleName(r.ObjectMeta.Name); err != nil {
+		return err
+	}
+	if len(r.Spec.Rules) == 0 {
+		return fmt.Errorf("spec.rules must declare at least one rule")
+	}
+	for i, rule := range r.Spec.Rules {
+		if len(rule.Verbs) == 0 {
+			return fmt.Errorf("spec.rules[%d].verbs must not be empty", i)
+		}
+		if len(rule.Kinds) == 0 {
+			return fmt.Errorf("spec.rules[%d].kinds must not be empty", i)
+		}
+		for _, verb := range rule.Verbs {
+			if !slices.Contains(roleVerbs, verb) {
+				return fmt.Errorf("spec.rules[%d].verbs: %q is not one of get, list, watch, create, update, delete, *", i, verb)
+			}
+		}
+		if ruleGrantsWrite(rule) {
+			for _, kind := range rule.Kinds {
+				switch kind {
+				case "*":
+					return fmt.Errorf("spec.rules[%d]: wildcard kind with write verbs is not allowed; list kinds explicitly", i)
+				case KindRole:
+					return fmt.Errorf("spec.rules[%d]: roles may not grant write access to Role objects", i)
+				case KindBootstrapToken:
+					return fmt.Errorf("spec.rules[%d]: roles may not grant write access to BootstrapToken objects; only cluster-admin certificates may issue credentials", i)
+				case KindAuditRecord:
+					return fmt.Errorf("spec.rules[%d]: audit records are append-only and cannot be written by a role", i)
+				}
+			}
+		}
+		if slices.Contains(rule.Kinds, "") {
+			return fmt.Errorf("spec.rules[%d].kinds must not contain an empty kind", i)
+		}
+		for _, pattern := range rule.Names {
+			if pattern == "" {
+				return fmt.Errorf("spec.rules[%d].names must not contain an empty pattern", i)
+			}
+			if _, err := path.Match(pattern, ""); err != nil {
+				return fmt.Errorf("spec.rules[%d].names: invalid pattern %q: %v", i, pattern, err)
+			}
+		}
+	}
+	return nil
+}
+
+func ruleGrantsWrite(rule RoleRule) bool {
+	for _, verb := range rule.Verbs {
+		if slices.Contains(roleMutatingVerbs, verb) {
+			return true
+		}
+	}
+	return false
 }

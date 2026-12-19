@@ -203,6 +203,30 @@ func goldenObjects() map[string]Object {
 				Conditions:         []Condition{{Type: "Established", Status: ConditionTrue, Reason: "SchemaValid", LastTransitionTime: goldenTime}},
 			},
 		},
+		"role": &Role{
+			TypeMeta:   TypeMeta{APIVersion: GroupVersion, Kind: KindRole},
+			ObjectMeta: goldenMeta("release-manager"),
+			Spec: RoleSpec{Rules: []RoleRule{
+				{Verbs: []string{"get", "list", "watch", "create", "update"}, Kinds: []string{KindWorkload, KindAllocation}, Names: []string{"survival*", "tennis*"}},
+				{Verbs: []string{"get", "list", "watch"}, Kinds: []string{KindNode}},
+			}},
+		},
+		"auditrecord": &AuditRecord{
+			TypeMeta:   TypeMeta{APIVersion: GroupVersion, Kind: KindAuditRecord},
+			ObjectMeta: goldenMeta("1766059200000000000-0a1b2c3d"),
+			Spec: AuditRecordSpec{
+				Time:      *goldenTime,
+				User:      "system:node:ops-box",
+				Verb:      "create",
+				Kind:      KindWorkload,
+				Name:      "survival",
+				Outcome:   AuditOutcomeSuccess,
+				Code:      201,
+				Source:    "10.0.0.5",
+				RequestID: "0a1b2c3d",
+				Detail:    "/apis/io.github.sodinq.territory/v1/workloads",
+			},
+		},
 		"event": &Event{
 			TypeMeta:       TypeMeta{APIVersion: GroupVersion, Kind: KindEvent},
 			ObjectMeta:     goldenMeta("survival.0001"),
@@ -218,6 +242,20 @@ func goldenObjects() map[string]Object {
 	}
 }
 
+func goldenZeroObjects() map[string]Object {
+	return map[string]Object{
+		"node":               &Node{},
+		"workload":           &Workload{},
+		"allocation":         &Allocation{},
+		"extension":          &Extension{},
+		"bootstraptoken":     &BootstrapToken{},
+		"resourcedefinition": &ResourceDefinition{},
+		"event":              &Event{},
+		"role":               &Role{},
+		"auditrecord":        &AuditRecord{},
+	}
+}
+
 func TestGoldenV1JSON(t *testing.T) {
 	dir := filepath.Join("testdata", "golden")
 	update := os.Getenv("UPDATE_GOLDEN") == "1"
@@ -227,37 +265,43 @@ func TestGoldenV1JSON(t *testing.T) {
 		}
 	}
 	objects := goldenObjects()
+	zeros := goldenZeroObjects()
+	writeGolden := func(t *testing.T, filename string, obj Object) {
+		t.Helper()
+		var buf bytes.Buffer
+		encoder := json.NewEncoder(&buf)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(obj); err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+		path := filepath.Join(dir, filename)
+		if update {
+			if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+				t.Fatalf("write golden: %v", err)
+			}
+			return
+		}
+		want, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read golden %s: %v (run with UPDATE_GOLDEN=1 to regenerate)", path, err)
+		}
+		if !bytes.Equal(buf.Bytes(), want) {
+			t.Fatalf("v1 JSON for %s changed:\n--- got ---\n%s\n--- want ---\n%s", filename, buf.String(), string(want))
+		}
+	}
 	for name, obj := range objects {
-		t.Run(name, func(t *testing.T) {
-			var buf bytes.Buffer
-			encoder := json.NewEncoder(&buf)
-			encoder.SetIndent("", "  ")
-			if err := encoder.Encode(obj); err != nil {
-				t.Fatalf("encode: %v", err)
-			}
-			path := filepath.Join(dir, name+".json")
-			if update {
-				if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-					t.Fatalf("write golden: %v", err)
-				}
-				return
-			}
-			want, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatalf("read golden %s: %v (run with UPDATE_GOLDEN=1 to regenerate)", path, err)
-			}
-			if !bytes.Equal(buf.Bytes(), want) {
-				t.Fatalf("v1 JSON for %s changed:\n--- got ---\n%s\n--- want ---\n%s", name, buf.String(), string(want))
-			}
-		})
+		t.Run(name, func(t *testing.T) { writeGolden(t, name+".json", obj) })
+	}
+	for name, obj := range zeros {
+		t.Run("zero-"+name, func(t *testing.T) { writeGolden(t, "zero-"+name+".json", obj) })
 	}
 	if !update {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatalf("read golden dir: %v", err)
 		}
-		if len(entries) != len(objects) {
-			t.Fatalf("golden dir has %d files, expected %d", len(entries), len(objects))
+		if len(entries) != len(objects)+len(zeros) {
+			t.Fatalf("golden dir has %d files, expected %d", len(entries), len(objects)+len(zeros))
 		}
 	}
 }

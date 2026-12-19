@@ -77,6 +77,8 @@ Table columns by kind:
 | BootstrapToken | `NAME USES EXPIRES REVOKED AGE` |
 | ResourceDefinition | `NAME KIND GROUP SCOPE PHASE` |
 | Event | `LAST SEEN TYPE REASON OBJECT MESSAGE COUNT` |
+| Role | `NAME RULES AGE` |
+| AuditRecord (`audit`) | `TIME USER VERB KIND NAME OUTCOME CODE SOURCE` |
 
 `READY` is `readyReplicas/replicas`. `CPU` and `MEMORY` are the node's
 allocated total, in cores and GiB. A missing value prints `-`.
@@ -166,7 +168,7 @@ line says why.
 ## `trctl token`
 
 ```
-trctl token create [--ttl <duration>] [--node-name <name>] [--labels k=v,...] [--usage join-agent]
+trctl token create [--ttl <duration>] [--node-name <name>] [--role <name>] [--labels k=v,...] [--usage join-agent]
 trctl token list
 trctl token revoke <name>
 ```
@@ -180,6 +182,7 @@ trctl token revoke <name>
 | `--node-name <name>` | — | Bind the token to one node, which also makes it single-use. |
 | `--labels k=v,...` | — | Labels to stamp on the joining node. |
 | `--usage <usage>` | `join-agent` | `join-agent` or `join-control-plane`. |
+| `--role <name>` | - | Attach the existing custom `Role` to the joining certificate as organization `territory:role:<name>`. The role must already exist; it is validated at join time too. |
 
 A token without `--node-name` is multi-use until it expires, like a kubeadm
 bootstrap token. Pin one to a node when it should not be.

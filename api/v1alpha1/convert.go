@@ -38,7 +38,9 @@ func checkConvertible(obj v1.Object) error {
 		*v1.Extension,
 		*v1.BootstrapToken,
 		*v1.ResourceDefinition,
-		*v1.Event:
+		*v1.Event,
+		*v1.Role,
+		*v1.AuditRecord:
 		return nil
 	default:
 		return fmt.Errorf("v1alpha1: %T has no conversion", obj)
@@ -62,6 +64,10 @@ func decodeLegacyObject(kind string, data []byte) (v1.Object, error) {
 		obj = &v1.ResourceDefinition{}
 	case v1.KindEvent:
 		obj = &v1.Event{}
+	case v1.KindRole:
+		obj = &v1.Role{}
+	case v1.KindAuditRecord:
+		obj = &v1.AuditRecord{}
 	default:
 		return nil, fmt.Errorf("v1alpha1: no stored conversion for kind %q", kind)
 	}

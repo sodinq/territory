@@ -13,6 +13,7 @@ cluster "<name>" {
   agent           { ... }
   extensions      { ... }
   defaults        { ... }
+  audit           { ... }
 }
 ```
 
@@ -54,6 +55,16 @@ Setting none of `ca_cert`/`cert`/`key` connects to etcd without TLS.
 | `tls_key` | string | — | Serving private key. |
 | `client_ca` | string | — | When set, the listener requires a client certificate signed by this CA. |
 | `read_header_timeout_seconds` | number | `10` | Header read timeout. |
+| `rate_limit.requests_per_second` | number | disabled | Per-identity token refill rate for API requests. Present only inside `server { rate_limit { ... } }`. |
+| `rate_limit.burst` | number | - | Per-identity bucket size. Required with `requests_per_second`; both must be greater than zero. |
+| `rate_limit.join_requests_per_second` | number | API rate | Separate bucket for `/bootstrap/join`, keyed by source address. |
+| `rate_limit.join_burst` | number | API burst | Burst for the join bucket. |
+
+## `audit`
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `retention` | duration | `168h` | How long `AuditRecord` objects are kept before the retention controller prunes them. `0s` disables pruning. |
 
 ## `agent`
 

@@ -1,0 +1,13 @@
+{
+  "metadata": {
+    "name": ""
+  },
+  "spec": {
+    "capacity": {}
+  },
+  "status": {
+    "allocatable": {},
+    "allocated": {},
+    "agent": {}
+  }
+}

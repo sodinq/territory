@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "name": ""
+  },
+  "spec": {
+    "workloadName": "",
+    "nodeName": "",
+    "ordinal": 0,
+    "runtime": "",
+    "java": {},
+    "server": {
+      "version": ""
+    },
+    "resources": {},
+    "network": {},
+    "restart": {}
+  },
+  "status": {}
+}

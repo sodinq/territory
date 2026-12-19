@@ -3,7 +3,9 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestLoadExample asserts that the cluster config shipped as documentation
@@ -160,5 +162,53 @@ func TestControlPlaneLegacyV1alpha1Gate(t *testing.T) {
 	}
 	if cfg.Cluster.ControlPlane.LegacyV1alpha1Enabled() {
 		t.Errorf("legacy_v1alpha1 = false still enabled the legacy view")
+	}
+}
+
+func TestAuditAndRateLimitConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cluster.hcl")
+	src := `cluster "c" {
+  audit {
+    retention = "24h"
+  }
+  server {
+    rate_limit {
+      requests_per_second      = 10
+      burst                    = 20
+      join_requests_per_second = 1
+      join_burst               = 2
+    }
+  }
+}
+`
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	retention, err := cfg.Cluster.AuditRetention()
+	if err != nil || retention != 24*time.Hour {
+		t.Fatalf("AuditRetention = %s, %v", retention, err)
+	}
+	rl := cfg.Cluster.Server.RateLimit
+	if rl == nil || rl.RequestsPerSecond != 10 || rl.Burst != 20 || rl.JoinRequestsPerSecond != 1 || rl.JoinBurst != 2 {
+		t.Fatalf("rate limit = %+v", rl)
+	}
+	def := &ClusterBlock{}
+	if got, err := def.AuditRetention(); err != nil || got != 168*time.Hour {
+		t.Fatalf("default retention = %s, %v", got, err)
+	}
+	badRetention := filepath.Join(dir, "bad-retention.hcl")
+	_ = os.WriteFile(badRetention, []byte("cluster \"c\" {\n  audit {\n    retention = \"forever\"\n  }\n}\n"), 0o600)
+	if _, err := Load(badRetention); err == nil || !strings.Contains(err.Error(), "audit.retention") {
+		t.Fatalf("invalid retention error = %v", err)
+	}
+	badRate := filepath.Join(dir, "bad-rate.hcl")
+	_ = os.WriteFile(badRate, []byte("cluster \"c\" {\n  server {\n    rate_limit {\n      requests_per_second = 0\n      burst = 1\n    }\n  }\n}\n"), 0o600)
+	if _, err := Load(badRate); err == nil || !strings.Contains(err.Error(), "requests_per_second") {
+		t.Fatalf("invalid rate limit error = %v", err)
 	}
 }

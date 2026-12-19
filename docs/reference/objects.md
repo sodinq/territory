@@ -203,6 +203,24 @@ count. Sources that report events: `workload-controller` (`Scheduled`,
 `Unschedulable`), `allocation-controller` (`NodeLost`, `Stopped`),
 `agent-session` (`Registered`, allocation phase names, `Failed`).
 
+## Role
+
+`spec.rules[]` each carries `verbs` (`get`, `list`, `watch`, `create`,
+`update`, `delete`, `*`), `kinds` (kind names or `*`) and optional `names`
+(glob patterns against `metadata.name`). A certificate organization
+`territory:role:<name>` activates the `Role` named `<name>`. Rules are
+additive and default-closed; a `Role` may not grant writes to `Role`,
+`BootstrapToken` or `AuditRecord`, admin-only verbs (`backup`, `restore`,
+`migrate`), or wildcard kinds with write verbs. See
+[Extensions](../authoring-extensions.md) and the CLI role workflow.
+
+## AuditRecord
+
+Append-only trail written by the control plane (`spec.time`, `user`, `verb`,
+`kind`, `name`, `outcome` (`Success`/`Failure`), `code`, `source`, `requestId`,
+`detail`). Stored under `/territory/audit/`, queryable by cluster-admin only
+via `trctl get audit --user --since --kind`, and pruned by `audit.retention`.
+
 ## Who writes status
 
 | Object | `spec` writer | `status` writer |

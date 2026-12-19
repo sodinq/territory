@@ -84,6 +84,25 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	organizations := []string{"system:nodes"}
+	if token.Spec.Role != "" {
+		if err := v1.ValidateRoleName(token.Spec.Role); err != nil {
+			writeError(w, newError(http.StatusUnauthorized, reasonUnauthorized,
+				fmt.Sprintf("token %q carries an invalid role: %v", tokenName, err), nil))
+			return
+		}
+		if _, err := s.opts.Resources.Get(ctx, v1.KindRole, token.Spec.Role); err != nil {
+			if errors.Is(err, storage.ErrNotFound) {
+				writeError(w, newError(http.StatusUnprocessableEntity, reasonInvalid,
+					fmt.Sprintf("token %q names role %q, which does not exist; apply the Role before joining", tokenName, token.Spec.Role), nil))
+				return
+			}
+			writeError(w, err)
+			return
+		}
+		organizations = append(organizations, v1.RoleGroup(token.Spec.Role))
+	}
+
 	node, err := s.registerNode(ctx, request, token)
 	if err != nil {
 		writeError(w, err)
@@ -92,7 +111,7 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 
 	certificate, err := s.opts.PKI.Issue(pki.IssueOptions{
 		CommonName:    "system:node:" + request.NodeName,
-		Organizations: []string{"system:nodes"},
+		Organizations: organizations,
 		Usage:         x509.ExtKeyUsageClientAuth,
 	})
 	if err != nil {

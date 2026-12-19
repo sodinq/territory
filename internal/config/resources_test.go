@@ -2,9 +2,12 @@ package config
 
 import (
 	"encoding/json"
-	"github.com/sodinq/territory/api/v1"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sodinq/territory/api/v1"
 )
 
 const manifestHCL = `
@@ -233,5 +236,29 @@ resourcedefinition "x.io" {
 				t.Errorf("error = %q, want it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestDecodeExampleRoleManifest(t *testing.T) {
+	resources, err := LoadResources(filepath.Join("..", "..", "examples", "role-release-manager.hcl"))
+	if err != nil {
+		t.Fatalf("LoadResources: %v", err)
+	}
+	if len(resources) != 1 || resources[0].Kind != v1.KindRole || resources[0].APIVersion != v1.GroupVersion || resources[0].Name != "release-manager" {
+		t.Fatalf("resources = %+v", resources)
+	}
+	var role v1.Role
+	if err := json.Unmarshal(resources[0].Document, &role); err != nil {
+		t.Fatalf("decode role document: %v", err)
+	}
+	if role.ObjectMeta.Name != "release-manager" || len(role.Spec.Rules) != 2 {
+		t.Fatalf("role = %+v", role)
+	}
+	first := role.Spec.Rules[0]
+	if !slices.Contains(first.Verbs, "create") || !slices.Contains(first.Kinds, v1.KindWorkload) || !slices.Contains(first.Kinds, v1.KindAllocation) {
+		t.Fatalf("first rule = %+v", first)
+	}
+	if err := role.Validate(); err != nil {
+		t.Fatalf("example role does not validate: %v", err)
 	}
 }

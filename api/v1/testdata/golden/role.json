@@ -1,0 +1,51 @@
+{
+  "apiVersion": "io.github.sodinq.territory/v1",
+  "kind": "Role",
+  "metadata": {
+    "name": "release-manager",
+    "uid": "uid-release-manager",
+    "resourceVersion": 42,
+    "generation": 1,
+    "labels": {
+      "env": "test"
+    },
+    "annotations": {
+      "io.github.sodinq.territory/note": "golden"
+    },
+    "creationTimestamp": "2026-12-18T10:00:00Z",
+    "finalizers": [
+      "io.github.sodinq.territory/golden"
+    ]
+  },
+  "spec": {
+    "rules": [
+      {
+        "verbs": [
+          "get",
+          "list",
+          "watch",
+          "create",
+          "update"
+        ],
+        "kinds": [
+          "Workload",
+          "Allocation"
+        ],
+        "names": [
+          "survival*",
+          "tennis*"
+        ]
+      },
+      {
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ],
+        "kinds": [
+          "Node"
+        ]
+      }
+    ]
+  }
+}

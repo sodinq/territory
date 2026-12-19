@@ -21,8 +21,11 @@ import (
 
 func newGetCommand(opts *Options) *cobra.Command {
 	var (
-		selector string
-		involved string
+		selector   string
+		involved   string
+		auditUser  string
+		auditSince string
+		auditKind  string
 	)
 	cmd := &cobra.Command{
 		Use:     "get <kind> [name]",
@@ -31,7 +34,9 @@ func newGetCommand(opts *Options) *cobra.Command {
 		Example: `  trctl get workloads
   trctl get workload survival
   trctl get allocations -l io.github.sodinq.territory/node=node-01
-  trctl get nodes -o json`,
+  trctl get nodes -o json
+  trctl get audit --user ops-box --since 1h
+  trctl get roles`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			api, err := clientFor(opts)
@@ -52,12 +57,26 @@ func newGetCommand(opts *Options) *cobra.Command {
 				}
 				return printSingle(opts.Out, info, raw, opts.Output)
 			}
+			if (auditUser != "" || auditSince != "" || auditKind != "") && info.Kind != v1.KindAuditRecord {
+				return usagef("--user, --since and --kind only apply to `trctl get audit`")
+			}
 			query := url.Values{}
 			if selector != "" {
 				query.Set("labelSelector", selector)
 			}
 			if involved != "" {
 				query.Set("involvedObject", involved)
+			}
+			if info.Kind == v1.KindAuditRecord {
+				if auditUser != "" {
+					query.Set("user", auditUser)
+				}
+				if auditSince != "" {
+					query.Set("since", auditSince)
+				}
+				if auditKind != "" {
+					query.Set("kind", auditKind)
+				}
 			}
 			list, err := api.ListQuery(ctx, info.Plural, query)
 			if err != nil {
@@ -68,6 +87,9 @@ func newGetCommand(opts *Options) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&selector, "selector", "l", "", "label selector, e.g. io.github.sodinq.territory/node=node-01")
 	cmd.Flags().StringVar(&involved, "for", "", "only events about this object, e.g. Workload/survival")
+	cmd.Flags().StringVar(&auditUser, "user", "", "audit records by this user (only with `get audit`)")
+	cmd.Flags().StringVar(&auditSince, "since", "", "audit records newer than this duration (1h) or RFC3339 time")
+	cmd.Flags().StringVar(&auditKind, "kind", "", "audit records for this kind, e.g. Workload")
 	return cmd
 }
 
@@ -245,7 +267,7 @@ func printList(out io.Writer, info client.Kind, list *client.List, format string
 		}
 		objects = append(objects, obj)
 	}
-	if info.Kind == v1.KindEvent {
+	if info.Kind == v1.KindEvent || info.Kind == v1.KindAuditRecord {
 		slices.SortStableFunc(objects, func(a, b v1.Object) int {
 			return strings.Compare(eventTime(b), eventTime(a))
 		})
@@ -361,6 +383,10 @@ func columns(kind string) []string {
 		return []string{"NAME", "KIND", "GROUP", "SCOPE", "PHASE"}
 	case v1.KindEvent:
 		return []string{"LAST SEEN", "TYPE", "REASON", "OBJECT", "MESSAGE", "COUNT"}
+	case v1.KindRole:
+		return []string{"NAME", "RULES", "AGE"}
+	case v1.KindAuditRecord:
+		return []string{"TIME", "USER", "VERB", "KIND", "NAME", "OUTCOME", "CODE", "SOURCE"}
 	default:
 		return []string{"NAME", "AGE"}
 	}
@@ -443,6 +469,27 @@ func row(kind string, obj v1.Object) []string {
 			typed.Message,
 			fmt.Sprint(typed.Count),
 		}
+	case *v1.Role:
+		return []string{
+			typed.ObjectMeta.Name,
+			fmt.Sprintf("%d", len(typed.Spec.Rules)),
+			age,
+		}
+	case *v1.AuditRecord:
+		when := "-"
+		if !typed.Spec.Time.Time.IsZero() {
+			when = typed.Spec.Time.UTC().Format(time.RFC3339)
+		}
+		return []string{
+			when,
+			typed.Spec.User,
+			typed.Spec.Verb,
+			typed.Spec.Kind,
+			orDash(typed.Spec.Name),
+			string(typed.Spec.Outcome),
+			fmt.Sprint(typed.Spec.Code),
+			orDash(typed.Spec.Source),
+		}
 	default:
 		return []string{meta.Name, age}
 	}
@@ -450,11 +497,17 @@ func row(kind string, obj v1.Object) []string {
 
 // eventTime orders events newest first.
 func eventTime(object v1.Object) string {
-	event, ok := object.(*v1.Event)
-	if !ok || event.LastTimestamp == nil {
+	switch typed := object.(type) {
+	case *v1.Event:
+		if typed.LastTimestamp == nil {
+			return ""
+		}
+		return typed.LastTimestamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
+	case *v1.AuditRecord:
+		return typed.Spec.Time.UTC().Format("2006-01-02T15:04:05.000000000Z")
+	default:
 		return ""
 	}
-	return event.LastTimestamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
 
 func decodeObject(info client.Kind, raw json.RawMessage) (v1.Object, error) {

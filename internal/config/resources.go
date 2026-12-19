@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/function"
@@ -90,6 +91,22 @@ func decodeResourceBlock(filename string, block *hclsyntax.Block, eval *hcl.Eval
 			APIVersion: v1.GroupVersion,
 			Kind:       v1.KindWorkload,
 			Name:       workload.ObjectMeta.Name,
+			Document:   document,
+		}, nil
+	case "role":
+		role, err := decodeRoleBlock(filename, block)
+		if err != nil {
+			return Resource{}, err
+		}
+		document, err := json.Marshal(role)
+		if err != nil {
+			return Resource{}, err
+		}
+		return Resource{
+			BlockType:  block.Type,
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindRole,
+			Name:       role.ObjectMeta.Name,
 			Document:   document,
 		}, nil
 	case "resourcedefinition":
@@ -306,4 +323,40 @@ func singleLabel(filename string, block *hclsyntax.Block) (string, error) {
 		return "", fmt.Errorf("%s: %s block needs one name label, e.g. %s \"name\" { ... }", filename, block.Type, block.Type)
 	}
 	return block.Labels[0], nil
+}
+
+type roleBlock struct {
+	Rules []roleRuleBlock `hcl:"rule,block"`
+}
+
+type roleRuleBlock struct {
+	Verbs []string `hcl:"verbs"`
+	Kinds []string `hcl:"kinds"`
+	Names []string `hcl:"names,optional"`
+}
+
+func decodeRoleBlock(filename string, block *hclsyntax.Block) (*v1.Role, error) {
+	name, err := singleLabel(filename, block)
+	if err != nil {
+		return nil, err
+	}
+	var decoded roleBlock
+	if diags := gohcl.DecodeBody(block.Body, nil, &decoded); diags.HasErrors() {
+		return nil, fmt.Errorf("%s: role %q: %w", filename, name, diags)
+	}
+	role := &v1.Role{
+		TypeMeta: v1.TypeMeta{
+			APIVersion: v1.GroupVersion,
+			Kind:       v1.KindRole,
+		},
+	}
+	role.ObjectMeta.Name = name
+	for _, rule := range decoded.Rules {
+		role.Spec.Rules = append(role.Spec.Rules, v1.RoleRule{
+			Verbs: rule.Verbs,
+			Kinds: rule.Kinds,
+			Names: rule.Names,
+		})
+	}
+	return role, nil
 }

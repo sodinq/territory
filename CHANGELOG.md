@@ -4,6 +4,25 @@
 
 **Added**
 
+- User-defined `Role` objects (`api/v1` `Role`, HCL `role "<name>" { rule { ... } }`,
+  `trctl get roles`): rules grant verbs/kinds/name patterns and never write
+  `Role`/`BootstrapToken`/`AuditRecord` or cluster-admin verbs; certificates
+  carry `territory:role:<name>` via `trctl token create --role`, `trctl join`
+  validates the role and issues the group, and the RBAC authorizer reads
+  stored Roles per decision so changes apply without restart.
+- `AuditRecord` (`api/v1`, stored under `/territory/audit/`): one record per
+  mutating HTTP request (create/update/status/delete/restore/join/migrate/
+  extension install) and per agent allocation status write, with a buffered
+  queue and `territory_apiserver_audit_dropped_total`; records are
+  append-only over HTTP (405), queried by cluster-admin only via
+  `GET /apis/.../v1/audit` and `trctl get audit [--user] [--since] [--kind]`,
+  and pruned by the retention controller (`audit { retention = "168h" }`).
+- API rate limiting (`server { rate_limit { requests_per_second, burst } }`):
+  per-identity token buckets with a separate source-address bucket for
+  `/bootstrap/join`, `429 TooManyRequests` with `Retry-After`, and
+  `territory_apiserver_rate_limited_total{endpoint}`; alerts
+  `TerritoryAuditDropped` and `TerritoryRateLimited` added to
+  `examples/observability/alerts.yml` and the operations runbook.
 - `api/v1` holds the frozen 1.0 resource types and their JSON wire format;
   golden snapshots in `api/v1/testdata/golden/` fail on any tag or field shape
   change, and `api/v1` never imports the deprecated package.

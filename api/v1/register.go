@@ -19,6 +19,8 @@ const (
 	KindBootstrapToken     = "BootstrapToken"
 	KindResourceDefinition = "ResourceDefinition"
 	KindEvent              = "Event"
+	KindRole               = "Role"
+	KindAuditRecord        = "AuditRecord"
 )
 
 type Scope string
@@ -100,6 +102,26 @@ var kinds = map[string]KindInfo{
 		NewObject:         func() Object { return &Event{} },
 		NewList:           func() ListObject { return &EventList{} },
 	},
+	KindRole: {
+		Kind:              KindRole,
+		Plural:            "roles",
+		Singular:          "role",
+		ShortNames:        []string{"rl"},
+		Scope:             ScopeCluster,
+		StatusSubresource: false,
+		NewObject:         func() Object { return &Role{} },
+		NewList:           func() ListObject { return &RoleList{} },
+	},
+	KindAuditRecord: {
+		Kind:              KindAuditRecord,
+		Plural:            "audit",
+		Singular:          "audit",
+		ShortNames:        []string{"ar"},
+		Scope:             ScopeCluster,
+		StatusSubresource: false,
+		NewObject:         func() Object { return &AuditRecord{} },
+		NewList:           func() ListObject { return &AuditRecordList{} },
+	},
 	KindResourceDefinition: {
 		Kind:              KindResourceDefinition,
 		Plural:            "resourcedefinitions",
@@ -120,6 +142,8 @@ var kindOrder = []string{
 	KindBootstrapToken,
 	KindResourceDefinition,
 	KindEvent,
+	KindRole,
+	KindAuditRecord,
 }
 
 func Kinds() []KindInfo {

@@ -28,6 +28,7 @@ type BootstrapTokenSpec struct {
 	NodeLabels  map[string]string     `json:"nodeLabels,omitempty"`
 	NodeRegion  string                `json:"nodeRegion,omitempty"`
 	NodeZone    string                `json:"nodeZone,omitempty"`
+	Role        string                `json:"role,omitempty"`
 	Revoked     bool                  `json:"revoked,omitzero"`
 }
 

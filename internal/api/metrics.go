@@ -17,6 +17,8 @@ type metrics struct {
 	requests      *prometheus.CounterVec
 	duration      *prometheus.HistogramVec
 	activeWatches prometheus.Gauge
+	auditDropped  prometheus.Counter
+	rateLimited   *prometheus.CounterVec
 }
 
 func newMetrics(reg *prometheus.Registry) *metrics {
@@ -35,8 +37,16 @@ func newMetrics(reg *prometheus.Registry) *metrics {
 			Name: "territory_apiserver_active_watches",
 			Help: "Watch streams currently open.",
 		}),
+		auditDropped: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "territory_apiserver_audit_dropped_total",
+			Help: "Audit records dropped because the queue was full or the write failed.",
+		}),
+		rateLimited: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "territory_apiserver_rate_limited_total",
+			Help: "Requests rejected by the rate limiter by endpoint bucket.",
+		}, []string{"endpoint"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.activeWatches)
+	reg.MustRegister(m.requests, m.duration, m.activeWatches, m.auditDropped, m.rateLimited)
 	return m
 }
 

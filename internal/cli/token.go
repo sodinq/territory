@@ -33,6 +33,7 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 		nodeName string
 		labels   []string
 		usage    string
+		roleName string
 	)
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -57,6 +58,20 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 			token.Spec.Usages = []v1.BootstrapTokenUsage{v1.BootstrapTokenUsage(usage)}
 			token.Spec.NodeName = nodeName
 			token.Spec.NodeLabels = tokenLabels
+			if roleName != "" {
+				if err := v1.ValidateRoleName(roleName); err != nil {
+					return err
+				}
+				ctx, cancel := requestContext(cmd, opts)
+				defer cancel()
+				if _, err := api.Get(ctx, v1.KindRole, roleName); err != nil {
+					if client.IsNotFound(err) {
+						return fmt.Errorf("role %q does not exist; apply a Role manifest first", roleName)
+					}
+					return err
+				}
+				token.Spec.Role = roleName
+			}
 			if ttl > 0 {
 				token.Spec.ExpiresAt = v1.NewTimestamp(time.Now().Add(ttl))
 			}
@@ -77,6 +92,9 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 			if nodeName != "" {
 				fmt.Fprintf(opts.ErrOut, ", bound to node %s", nodeName)
 			}
+			if roleName != "" {
+				fmt.Fprintf(opts.ErrOut, ", binds role %s", roleName)
+			}
 			fmt.Fprintln(opts.ErrOut, "\nthis is the only time it is shown")
 			return nil
 		},
@@ -85,6 +103,7 @@ func newTokenCreateCommand(opts *Options) *cobra.Command {
 	cmd.Flags().StringVar(&nodeName, "node-name", "", "bind the token to one node identity")
 	cmd.Flags().StringArrayVar(&labels, "labels", nil, "labels to stamp on the joining node, key=value")
 	cmd.Flags().StringVar(&usage, "usage", string(v1.UsageJoinAgent), "token usage")
+	cmd.Flags().StringVar(&roleName, "role", "", "custom Role to bind into the joining certificate (territory:role:<name>)")
 	return cmd
 }
 

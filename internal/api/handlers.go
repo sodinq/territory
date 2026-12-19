@@ -59,6 +59,15 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var auditQuery auditFilter
+	if info.Kind == v1.KindAuditRecord {
+		parsed, err := parseAuditFilter(r.URL.Query(), s.now())
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		auditQuery = parsed
+	}
 	verb := VerbList
 	if r.URL.Query().Get("watch") == "true" {
 		verb = VerbWatch
@@ -91,9 +100,13 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 
 	filtered := make([]*resource.Snapshot, 0, len(snapshots))
 	for _, snap := range snapshots {
-		if matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
-			filtered = append(filtered, snap)
+		if !matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
+			continue
 		}
+		if info.Kind == v1.KindAuditRecord && !auditQuery.matches(snap.Object) {
+			continue
+		}
+		filtered = append(filtered, snap)
 	}
 	// Pagination slices the name-ordered list: resume strictly after the last
 	// name of the previous page, so inserts and deletes between pages cannot
@@ -292,6 +305,9 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.refuseAuditWrite(w, info) {
+		return
+	}
 	obj, ok := s.decodeBody(w, r, info)
 	if !ok {
 		return
@@ -314,6 +330,9 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	info, ok := s.resolveKind(w, r)
 	if !ok {
+		return
+	}
+	if s.refuseAuditWrite(w, info) {
 		return
 	}
 	obj, ok := s.decodeBody(w, r, info)
@@ -359,6 +378,9 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.refuseAuditWrite(w, info) {
+		return
+	}
 	if !info.StatusSubresource {
 		writeError(w, newError(http.StatusMethodNotAllowed, reasonMethodNotAllow, info.Kind+" has no status subresource", nil))
 		return
@@ -387,6 +409,9 @@ func (s *Server) handlePutStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	info, ok := s.resolveKind(w, r)
 	if !ok {
+		return
+	}
+	if s.refuseAuditWrite(w, info) {
 		return
 	}
 	name := r.PathValue("name")

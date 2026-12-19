@@ -25,6 +25,7 @@ import (
 	"github.com/sodinq/territory/internal/session"
 
 	"github.com/sodinq/territory/internal/api"
+	"github.com/sodinq/territory/internal/audit"
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/controller"
 	"github.com/sodinq/territory/internal/election"
@@ -136,6 +137,8 @@ func run(parent context.Context, opts *options) error {
 		kinds = registry.NewWithoutLegacy()
 	}
 	resources := resource.NewClient(store).WithRegistry(kinds)
+	auditRecorder := audit.NewRecorder(resources, audit.Options{Logger: logger})
+	defer auditRecorder.Close()
 	extensionStore, err := openExtensionStore(cfg, opts, logger)
 	if err != nil {
 		return err
@@ -154,11 +157,18 @@ func run(parent context.Context, opts *options) error {
 	allocationReconciler.Events = recorder
 	nodeReconciler := controller.NewNodeReconciler(resources)
 	nodeReconciler.Metrics = instruments
+	retention, err := cfg.Cluster.AuditRetention()
+	if err != nil {
+		return err
+	}
 	reconcilerList := []controller.Reconciler{
 		nodeReconciler,
 		workloadReconciler,
 		allocationReconciler,
 		controller.NewDefinitionReconciler(resources),
+	}
+	if retention > 0 {
+		reconcilerList = append(reconcilerList, controller.NewAuditPruner(resources, retention, logger))
 	}
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger, Metrics: instruments})
 	if err != nil {
@@ -220,7 +230,7 @@ func run(parent context.Context, opts *options) error {
 		}()
 	}
 
-	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, logger)
+	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, auditRecorder, logger)
 	if err != nil {
 		return err
 	}
@@ -247,6 +257,8 @@ func run(parent context.Context, opts *options) error {
 			Addr:       listenAddr(cfg, opts),
 			Resources:  resources,
 			Logger:     logger,
+			Audit:      auditRecorder,
+			RateLimit:  apiRateLimit(cfg),
 			Insecure:   isPlaintext(cfg, opts),
 			TLS:        tlsOptions(cfg, opts),
 			PKI:        ca,
@@ -403,7 +415,7 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 // issued, so there is nothing to verify without one.
 // startAgentService builds the gRPC service node agents connect to. The
 // returned LogSource backs the HTTP logs endpoint, so both read one buffer.
-func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
+func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, auditRecorder *audit.Recorder, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
 	if opts.agentListen == "" {
 		return nil, nil, nil, nil
 	}
@@ -424,7 +436,7 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("agent service: load serving certificate: %w", err)
 	}
-	service, err := session.New(session.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger)})
+	service, err := session.New(session.Options{Resources: resources, Logger: logger, Events: events.NewRecorder(resources, logger), Audit: auditRecorder})
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -440,6 +452,21 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
 	return grpcServer, listener, service.Logs(), nil
+}
+
+// apiRateLimit maps the cluster.hcl server.rate_limit block onto the API
+// server's limiter options; a nil block disables limiting.
+func apiRateLimit(cfg *config.Cluster) *api.RateLimit {
+	if cfg == nil || cfg.Cluster.Server == nil || cfg.Cluster.Server.RateLimit == nil {
+		return nil
+	}
+	rl := cfg.Cluster.Server.RateLimit
+	return &api.RateLimit{
+		RequestsPerSecond:     rl.RequestsPerSecond,
+		Burst:                 rl.Burst,
+		JoinRequestsPerSecond: rl.JoinRequestsPerSecond,
+		JoinBurst:             rl.JoinBurst,
+	}
 }
 
 // monitorStorage keeps territory_storage_up in step with etcd so a scrape

@@ -14,15 +14,16 @@ import (
 )
 
 const (
-	reasonNotFound       = "NotFound"
-	reasonAlreadyExists  = "AlreadyExists"
-	reasonConflict       = "Conflict"
-	reasonBadRequest     = "BadRequest"
-	reasonInvalid        = "Invalid"
-	reasonForbidden      = "Forbidden"
-	reasonUnauthorized   = "Unauthorized"
-	reasonInternal       = "InternalError"
-	reasonMethodNotAllow = "MethodNotAllowed"
+	reasonNotFound        = "NotFound"
+	reasonAlreadyExists   = "AlreadyExists"
+	reasonConflict        = "Conflict"
+	reasonBadRequest      = "BadRequest"
+	reasonInvalid         = "Invalid"
+	reasonForbidden       = "Forbidden"
+	reasonUnauthorized    = "Unauthorized"
+	reasonInternal        = "InternalError"
+	reasonMethodNotAllow  = "MethodNotAllowed"
+	reasonTooManyRequests = "TooManyRequests"
 )
 
 type apiError struct {

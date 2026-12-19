@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/zap"
 
+	"github.com/sodinq/territory/internal/audit"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
@@ -47,6 +48,11 @@ type Options struct {
 	// Extensions is where uploaded extension packages are installed. Nil
 	// disables package uploads.
 	Extensions *extension.Store
+	// Audit receives one record per mutating request. Nil creates a recorder
+	// backed by Resources with the default queue size.
+	Audit *audit.Recorder
+	// RateLimit configures per-identity token buckets; nil disables limiting.
+	RateLimit *RateLimit
 	// Now overrides the clock, for tests.
 	Now func() time.Time
 
@@ -68,6 +74,8 @@ type Server struct {
 	mux      *http.ServeMux
 	registry *prometheus.Registry
 	metrics  *metrics
+	audit    *audit.Recorder
+	limiter  *rateLimiter
 	started  time.Time
 }
 
@@ -92,7 +100,7 @@ func New(opts Options) (*Server, error) {
 		// With a CA the cluster has identities, so it also has roles. Without
 		// one there is nobody to name and no certificate to check.
 		if opts.PKI != nil {
-			authz = NewRBACAuthorizer()
+			authz = NewRBACAuthorizerWithResources(opts.Resources)
 		} else {
 			authz = AllowAll{}
 		}
@@ -111,13 +119,23 @@ func New(opts Options) (*Server, error) {
 	if registry == nil {
 		registry = prometheus.NewRegistry()
 	}
+	m := newMetrics(registry)
+	auditRecorder := opts.Audit
+	if auditRecorder == nil {
+		auditRecorder = audit.NewRecorder(opts.Resources, audit.Options{Logger: log})
+	}
+	auditRecorder.AddDropHook(m.auditDropped.Inc)
+	limiter := newRateLimiter(opts.RateLimit, opts.Now)
+	limiter.onHit = func(endpoint string) { m.rateLimited.WithLabelValues(endpoint).Inc() }
 	server := &Server{
 		opts:     opts,
 		log:      log,
 		authz:    authz,
 		mux:      http.NewServeMux(),
 		registry: registry,
-		metrics:  newMetrics(registry),
+		metrics:  m,
+		audit:    auditRecorder,
+		limiter:  limiter,
 		started:  time.Now(),
 	}
 	server.routes()
@@ -128,8 +146,11 @@ func New(opts Options) (*Server, error) {
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.metrics.instrument(s.mux)
+	return s.metrics.instrument(s.limiter.middleware(s.auditMiddleware(s.mux)))
 }
+
+// Audit returns the server's audit recorder.
+func (s *Server) Audit() *audit.Recorder { return s.audit }
 
 func (s *Server) Registry() *prometheus.Registry { return s.registry }
 

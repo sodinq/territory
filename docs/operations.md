@@ -168,6 +168,31 @@ are not running.
    planes; a minority side cannot write and its lease expires, so the
    majority side keeps or takes leadership.
 
+### Audit retention and drops
+
+`TerritoryAuditDropped` - one or more audit records were dropped in the last
+5 minutes.
+
+1. Check the control-plane log for `audit record dropped` and its `reason`
+   (`audit queue is full` or a write error).
+2. A full queue during a write burst: lower the mutation rate or check etcd
+   latency (`TerritoryStorageUnavailable`). Audit records are kept for
+   `audit.retention` (default `168h`; `0s` disables pruning and grows etcd).
+3. A dropped record is not retried; the counter stays increased until the
+   window rolls off.
+
+### Rate limiting
+
+`TerritoryRateLimited` - more than one 429 per second for 10 minutes on the
+`api` or `join` bucket.
+
+1. Find the caller in the API server log or inspect recent identities; the
+   response carries `Retry-After`.
+2. For `/bootstrap/join` keyed by source address, check for a retry loop or
+   a NAT reusing one address.
+3. Raise `server.rate_limit.requests_per_second`/`burst` (or the `join_*`
+   values) if the traffic is legitimate, or stop the abusive client.
+
 ### API errors
 
 `TerritoryAPIErrors` — more than 0.5 5xx responses per second for 10 minutes.

@@ -95,6 +95,31 @@ carry the requested `apiVersion`. `trctl upgrade --api-version v1` rewrites
 existing stored records through `v1alpha1` conversion
 (`POST /upgrade/migrate`); it is idempotent.
 
+## Audit records and rate limiting
+
+Every mutating request (create, update, status, delete, restore, join,
+extension package install, migrate) queues one `AuditRecord` under
+`/territory/audit/<unixnano>-<random>`. Agent-driven allocation status writes
+are audited the same way with user `system:node:<name>`. The write path is
+buffered; drops are logged and counted by
+`territory_apiserver_audit_dropped_total`.
+
+| Method | Path | Meaning |
+| --- | --- | --- |
+| `GET` | `/apis/io.github.sodinq.territory/v1/audit` | Query audit records; cluster-admin only. |
+| `GET` | `/apis/io.github.sodinq.territory/v1/audit/{name}` | One record; cluster-admin only. |
+
+Filters: `user=<name>` (exact), `kind=<Kind>` (exact), `since=<duration|RFC3339>`
+(e.g. `1h` or `2026-12-18T12:00:00Z`). Creating, updating or deleting audit
+records over HTTP is refused with `405 MethodNotAllowed`; they are append-only
+and pruned by the retention controller (`audit.retention`, default `168h`).
+
+With `server.rate_limit` configured, each identity (certificate common name,
+or source address for anonymous callers) has a token bucket; `/bootstrap/join`
+has a separate bucket keyed by source address. Rejections are `429
+TooManyRequests` with `Retry-After` (seconds) and increment
+`territory_apiserver_rate_limited_total{endpoint="api"|"join"}`.
+
 ## Authorisation
 
 Certificates carry the identity: the CN names the caller, the organizations name
