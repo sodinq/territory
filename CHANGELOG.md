@@ -18,7 +18,8 @@
   the newest snapshot before `Prepare` (shared-store direct if
   `--worlds-dir` has the blob, else relayed), with `FindWorldSnapshot` RPC
   and agent proto transfer updated.
-- `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
+- `trctl world list` (alias `ls`) lists world snapshots with the snapshot
+  columns; `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
   backup document and reports record counts, existing cluster records and
   whether `--force` would be required, writing nothing; `trctl get
   worldsnapshots` now has snapshot-specific columns (workload, ordinal, size,

@@ -84,6 +84,16 @@ Table columns by kind:
 `READY` is `readyReplicas/replicas`. `CPU` and `MEMORY` are the node's
 allocated total, in cores and GiB. A missing value prints `-`.
 
+## `trctl world`
+
+```
+trctl world list
+```
+
+Lists world snapshots (alias `trctl world ls`), the same rows as
+`trctl get worldsnapshots`: `NAME WORKLOAD ORDINAL SIZE FORMAT SOURCE REASON
+AGE`. Snapshot creation, restore, import and export are not exposed yet.
+
 ## `trctl describe`
 
 ```

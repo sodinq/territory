@@ -91,6 +91,7 @@ environment:
 		newBackupCommand(&opts),
 		newRestoreCommand(&opts),
 		newResetCommand(&opts),
+		newWorldCommand(&opts),
 		newCordonCommand(&opts),
 		newUncordonCommand(&opts),
 		newDrainCommand(&opts),
