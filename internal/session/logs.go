@@ -5,10 +5,6 @@ import (
 	"sync"
 )
 
-// LogStore keeps the recent output of every allocation: enough history for a
-// late `trctl logs`, bounded so a chatty server cannot grow the control
-// plane's memory. A slow follower is dropped rather than blocking the agent's
-// stream.
 type LogStore struct {
 	mu        sync.Mutex
 	buffers   map[string]*logRing
@@ -16,11 +12,8 @@ type LogStore struct {
 }
 
 const (
-	// maxLogBytes caps the history kept per allocation.
-	maxLogBytes = 256 << 10
-	// maxLogLines is the biggest --tail an operator can ask for.
-	maxLogLines = 2000
-	// followerBuffer is how many chunks a live follower may lag behind.
+	maxLogBytes    = 256 << 10
+	maxLogLines    = 2000
 	followerBuffer = 64
 )
 
@@ -35,7 +28,6 @@ func newLogStore() *LogStore {
 	}
 }
 
-// Append adds a chunk of output and fans it out to live followers.
 func (s *LogStore) Append(allocation string, chunk []byte) {
 	if len(chunk) == 0 {
 		return
@@ -64,7 +56,6 @@ func (s *LogStore) Append(allocation string, chunk []byte) {
 	}
 }
 
-// Tail returns up to lines of recent output; lines <= 0 means everything kept.
 func (s *LogStore) Tail(allocation string, lines int) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -76,8 +67,6 @@ func (s *LogStore) Tail(allocation string, lines int) []byte {
 		lines = maxLogLines
 	}
 	data := buffer.data
-	// Walk backwards counting newlines; the last line has no trailing newline
-	// until the process writes one, so ignore an empty tail.
 	end := len(data)
 	if end > 0 && data[end-1] == '\n' {
 		end--
@@ -92,14 +81,11 @@ func (s *LogStore) Tail(allocation string, lines int) []byte {
 	return append([]byte(nil), data[end+1:]...)
 }
 
-// Follow streams output as it arrives. The returned channel closes when the
-// follower is stopped or falls too far behind.
 func (s *LogStore) Follow(allocation string) (<-chan []byte, func()) {
 	follower := &logFollower{chunks: make(chan []byte, followerBuffer)}
 	s.mu.Lock()
 	s.followers[allocation] = withFollower(s.followers[allocation], follower)
 	s.mu.Unlock()
-
 	stop := func() {
 		s.mu.Lock()
 		delete(s.followers[allocation], follower)

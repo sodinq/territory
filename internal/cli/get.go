@@ -13,10 +13,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
+	"github.com/spf13/cobra"
 )
 
 func newGetCommand(opts *Options) *cobra.Command {
@@ -49,7 +48,6 @@ func newGetCommand(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
 			if len(args) == 2 {
 				raw, err := api.Get(ctx, info.Plural, args[1])
 				if err != nil {
@@ -178,7 +176,6 @@ func newDeleteCommand(opts *Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
 			revision := int64(0)
 			if raw, err := api.Get(ctx, info.Plural, args[1]); err == nil {
 				if meta, err := decodeMeta(raw); err == nil {
@@ -495,7 +492,6 @@ func row(kind string, obj v1.Object) []string {
 	}
 }
 
-// eventTime orders events newest first.
 func eventTime(object v1.Object) string {
 	switch typed := object.(type) {
 	case *v1.Event:
@@ -519,8 +515,6 @@ func decodeObject(info client.Kind, raw json.RawMessage) (v1.Object, error) {
 	return obj, nil
 }
 
-// newObjectFor returns the typed object of a built-in kind, and the generic
-// object for anything a ResourceDefinition added.
 func newObjectFor(kind string) v1.Object {
 	if info, err := v1.LookupKind(kind); err == nil {
 		return info.NewObject()
@@ -540,8 +534,6 @@ func decodeMeta(raw json.RawMessage) (*v1.ObjectMeta, error) {
 	return &envelope.Metadata, nil
 }
 
-// resolveKind looks a kind up on the server, so kinds registered at runtime
-// work without the CLI knowing them.
 func resolveKind(ctx context.Context, api *client.Client, name string) (client.Kind, error) {
 	kind, err := api.ResolveKind(ctx, name)
 	if err == nil {

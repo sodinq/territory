@@ -12,8 +12,6 @@ import (
 
 var ErrUnknownKind = errors.New("unknown kind")
 
-// Kind is one resource kind the server advertises, from built-in kinds to
-// those a ResourceDefinition added at runtime.
 type Kind struct {
 	Group             string
 	Version           string
@@ -57,10 +55,6 @@ type discoveryResourceList struct {
 	} `json:"resources"`
 }
 
-// ResolveKind finds a kind by kind name, plural, singular, short name or
-// plural.group. The answer comes from the server's discovery documents, so a
-// kind registered after this client started is found too: a miss reloads
-// discovery once before giving up.
 func (c *Client) ResolveKind(ctx context.Context, name string) (Kind, error) {
 	c.discoveryMu.Lock()
 	defer c.discoveryMu.Unlock()
@@ -81,7 +75,6 @@ func (c *Client) ResolveKind(ctx context.Context, name string) (Kind, error) {
 	return Kind{}, fmt.Errorf("%w %q", ErrUnknownKind, name)
 }
 
-// ListKinds returns every kind the server serves, in discovery order.
 func (c *Client) ListKinds(ctx context.Context) ([]Kind, error) {
 	c.discoveryMu.Lock()
 	defer c.discoveryMu.Unlock()
@@ -110,8 +103,6 @@ func (c *Client) loadDiscoveryLocked(ctx context.Context) error {
 			Version string `json:"version"`
 		}(nil), group.Versions...)
 		if preferred := group.PreferredVersion.Version; preferred != "" {
-			// The preferred version goes first so its aliases win and kinds
-			// are listed once, even while a deprecated version is served.
 			slices.SortStableFunc(versions, func(a, b struct {
 				Version string `json:"version"`
 			}) int {
@@ -135,7 +126,6 @@ func (c *Client) loadDiscoveryLocked(ctx context.Context) error {
 				return fmt.Errorf("client: decode discovery of %s/%s: %w", group.Name, version.Version, err)
 			}
 			for _, resource := range resources.Resources {
-				// Subresources are listed as "plural/subresource".
 				if strings.Contains(resource.Name, "/") {
 					continue
 				}

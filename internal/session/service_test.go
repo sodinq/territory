@@ -9,17 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/status"
-	"google.golang.org/grpc/test/bufconn"
-
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 )
 
 type sessionFixture struct {
@@ -30,8 +29,6 @@ type sessionFixture struct {
 	dial    func(t *testing.T, nodeName string) agentv1.AgentServiceClient
 }
 
-// newSessionFixture wires the real service over an in-memory connection with
-// real certificates, so the identity check is exercised rather than mocked.
 func newSessionFixture(t *testing.T) *sessionFixture {
 	t.Helper()
 	return newSessionFixtureForVersion(t, "")
@@ -42,7 +39,6 @@ func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sess
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
 	client := resource.NewClient(store)
-
 	ca, err := pki.NewCA("territory-test")
 	if err != nil {
 		t.Fatalf("NewCA: %v", err)
@@ -65,7 +61,6 @@ func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sess
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-
 	serverTLS := &tls.Config{
 		Certificates: []tls.Certificate{mustKeyPair(t, serverCert)},
 		ClientCAs:    ca.Pool(),
@@ -74,11 +69,9 @@ func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sess
 	}
 	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(serverTLS)))
 	agentv1.RegisterAgentServiceServer(server, service)
-
 	listener := bufconn.Listen(1 << 20)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
-
 	f := &sessionFixture{ca: ca, client: client, server: server, service: service}
 	f.dial = func(t *testing.T, nodeName string) agentv1.AgentServiceClient {
 		t.Helper()
@@ -134,7 +127,6 @@ func registerRequest(nodeName string) *agentv1.RegisterRequest {
 func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
 	f := newSessionFixture(t)
 	client := f.dial(t, "node-01")
-
 	response, err := client.Register(t.Context(), registerRequest("node-01"))
 	if err != nil {
 		t.Fatalf("Register: %v", err)
@@ -142,7 +134,6 @@ func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
 	if response.GetLeaseDurationSeconds() != 5 || response.GetHeartbeatIntervalMillis() != 1000 {
 		t.Errorf("intervals = %ds/%dms", response.GetLeaseDurationSeconds(), response.GetHeartbeatIntervalMillis())
 	}
-
 	snapshot, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("node not registered: %v", err)
@@ -154,8 +145,6 @@ func TestRegisterStoresWhatTheAgentReports(t *testing.T) {
 	if len(node.Status.Agent.Runtimes) != 1 || node.Status.Agent.Runtimes[0] != "minecraft.paper" {
 		t.Errorf("runtimes = %v, want minecraft.paper", node.Status.Agent.Runtimes)
 	}
-	// Liveness is the lease, not status: the session writes one document and
-	// the node controller turns it into a phase.
 	lease, _, err := f.client.GetLease(t.Context(), "node-01")
 	if err != nil {
 		t.Fatalf("no lease written on register: %v", err)
@@ -185,7 +174,6 @@ func TestConnectPushesBoundAllocations(t *testing.T) {
 	if _, err := f.client.Create(t.Context(), allocation); err != nil {
 		t.Fatalf("create allocation: %v", err)
 	}
-
 	stream, err := f.dial(t, "node-01").Connect(t.Context())
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
@@ -215,7 +203,6 @@ func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
 			t.Fatalf("create allocation: %v", err)
 		}
 	}
-
 	stream, err := f.dial(t, "node-01").Connect(t.Context())
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
@@ -232,7 +219,6 @@ func TestStatusReportWritesStatusAndIgnoresForeignAllocations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send: %v", err)
 	}
-
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		snapshot, err := f.client.Get(t.Context(), v1.KindAllocation, "survival-0")
@@ -279,7 +265,6 @@ func TestExtensionStatusWriteback(t *testing.T) {
 			ExtensionId: "minecraft.test", Version: "0.1.0", Phase: phase, Reason: reason, Message: message,
 		})
 	}
-
 	report("node-01", string(v1.ExtensionPhaseRunning), "Running", "pid 42")
 	object := getExtension()
 	if object.Status.Phase != v1.ExtensionPhaseRunning || object.Status.Message != "node-01: pid 42" {
@@ -291,14 +276,11 @@ func TestExtensionStatusWriteback(t *testing.T) {
 	if len(object.Status.Conditions) != 1 || object.Status.Conditions[0].Status != v1.ConditionTrue || object.Status.Conditions[0].Reason != "Running" {
 		t.Errorf("conditions = %+v", object.Status.Conditions)
 	}
-
 	report("node-02", string(v1.ExtensionPhaseRunning), "Running", "pid 7")
 	object = getExtension()
 	if len(object.Status.InstalledNodes) != 2 || object.Status.InstalledNodes[1] != "node-02" {
 		t.Errorf("installed nodes after node-02 = %v", object.Status.InstalledNodes)
 	}
-
-	// One node failing leaves the other node running.
 	report("node-01", string(v1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
 	object = getExtension()
 	if object.Status.Phase != v1.ExtensionPhaseRunning {
@@ -307,8 +289,6 @@ func TestExtensionStatusWriteback(t *testing.T) {
 	if len(object.Status.InstalledNodes) != 1 || object.Status.InstalledNodes[0] != "node-02" {
 		t.Errorf("installed nodes after node-01 failure = %v", object.Status.InstalledNodes)
 	}
-
-	// The last node failing degrades the extension.
 	report("node-02", string(v1.ExtensionPhaseDegraded), "Exited", "process exited: exit status 7")
 	object = getExtension()
 	if object.Status.Phase != v1.ExtensionPhaseDegraded {
@@ -320,16 +300,12 @@ func TestExtensionStatusWriteback(t *testing.T) {
 	if !strings.Contains(object.Status.Message, "node-02: process exited") {
 		t.Errorf("degraded message = %q", object.Status.Message)
 	}
-
-	// A report about a version the control plane has moved past is ignored.
 	service.applyExtensionStatus(ctx, "node-01", &agentv1.ExtensionStatus{
 		ExtensionId: "minecraft.test", Version: "0.0.9", Phase: string(v1.ExtensionPhaseRunning), Reason: "Running",
 	})
 	if object = getExtension(); object.Status.Phase != v1.ExtensionPhaseDegraded {
 		t.Errorf("stale version report changed phase to %q", object.Status.Phase)
 	}
-
-	// A control-plane extension is not the agent's to report.
 	controlPlane := &v1.Extension{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension}}
 	controlPlane.ObjectMeta.Name = "networking.proxy"
 	controlPlane.Spec = v1.ExtensionSpec{Version: "0.1.0", Platform: v1.PlatformControlPlane}
@@ -369,16 +345,11 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	ctx := t.Context()
-
-	// The agent's register flow holds a fresh node whose status revision is 0.
 	node := &v1.Node{}
 	node.ObjectMeta.Name = "node-01"
 	if _, err := resources.Create(ctx, node); err != nil {
 		t.Fatalf("create node: %v", err)
 	}
-
-	// Before the agent's status write lands, the node controller writes its
-	// half (phase and conditions) from a reconcile of the same fresh node.
 	controllerView := *node
 	controllerView.Status.Phase = v1.NodePhaseReady
 	controllerView.Status.Conditions = v1.SetCondition(nil, v1.Condition{
@@ -387,9 +358,6 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	if _, err := resources.UpdateStatus(ctx, &controllerView, 0); err != nil {
 		t.Fatalf("controller status write: %v", err)
 	}
-
-	// The agent's write, still expecting revision 0, must merge instead of
-	// clobbering the phase or failing registration.
 	request := &agentv1.RegisterRequest{
 		NodeName:     "node-01",
 		AgentVersion: "v1.0.0",
@@ -418,7 +386,6 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 }
 
 func TestRegisterCompatibilityWindow(t *testing.T) {
-	// 1.0 control plane accepts a 0.3 agent and refuses 0.2 naming both.
 	f := newSessionFixtureForVersion(t, "v1.0.0")
 	older := registerRequest("node-01")
 	older.AgentVersion = "v0.3.2"
@@ -446,8 +413,6 @@ func TestRegisterCompatibilityWindow(t *testing.T) {
 	if _, err := f.client.Get(t.Context(), v1.KindNode, "node-02"); err == nil {
 		t.Error("a refused agent still registered its node")
 	}
-
-	// A 1.0 agent against a 0.3 control plane is refused and told the window.
 	old := newSessionFixtureForVersion(t, "v0.3.0")
 	newer := registerRequest("node-01")
 	newer.AgentVersion = "v1.0.0"

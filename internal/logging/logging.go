@@ -1,5 +1,3 @@
-// Package logging builds the zap logger every component uses, so that level
-// and format are parsed in one place instead of in each binary.
 package logging
 
 import (
@@ -20,11 +18,9 @@ func New(opts Options) (*zap.Logger, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	encoderConfig := zap.NewProductionEncoderConfig()
 	encoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
 	encoderConfig.EncodeLevel = zapcore.LowercaseLevelEncoder
-
 	var encoder zapcore.Encoder
 	switch opts.Format {
 	case "", "text":
@@ -35,7 +31,6 @@ func New(opts Options) (*zap.Logger, error) {
 	default:
 		return nil, fmt.Errorf("log format %q: want text or json", opts.Format)
 	}
-
 	core := zapcore.NewCore(encoder, zapcore.Lock(os.Stderr), level)
 	return zap.New(core), nil
 }

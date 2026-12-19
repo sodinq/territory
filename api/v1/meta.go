@@ -1,11 +1,4 @@
-// Package v1 holds the frozen territory API types. Pure data: no I/O and no
-// dependencies outside the standard library.
-//
-// v1 is the canonical JSON wire format and the only API version served since
-// 1.1; the 1.0 alpha view and conversion package were removed in 1.1.
-//
-// Spec and status are separate documents in etcd (see internal/storage), which
-// is why each type implements StatusCarrier.
+// Package v1 holds the frozen territory API types.
 package v1
 
 import (

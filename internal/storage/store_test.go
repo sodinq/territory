@@ -70,14 +70,12 @@ func TestMemStoreSectionsAreIsolated(t *testing.T) {
 	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
-
 	if _, err := store.Put(ctx, Ref{Kind: "Node", Name: "node-01", Section: SectionObject}, []byte(`{"spec":1}`), PutOptions{}); err != nil {
 		t.Fatalf("Put object: %v", err)
 	}
 	if _, err := store.Put(ctx, Ref{Kind: "Node", Name: "node-01", Section: SectionStatus}, []byte(`{"status":1}`), PutOptions{}); err != nil {
 		t.Fatalf("Put status: %v", err)
 	}
-
 	objects, err := store.List(ctx, ListRef{Kind: "Node", Section: SectionObject})
 	if err != nil {
 		t.Fatalf("List objects: %v", err)
@@ -102,7 +100,6 @@ func TestMemStoreOptimisticConcurrency(t *testing.T) {
 	store := NewMemStore()
 	defer store.Close()
 	ref := Ref{Kind: "Workload", Name: "survival", Section: SectionObject}
-
 	first, err := store.Put(ctx, ref, []byte(`{"v":1}`), PutOptions{CreateOnly: true})
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -129,7 +126,6 @@ func TestMemStoreReportsMissingRecords(t *testing.T) {
 	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
-
 	ref := Ref{Kind: "Node", Name: "ghost", Section: SectionObject}
 	if _, err := store.Get(ctx, ref); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Get error = %v, want ErrNotFound", err)
@@ -143,7 +139,6 @@ func TestMemStoreCreateAllIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	store := NewMemStore()
 	defer store.Close()
-
 	first := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-0", Section: SectionObject}, Data: []byte(`{"n":0}`)}
 	second := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-1", Section: SectionObject}, Data: []byte(`{"n":1}`)}
 	records, err := store.CreateAll(ctx, []TxnPut{first, second})
@@ -153,8 +148,6 @@ func TestMemStoreCreateAllIsAtomic(t *testing.T) {
 	if len(records) != 2 || records[0].Revision == records[1].Revision {
 		t.Fatalf("records = %+v, want two with distinct revisions", records)
 	}
-
-	// One pre-existing key fails the whole batch: nothing new appears.
 	third := TxnPut{Ref: Ref{Kind: "Allocation", Name: "survival-2", Section: SectionObject}, Data: []byte(`{"n":2}`)}
 	if _, err := store.CreateAll(ctx, []TxnPut{first, third}); !errors.Is(err, ErrAlreadyExists) {
 		t.Fatalf("colliding batch error = %v, want ErrAlreadyExists", err)
@@ -162,8 +155,6 @@ func TestMemStoreCreateAllIsAtomic(t *testing.T) {
 	if _, err := store.Get(ctx, third.Ref); !errors.Is(err, ErrNotFound) {
 		t.Errorf("survival-2 was written by a failed batch: %v", err)
 	}
-
-	// A successful batch is visible to a watcher as individual ADDED events.
 	watcher, err := store.Watch(ctx, ListRef{Kind: "Allocation", Section: SectionObject}, 0)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
@@ -187,13 +178,11 @@ func TestMemStoreWatch(t *testing.T) {
 	ctx := t.Context()
 	store := NewMemStore()
 	defer store.Close()
-
 	watcher, err := store.Watch(ctx, ListRef{Kind: "Workload", Section: SectionObject}, 0)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
 	defer watcher.Stop()
-
 	ref := Ref{Kind: "Workload", Name: "survival", Section: SectionObject}
 	if _, err := store.Put(ctx, ref, []byte(`{"v":1}`), PutOptions{}); err != nil {
 		t.Fatalf("Put: %v", err)
@@ -204,7 +193,6 @@ func TestMemStoreWatch(t *testing.T) {
 	if err := store.Delete(ctx, ref, DeleteOptions{}); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-
 	want := []EventType{EventAdded, EventModified, EventDeleted}
 	for i, expected := range want {
 		select {
@@ -219,7 +207,6 @@ func TestMemStoreWatch(t *testing.T) {
 			t.Fatal("timed out waiting for event")
 		}
 	}
-
 	watcher.Stop()
 	if _, open := <-watcher.Events(); open {
 		t.Error("event channel still open after Stop")

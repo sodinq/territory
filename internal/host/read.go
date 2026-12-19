@@ -7,21 +7,17 @@ import (
 	"fmt"
 	"strings"
 
-	"go.uber.org/zap"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-// hostReadService serves ControllerHostService: controller extensions read,
-// list and watch objects inside the kinds their manifest declares, gated by
-// resources.read / resources.watch.
 type hostReadService struct {
 	controllerv1.UnimplementedControllerHostServiceServer
 	resources    *resource.Client
@@ -51,8 +47,6 @@ func newHostReadService(resources *resource.Client, manifest *extension.Manifest
 	}
 }
 
-// resolveResourceBlock is shared by the read service and the reconcile loop
-// so both resolve a manifest's resource blocks identically.
 func resolveResourceBlock(reg *registry.Registry, block extension.ResourceBlock) (registry.Kind, error) {
 	kind, err := reg.ByResource(block.Group, block.Version, block.Plural)
 	if err == nil {

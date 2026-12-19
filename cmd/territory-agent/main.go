@@ -1,6 +1,3 @@
-// Command territory-agent is the node agent: it registers this machine with
-// the control plane, watches the allocations bound to it, supervises the
-// Minecraft server processes and reports their status.
 package main
 
 import (
@@ -14,8 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/api/v1"
 	agentpkg "github.com/sodinq/territory/internal/agent"
 	"github.com/sodinq/territory/internal/agent/runtime"
@@ -23,6 +18,7 @@ import (
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/quantity"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/spf13/cobra"
 )
 
 func main() {
@@ -42,6 +38,7 @@ type options struct {
 	labels            []string
 	region            string
 	zone              string
+	address           string
 	cpu               string
 	memory            string
 	maxWorkloads      int
@@ -82,6 +79,7 @@ running servers alive while the control plane is unreachable.`,
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
 	flags.StringVar(&opts.region, "region", "", "topology region label")
 	flags.StringVar(&opts.zone, "zone", "", "topology zone label")
+	flags.StringVar(&opts.address, "address", envOr("TERRITORY_ADDRESS", ""), "advertised node address (IP or host) other nodes reach allocations on; empty detects a non-loopback interface (use 127.0.0.1 only for single-host clusters)")
 	flags.StringVar(&opts.cpu, "cpu", "", "advertised CPU capacity, e.g. 8000m or 8 (default: detected cores)")
 	flags.StringVar(&opts.memory, "memory", "", "advertised memory capacity, e.g. 16Gi (default: 0 = unknown)")
 	flags.IntVar(&opts.maxWorkloads, "max-workloads", 0, "maximum concurrent replicas on this node (0 = unlimited)")
@@ -101,12 +99,10 @@ func run(parent context.Context, opts *options) error {
 		return err
 	}
 	defer func() { _ = logger.Sync() }()
-
 	cfg, err := buildConfig(opts)
 	if err != nil {
 		return err
 	}
-
 	runtimes := runtime.NewRegistry()
 	paperRuntime := &paper.Runtime{
 		Downloader:  paper.NewDownloader(),
@@ -115,15 +111,12 @@ func run(parent context.Context, opts *options) error {
 	if err := runtimes.Register(paperRuntime); err != nil {
 		return err
 	}
-
 	node, err := agentpkg.New(cfg, agentpkg.Options{Runtimes: runtimes, Logger: logger})
 	if err != nil {
 		return err
 	}
-
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	err = node.Run(ctx)
 	if errors.Is(err, agentpkg.ErrTransportNotImplemented) {
 		return fmt.Errorf("%w\n\nThe agent can already describe itself:\n%s", err, describe(node))
@@ -161,6 +154,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 		Labels:            labels,
 		Region:            opts.region,
 		Zone:              opts.zone,
+		Address:           opts.address,
 		Capacity:          capacity,
 		HeartbeatInterval: opts.heartbeatInterval,
 		LeaseDuration:     opts.leaseDuration,
@@ -174,9 +168,6 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 	}, nil
 }
 
-// apiServerEndpoint resolves where the agent fetches extension packages: the
-// --api-server flag or TERRITORY_SERVER when set, otherwise the control
-// plane's host on the API port (scheme follows --insecure).
 func apiServerEndpoint(explicit, controlPlane string, insecure bool) string {
 	if explicit != "" {
 		return explicit

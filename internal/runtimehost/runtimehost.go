@@ -1,7 +1,3 @@
-// Package runtimehost serves a runtime.Runtime on the extension side of the
-// protocol: the mirror image of host.Runtime. A runtime extension binary calls
-// Serve with its runtime; the host on the other end of the Unix socket calls
-// Prepare, Stop and Cleanup.
 package runtimehost
 
 import (
@@ -14,28 +10,21 @@ import (
 	"slices"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/host"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type Options struct {
-	// Socket is the Unix socket to listen on. Empty uses
-	// $TERRITORY_EXTENSION_SOCKET, the value the host sets.
-	Socket string
-	// Capabilities are the capability IDs this binary provides; the host
-	// refuses a mismatch with the installed manifest.
+	Socket       string
 	Capabilities []string
 }
 
-// Serve listens on the extension socket and answers RuntimeService until ctx
-// is cancelled (or the server fails), then removes the socket.
 func Serve(ctx context.Context, rt agentruntime.Runtime, opts Options) error {
 	if rt == nil {
 		return errors.New("runtimehost: a runtime is required")
@@ -59,7 +48,6 @@ func Serve(ctx context.Context, rt agentruntime.Runtime, opts Options) error {
 	})
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()
-
 	select {
 	case <-ctx.Done():
 		stopped := make(chan struct{})

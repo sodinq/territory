@@ -1,6 +1,3 @@
-// Package vanilla implements the minecraft.vanilla runtime: Mojang's own
-// server jar, fetched through Mojang's published version manifest and checked
-// against the SHA-1 it lists.
 package vanilla
 
 import (
@@ -22,10 +19,8 @@ import (
 )
 
 const (
-	Name    = "minecraft.vanilla"
-	Version = "0.1.0"
-	// DefaultManifestURL is Mojang's version manifest: the list of released
-	// versions, each pointing at a document with the server jar URL and SHA-1.
+	Name               = "minecraft.vanilla"
+	Version            = "0.1.0"
 	DefaultManifestURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 )
 
@@ -34,10 +29,7 @@ type JavaLocator interface {
 }
 
 type Runtime struct {
-	// ManifestURL overrides Mojang's version manifest endpoint; tests point
-	// it at a local server.
 	ManifestURL string
-	// Client overrides the HTTP client for metadata and the jar download.
 	Client      *http.Client
 	JavaLocator JavaLocator
 }
@@ -79,8 +71,6 @@ func (r *Runtime) manifestURL() string {
 	return DefaultManifestURL
 }
 
-// Prepare validates the spec, downloads and verifies the server jar (a jar
-// already in the cache wins) and writes the server's working directory.
 func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*runtime.LaunchSpec, error) {
 	if req.Allocation == nil {
 		return nil, fmt.Errorf("vanilla: prepare: no allocation")
@@ -99,7 +89,6 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	if absolute, err := filepath.Abs(artifactDir); err == nil {
 		artifactDir = absolute
 	}
-
 	javaMajor := spec.Java.Version
 	if javaMajor == "" {
 		javaMajor = "21"
@@ -114,12 +103,10 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 			javaPath = located
 		}
 	}
-
 	jarPath, checksum, err := r.fetch(ctx, spec.Server.Version, artifactDir)
 	if err != nil {
 		return nil, fmt.Errorf("vanilla: prepare: download server %s: %w", spec.Server.Version, err)
 	}
-
 	port := minecraft.EffectivePort(spec)
 	if err := minecraft.Materialise(workDir, spec, port); err != nil {
 		return nil, fmt.Errorf("vanilla: prepare: %w", err)
@@ -135,12 +122,8 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	}, nil
 }
 
-// Stop leaves signalling to the supervisor; the vanilla server exits on
-// SIGTERM.
 func (r *Runtime) Stop(context.Context, runtime.StopRequest) error { return nil }
 
-// Cleanup removes the replica's working directory when asked; the shared jar
-// cache is never touched here.
 func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	if !req.PurgeData || req.WorkDir == "" {
 		return nil
@@ -151,9 +134,6 @@ func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	return nil
 }
 
-// fetch caches the server jar under <artifactDir>/vanilla/<version>/server.jar.
-// A jar already there is trusted and used as-is, so an operator can pre-place
-// one on an offline node.
 func (r *Runtime) fetch(ctx context.Context, minecraftVersion, artifactDir string) (string, string, error) {
 	jarDir := filepath.Join(artifactDir, "vanilla", minecraftVersion)
 	if err := os.MkdirAll(jarDir, 0o750); err != nil {
@@ -167,7 +147,6 @@ func (r *Runtime) fetch(ctx context.Context, minecraftVersion, artifactDir strin
 		}
 		return jarPath, checksum, nil
 	}
-
 	serverURL, expectedSHA1, err := r.serverDownload(ctx, minecraftVersion)
 	if err != nil {
 		return "", "", err
@@ -186,8 +165,6 @@ func (r *Runtime) fetch(ctx context.Context, minecraftVersion, artifactDir strin
 	return jarPath, sha256sum, nil
 }
 
-// serverDownload resolves the version's server jar URL and published SHA-1
-// through Mojang's version manifest.
 func (r *Runtime) serverDownload(ctx context.Context, minecraftVersion string) (url, sha1 string, err error) {
 	var manifest versionManifest
 	if err := r.getJSON(ctx, r.manifestURL(), &manifest); err != nil {

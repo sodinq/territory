@@ -58,7 +58,6 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if len(resources) != 3 {
 		t.Fatalf("got %d resources, want 3", len(resources))
 	}
-
 	definitionResource := resources[0]
 	if definitionResource.Kind != "ResourceDefinition" || definitionResource.Name != "proxygroups.networking.io.github.sodinq.territory" {
 		t.Errorf("definition resource = %+v", definitionResource)
@@ -93,7 +92,6 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if members := properties["members"].(map[string]any); members["type"] != "array" {
 		t.Errorf("schema members = %v", members)
 	}
-
 	dynamic := resources[1]
 	if dynamic.BlockType != "proxygroup" || dynamic.Kind != "" || dynamic.APIVersion != "" || dynamic.Name != "tennismatch" {
 		t.Errorf("dynamic resource = %+v", dynamic)
@@ -115,7 +113,6 @@ func TestDecodeResourcesHandlesTypedAndDynamicBlocks(t *testing.T) {
 	if len(spec.Rule) != 2 || spec.Rule[0].Role != "player" || spec.Rule[0].Count != 10 || spec.Rule[1].Role != "spectator" {
 		t.Errorf("nested blocks = %+v", spec.Rule)
 	}
-
 	workloadResource := resources[2]
 	if workloadResource.Kind != "Workload" || workloadResource.Name != "survival" {
 		t.Errorf("workload resource = %+v", workloadResource)

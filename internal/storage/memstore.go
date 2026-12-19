@@ -15,8 +15,6 @@ type MemStore struct {
 	mu       sync.RWMutex
 	records  map[string]*Record
 	watchers map[*memWatcher]struct{}
-	// revision is the global monotonic revision counter, mirroring etcd's
-	// mod revision so that optimistic concurrency behaves identically.
 	revision int64
 	closed   bool
 }
@@ -30,8 +28,6 @@ func NewMemStore() *MemStore {
 
 var _ Store = (*MemStore)(nil)
 
-// NewElector returns the single-replica elector: an in-memory store has no
-// peers to elect against, so this instance always leads.
 func (s *MemStore) NewElector() (election.Elector, error) {
 	return election.Single{}, nil
 }
@@ -129,8 +125,6 @@ func (s *MemStore) Delete(_ context.Context, ref Ref, opts DeleteOptions) error 
 	return nil
 }
 
-// CreateAll writes every record or none, and publishes the events only once
-// the whole batch is in place so a watcher never sees half a replica set.
 func (s *MemStore) CreateAll(_ context.Context, puts []TxnPut) ([]*Record, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -219,9 +213,7 @@ func (s *MemStore) Close() error {
 	return nil
 }
 
-// The caller must hold the write lock. A watcher that cannot keep up is
-// dropped: consumers must treat a closed channel as "re-list from the last
-// observed revision".
+// The caller must hold the write lock.
 func (s *MemStore) publishLocked(key string, ev Event) {
 	for w := range s.watchers {
 		if !w.matches(key) {
@@ -281,9 +273,6 @@ func copyRecord(rec *Record) *Record {
 	return &out
 }
 
-// matches asks whether the key belongs to the watcher's collection. It goes
-// through ParseKey rather than comparing key prefixes so runtime kinds, whose
-// records sit one group and version deeper, are matched too.
 func (w *memWatcher) matches(key string) bool {
 	_, section, ok := ParseKey(w.prefix, key)
 	return ok && section == w.section
@@ -291,7 +280,6 @@ func (w *memWatcher) matches(key string) bool {
 
 var _ BackupStore = (*MemStore)(nil)
 
-// Dump returns every record under the territory root, ordered by key.
 func (s *MemStore) Dump(_ context.Context) ([]Record, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -313,7 +301,6 @@ func (s *MemStore) Dump(_ context.Context) ([]Record, error) {
 	return out, nil
 }
 
-// PutRaw restores one record at a full key, replacing what is there.
 func (s *MemStore) PutRaw(_ context.Context, key string, data []byte) error {
 	if err := ValidateRawKey(key); err != nil {
 		return err
@@ -335,8 +322,6 @@ func (s *MemStore) PutRaw(_ context.Context, key string, data []byte) error {
 		Revision:       s.revision,
 		CreateRevision: createRevision,
 	}
-	// A restore is a write like any other: watchers see the record appear or
-	// change, so controllers pick the restored objects up.
 	eventType := EventAdded
 	if existed {
 		eventType = EventModified
@@ -345,7 +330,6 @@ func (s *MemStore) PutRaw(_ context.Context, key string, data []byte) error {
 	return nil
 }
 
-// DeleteAll removes every record under the territory root.
 func (s *MemStore) DeleteAll(_ context.Context) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

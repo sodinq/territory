@@ -1,6 +1,4 @@
-// Package api serves the territory API: JSON over HTTP for users and the
-// CLI, backed by internal/resource. Handlers are uniform over the kind
-// registry, so a new kind needs no handler changes.
+// Handlers are uniform over the kind registry, so a new kind needs no handler changes.
 package api
 
 import (
@@ -15,13 +13,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/internal/audit"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/version"
+	"go.uber.org/zap"
 )
 
 const DefaultAddr = ":9443"
@@ -34,30 +31,15 @@ type Options struct {
 	Insecure            bool
 	AllowInsecureRemote bool
 	TLS                 *TLSConfig
-	// Registry, when set, is the Prometheus registry to serve on /metrics
-	// instead of a private one; the control plane shares one registry
-	// between the API server, the controllers and the scheduler.
-	Registry *prometheus.Registry
-	// Logs is the agents' log buffer, served on the allocation logs endpoint.
-	// Nil disables that endpoint.
-	Logs LogSource
-	// PKI issues node certificates during join. Without it the join endpoint
-	// is disabled and RBAC cannot be enforced, so the server falls back to
-	// AllowAll - dev mode only.
-	PKI *pki.CA
-	// Extensions is where uploaded extension packages are installed. Nil
-	// disables package uploads.
-	Extensions *extension.Store
-	// Audit receives one record per mutating request. Nil creates a recorder
-	// backed by Resources with the default queue size.
-	Audit *audit.Recorder
-	// RateLimit configures per-identity token buckets; nil disables limiting.
-	RateLimit *RateLimit
-	// Now overrides the clock, for tests.
-	Now func() time.Time
-
-	ReadHeaderTimeout time.Duration
-	ShutdownGrace     time.Duration
+	Registry            *prometheus.Registry
+	Logs                LogSource
+	PKI                 *pki.CA
+	Extensions          *extension.Store
+	Audit               *audit.Recorder
+	RateLimit           *RateLimit
+	Now                 func() time.Time
+	ReadHeaderTimeout   time.Duration
+	ShutdownGrace       time.Duration
 }
 
 type TLSConfig struct {
@@ -97,8 +79,7 @@ func New(opts Options) (*Server, error) {
 	}
 	authz := opts.Authorizer
 	if authz == nil {
-		// With a CA the cluster has identities, so it also has roles. Without
-		// one there is nobody to name and no certificate to check.
+		// With a CA the cluster has identities, so it also has roles.
 		if opts.PKI != nil {
 			authz = NewRBACAuthorizerWithResources(opts.Resources)
 		} else {
@@ -149,7 +130,6 @@ func (s *Server) Handler() http.Handler {
 	return s.metrics.instrument(s.limiter.middleware(s.auditMiddleware(s.mux)))
 }
 
-// Audit returns the server's audit recorder.
 func (s *Server) Audit() *audit.Recorder { return s.audit }
 
 func (s *Server) Registry() *prometheus.Registry { return s.registry }
@@ -157,8 +137,6 @@ func (s *Server) Registry() *prometheus.Registry { return s.registry }
 func (s *Server) Run(ctx context.Context) error {
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
-	// Every replica follows the definitions: a kind created through another
-	// replica must be served here too.
 	go func() {
 		if err := WatchDefinitions(watchCtx, s.opts.Resources, s.log); err != nil && watchCtx.Err() == nil {
 			s.log.Warn("resource definition watcher stopped", zap.Error(err))
@@ -171,7 +149,6 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadHeaderTimeout: s.opts.ReadHeaderTimeout,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-
 	listener, err := net.Listen("tcp", s.opts.Addr)
 	if err != nil {
 		return fmt.Errorf("api: listen %s: %w", s.opts.Addr, err)
@@ -189,7 +166,6 @@ func (s *Server) Run(ctx context.Context) error {
 		listener = tls.NewListener(listener, tlsConfig)
 	}
 	s.log.Info("api server listening", zap.String("addr", listener.Addr().String()), zap.String("scheme", scheme), zap.String("version", version.Version))
-
 	errCh := make(chan error, 1)
 	go func() {
 		err := httpServer.Serve(listener)
@@ -199,13 +175,11 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		errCh <- nil
 	}()
-
 	select {
 	case err := <-errCh:
 		return err
 	case <-ctx.Done():
 	}
-
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), s.opts.ShutdownGrace)
 	defer cancel()
 	s.log.Info("api server shutting down")
@@ -239,10 +213,6 @@ func (s *Server) tlsConfig() (*tls.Config, error) {
 			return nil, fmt.Errorf("api: client CA %s contains no certificates", cfg.ClientCAFile)
 		}
 		out.ClientCAs = pool
-		// A joining node has no certificate yet, so the handshake cannot be
-		// what requires one: /bootstrap/join would be unreachable. A
-		// presented certificate is still verified here, and everything else
-		// is refused by the authoriser because anonymous has no role.
 		out.ClientAuth = tls.VerifyClientCertIfGiven
 	}
 	return out, nil

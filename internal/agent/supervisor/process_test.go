@@ -4,23 +4,20 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
+	"go.uber.org/zap"
 )
 
-// helperModeEnv names the behaviour the helper process should act out. The
-// test binary doubles as the child: no shell, works on every platform.
 const helperModeEnv = "TERRITORY_TEST_HELPER_MODE"
 
-// TestHelperProcess is the child entrypoint. It is not a real test.
 func TestHelperProcess(t *testing.T) {
 	mode := os.Getenv(helperModeEnv)
 	if mode == "" {
@@ -44,7 +41,6 @@ func TestHelperProcess(t *testing.T) {
 	os.Exit(0)
 }
 
-// fakeRuntime returns a launch spec that runs the test binary as the server.
 type fakeRuntime struct {
 	spec *runtime.LaunchSpec
 }
@@ -104,7 +100,6 @@ func testAllocation(name string, policy v1.RestartPolicyType) *v1.Allocation {
 func TestEnsureStartsAndStopEndsTheProcess(t *testing.T) {
 	supervisor := newSupervisor(t, helperSpec("sleep"))
 	allocation := testAllocation("survival-0", v1.RestartAlways)
-
 	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
@@ -112,7 +107,6 @@ func TestEnsureStartsAndStopEndsTheProcess(t *testing.T) {
 	if !ok || status.State != StateRunning || status.PID == 0 {
 		t.Fatalf("status = %+v, want Running with a pid", status)
 	}
-	// Ensure again: a running replica is left alone.
 	pid := status.PID
 	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
 		t.Fatalf("second Ensure: %v", err)
@@ -120,7 +114,6 @@ func TestEnsureStartsAndStopEndsTheProcess(t *testing.T) {
 	if again, _ := supervisor.Status("survival-0"); again.PID != pid {
 		t.Errorf("second Ensure restarted the process: pid %d -> %d", pid, again.PID)
 	}
-
 	if err := supervisor.Stop(t.Context(), allocation); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
@@ -276,6 +269,39 @@ func TestEnsureFailsWhenRuntimeIsMissing(t *testing.T) {
 	}
 }
 
-// exec.LookPath sanity: the helper binary must be runnable through a bare path
-// on both platforms, which is what a real runtime's Command[0] relies on.
 var _ = exec.LookPath
+
+func TestStatusReadyFollowsReadyAddressProbe(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	spec := helperSpec("sleep")
+	spec.ReadyAddress = listener.Addr().String()
+	supervisor := newSupervisor(t, spec)
+	allocation := testAllocation("survival-0", v1.RestartAlways)
+	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		status, ok := supervisor.Status("survival-0")
+		if !ok {
+			t.Fatalf("allocation disappeared")
+		}
+		if status.State == StateRunning && status.Ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("allocation never became Ready: %+v", status)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := supervisor.Stop(t.Context(), allocation); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if status, ok := supervisor.Status("survival-0"); !ok || status.Ready {
+		t.Fatalf("stopped allocation still Ready: %+v", status)
+	}
+}

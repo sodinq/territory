@@ -52,9 +52,6 @@ func (NodeCapacity) Filter(frame *Frame, node *NodeInfo) bool {
 	}
 	allocatable := node.Node.Status.Allocatable
 	if allocatable.CPUMillicores == 0 && allocatable.MemoryBytes == 0 {
-		// A node that never reported capacity is treated as unconstrained
-		// in 0.1 (dev mode); T07 makes capacity mandatory once the agent
-		// reports it reliably.
 		return true
 	}
 	used := usedResources(node)
@@ -125,8 +122,6 @@ type usage struct {
 	disk   int64
 }
 
-// Allocations that carry duplicate resource fields (older agents that only
-// copied the workload) are counted once, by name.
 func usedResources(node *NodeInfo) usage {
 	var total usage
 	for _, allocation := range node.Allocations {

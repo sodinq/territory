@@ -57,7 +57,6 @@ func TestInitReadsClusterConfig(t *testing.T) {
 	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-
 	var out strings.Builder
 	root := New(Options{Out: &out, ErrOut: &out})
 	root.SetArgs([]string{"init", "--config", configPath})
@@ -67,7 +66,6 @@ func TestInitReadsClusterConfig(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(pkiDir, "ca.crt")); err != nil {
 		t.Errorf("CA was not written to the directory named by the config: %v", err)
 	}
-	// The printed commands use the config's cluster name and endpoint.
 	if !strings.Contains(out.String(), `cluster "from-config"`) || !strings.Contains(out.String(), "https://cp1:9443") {
 		t.Errorf("output does not reflect the config:\n%s", out.String())
 	}
@@ -94,7 +92,6 @@ func TestInitWritesCertificateMaterialAndUnit(t *testing.T) {
 	if !strings.Contains(string(unit), "--pki-dir "+pkiDir) || !strings.Contains(string(unit), "--listen :9443") {
 		t.Errorf("unit does not describe the server that was initialised:\n%s", unit)
 	}
-
 	// A second run must refuse rather than silently replace the cluster CA.
 	root = New(Options{Out: &out, ErrOut: &out})
 	root.SetArgs([]string{"init", "--pki-dir", pkiDir, "--cluster-name", "demo"})
@@ -150,8 +147,6 @@ func TestInitCheckReportsFailures(t *testing.T) {
 func TestInitRollsBackNewDirectory(t *testing.T) {
 	pkiDir := filepath.Join(t.TempDir(), "pki")
 	unitDir := filepath.Join(t.TempDir(), "systemd")
-	// A regular file where the unit directory should be makes the final
-	// write fail after the PKI files were already written.
 	if err := os.WriteFile(unitDir, []byte("not a directory"), 0o600); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
@@ -168,8 +163,6 @@ func TestInitRollsBackNewDirectory(t *testing.T) {
 
 func TestInitRollsBackExistingDirectory(t *testing.T) {
 	pkiDir := filepath.Join(t.TempDir(), "pki")
-	// server.crt as a directory makes issuing the server certificate fail
-	// after the CA files were written.
 	if err := os.MkdirAll(filepath.Join(pkiDir, "server.crt"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

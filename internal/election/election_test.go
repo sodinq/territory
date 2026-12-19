@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// stubElector hands out leadership terms on demand; a test decides when the
-// current term is lost by closing the channel returned from lose.
 type stubElector struct {
 	mu        sync.Mutex
 	calls     int
@@ -66,7 +64,7 @@ func (s *stubElector) counts() (calls, released int) {
 }
 
 func TestDriveCampaignsRetriesAndReCampaigns(t *testing.T) {
-	elector := newStubElector(1) // the first campaign fails
+	elector := newStubElector(1)
 	terms := make(chan context.Context, 4)
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -76,8 +74,6 @@ func TestDriveCampaignsRetriesAndReCampaigns(t *testing.T) {
 			<-term.Done()
 		})
 	}()
-
-	// First campaign fails; the retry wins the first term.
 	select {
 	case term := <-terms:
 		if term.Err() != nil {
@@ -89,8 +85,6 @@ func TestDriveCampaignsRetriesAndReCampaigns(t *testing.T) {
 	if calls, _ := elector.counts(); calls != 2 {
 		t.Errorf("Acquire calls = %d, want 2 (one failure, one win)", calls)
 	}
-
-	// Losing the lease cancels the term and drives a new campaign.
 	elector.lose()
 	select {
 	case term := <-terms:
@@ -100,8 +94,6 @@ func TestDriveCampaignsRetriesAndReCampaigns(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no second term after losing the lease")
 	}
-
-	// Cancelling the parent ends the current term and Drive itself.
 	cancel()
 	select {
 	case err := <-done:

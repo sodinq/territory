@@ -72,6 +72,7 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `data_dir` | string | `/var/lib/territory` | Node data root: workloads, artifacts, runtimes. |
+| `address` | string | detected non-loopback | Node advertise address (IP or DNS name, no port) other nodes use to reach allocations; an explicit loopback address is allowed only for single-host clusters. The agent flag `--address` overrides detection. |
 | `labels` | map(string) | — | Labels stamped onto the node; these drive scheduling. |
 | `heartbeat_interval_seconds` | number | `10` | Lease renewal interval. |
 | `lease_duration_seconds` | number | `40` | Silence tolerated before the node is marked `NotReady`. Must be at least 3× the heartbeat. |

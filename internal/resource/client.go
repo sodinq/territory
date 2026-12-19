@@ -1,6 +1,3 @@
-// Package resource is typed access to storage. Reads merge a resource's spec
-// and status documents; writes target one document and assert its revision, so
-// callers never handle etcd keys, sections or revisions themselves.
 package resource
 
 import (
@@ -22,8 +19,7 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// Well-known finalizers, so that controllers agree on the strings they
-// exchange through metadata.finalizers.
+// Well-known finalizers, so that controllers agree on the strings they exchange through metadata.finalizers.
 const (
 	FinalizerWorkloadOrphans = "io.github.sodinq.territory/workload-orphans"
 	FinalizerNodeDrain       = "io.github.sodinq.territory/node-drain"
@@ -39,8 +35,6 @@ type Validatable interface {
 	Validate() error
 }
 
-// kindOf resolves an object's kind from its TypeMeta, falling back to the
-// concrete type so callers can pass plain structs.
 func (c *Client) kindOf(obj v1.Object) (registry.Kind, error) {
 	if name := obj.GetTypeMeta().Kind; name != "" {
 		return c.kinds.Resolve(name)
@@ -105,8 +99,6 @@ func (c *Client) WithClock(now func() time.Time) *Client {
 	return &clone
 }
 
-// WithRegistry makes the client serve the kinds in kinds, including those
-// defined at runtime by ResourceDefinitions.
 func (c *Client) WithRegistry(kinds *registry.Registry) *Client {
 	clone := *c
 	clone.kinds = kinds
@@ -115,8 +107,6 @@ func (c *Client) WithRegistry(kinds *registry.Registry) *Client {
 
 func (c *Client) Registry() *registry.Registry { return c.kinds }
 
-// ref and listRef carry the kind's prefix explicitly so storage serves
-// runtime kinds next to built-ins without knowing any kind names.
 func (c *Client) ref(kind registry.Kind, name string, section storage.Section) storage.Ref {
 	return storage.Ref{Kind: kind.Kind, Name: name, Section: section, Prefix: kind.Prefix()}
 }
@@ -204,9 +194,7 @@ func (c *Client) Update(ctx context.Context, obj v1.Object, expectRevision int64
 	if specChanged(current.Object, obj) {
 		meta.Generation++
 	}
-
-	// The object document never carries status: status is only written
-	// through UpdateStatus.
+	// The object document never carries status: status is only written through UpdateStatus.
 	if carrier, ok := v1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(nil); err != nil {
 			return nil, err
@@ -239,9 +227,6 @@ func (c *Client) Update(ctx context.Context, obj v1.Object, expectRevision int64
 }
 
 // AnyStatusRevision asks UpdateStatus to write without a status precondition.
-// Passing 0 — the StatusRevision of a fresh object — instead means "only if no
-// status has been written yet", so a writer working from a stale snapshot
-// cannot overwrite another writer's status.
 const AnyStatusRevision int64 = -1
 
 func (c *Client) UpdateStatus(ctx context.Context, obj v1.Object, expectStatusRevision int64) (*Snapshot, error) {
@@ -257,10 +242,7 @@ func (c *Client) UpdateStatus(ctx context.Context, obj v1.Object, expectStatusRe
 	if err != nil {
 		return nil, err
 	}
-	// Status documents carry the metadata of the moment they were
-	// written, so that a status reader can report generation and name
-	// without reading the object document. Only metadata: the caller's
-	// status is what is being written.
+	// Only metadata: the caller's status is what is being written.
 	if meta := current.Meta(); meta != nil {
 		*obj.GetObjectMeta() = *meta.DeepCopy()
 	}
@@ -304,9 +286,6 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 	if err != nil {
 		return err
 	}
-
-	// Finalizers get a chance to run: mark the object for deletion and let its
-	// controllers remove it once they are done.
 	if len(snapshot.Meta().Finalizers) > 0 {
 		if snapshot.Meta().DeletionTimestamp != nil {
 			return nil
@@ -319,7 +298,6 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 		_, err = c.store.Put(ctx, c.ref(info, name, storage.SectionObject), data, storage.PutOptions{ExpectRevision: expectRevision})
 		return err
 	}
-
 	if err := c.store.Delete(ctx, c.ref(info, name, storage.SectionObject), storage.DeleteOptions{ExpectRevision: expectRevision}); err != nil {
 		return err
 	}
@@ -335,8 +313,6 @@ func (c *Client) Delete(ctx context.Context, kind, name string, expectRevision i
 	return nil
 }
 
-// The returned channel closes when the watch ends: callers must re-list and
-// watch again from the last seen revision.
 func (c *Client) Watch(ctx context.Context, kind string, opts WatchOptions) (<-chan Event, func(), error) {
 	info, err := c.kinds.Resolve(kind)
 	if err != nil {
@@ -356,9 +332,6 @@ func (c *Client) Watch(ctx context.Context, kind string, opts WatchOptions) (<-c
 		for ev := range watcher.Events() {
 			decoded, err := c.decodeEvent(ctx, info, section, ev)
 			if err != nil {
-				// A decode failure means a corrupt or inconsistent
-				// document. Drop the event and keep the stream alive:
-				// the periodic resync will surface the problem.
 				continue
 			}
 			select {
@@ -392,8 +365,6 @@ func (c *Client) decodeEvent(ctx context.Context, info registry.Kind, section st
 		out.Snapshot = snap
 		return out, nil
 	}
-	// Status events carry only the status half; merge the spec back in so
-	// that every Event exposes a complete object.
 	name, ok := nameFromKey(info, ev.Record.Key)
 	if !ok {
 		return Event{}, fmt.Errorf("resource: %q is not a %s record", ev.Record.Key, info.Kind)
@@ -543,8 +514,6 @@ func (c *Client) validate(info registry.Kind, obj v1.Object) error {
 func generateUID() string {
 	var buf [16]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		// crypto/rand failing is unrecoverable for identity generation;
-		// fall back to a time-based value rather than failing creation.
 		return fmt.Sprintf("t-%d", time.Now().UnixNano())
 	}
 	buf[6] = (buf[6] & 0x0f) | 0x40

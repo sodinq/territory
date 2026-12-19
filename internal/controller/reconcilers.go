@@ -15,13 +15,10 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// WorkloadReconciler makes a workload's allocation set match its replica count
-// and rolls the allocations' state up into WorkloadStatus.
 type WorkloadReconciler struct {
 	Resources *resource.Client
 	Scheduler *scheduler.Scheduler
-	// Events, when set, records Scheduled and Unschedulable.
-	Events *events.Recorder
+	Events    *events.Recorder
 }
 
 func NewWorkloadReconciler(client *resource.Client, sched *scheduler.Scheduler) *WorkloadReconciler {
@@ -34,7 +31,6 @@ func (w *WorkloadReconciler) Watches() []Watch {
 	return []Watch{
 		{Kind: v1.KindWorkload, Section: storage.SectionObject},
 		{
-			// A node becoming Ready, or going away, changes what fits.
 			Kind:    v1.KindNode,
 			Section: storage.SectionStatus,
 			MapEvents: func(ctx context.Context, _ resource.Event) []Request {
@@ -55,8 +51,6 @@ func (w *WorkloadReconciler) Watches() []Watch {
 	}
 }
 
-// allWorkloads fans a node event out to every workload, because any of them
-// may now have replicas that fit.
 func (w *WorkloadReconciler) allWorkloads(ctx context.Context) []Request {
 	snapshots, err := w.Resources.List(ctx, v1.KindWorkload, resource.ListOptions{})
 	if err != nil {
@@ -78,16 +72,13 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		return Result{}, err
 	}
 	workload := snapshot.Object.(*v1.Workload)
-
 	allocations, err := w.allocations(ctx, workload.GetObjectMeta().Name)
 	if err != nil {
 		return Result{}, err
 	}
-
 	if workload.GetObjectMeta().DeletionRequested() {
 		return w.finalize(ctx, workload, allocations)
 	}
-
 	if !workload.GetObjectMeta().HasFinalizer(resource.FinalizerWorkloadOrphans) {
 		meta := workload.GetObjectMeta()
 		meta.AddFinalizer(resource.FinalizerWorkloadOrphans)
@@ -97,27 +88,22 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		}
 		workload = snapshot.Object.(*v1.Workload)
 	}
-
 	kept, rejected, err := w.prune(ctx, workload, allocations)
 	if err != nil {
 		return Result{}, err
 	}
-
 	decisions, rejectedNodes, candidates, err := w.plan(ctx, workload, kept)
 	if err != nil {
 		return Result{}, err
 	}
 	created, err := w.Scheduler.Bind(ctx, workload, decisions)
 	if err != nil {
-		// An ordinal appeared underneath us: the batch rolled back, and a
-		// re-run plans around the existing allocation.
 		if errors.Is(err, storage.ErrAlreadyExists) {
 			return Result{Requeue: true}, nil
 		}
 		return Result{}, err
 	}
 	for _, allocation := range created {
-		// The creator owns the first status write; from here the agent does.
 		allocation.Status.Phase = v1.AllocationPhasePending
 		if _, err := w.Resources.UpdateStatus(ctx, allocation, 0); err != nil {
 			return Result{}, err
@@ -125,7 +111,6 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		kept = append(kept, allocation)
 	}
 	rejected = append(rejected, rejectedNodes...)
-
 	status := EvaluateWorkload(workload, kept, rejected, candidates)
 	if !statusEqual(workload.Status, status) {
 		w.recordStatusEvents(ctx, workload, status, created, rejected, candidates)
@@ -137,8 +122,6 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 	return Result{RequeueAfter: requeueWorkload(workload, status)}, nil
 }
 
-// recordStatusEvents writes one event per status transition: one per
-// schedule, one per becoming unschedulable, not one per reconcile.
 func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v1.Workload, status v1.WorkloadStatus, created []*v1.Allocation, rejected []scheduler.Rejection, candidates int) {
 	if w.Events == nil {
 		return
@@ -178,8 +161,6 @@ func (w *WorkloadReconciler) finalize(ctx context.Context, workload *v1.Workload
 	return Result{}, nil
 }
 
-// prune deletes allocations whose ordinal is out of range or whose workload
-// generation is stale, returning the ones that still stand.
 func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation) ([]*v1.Allocation, []scheduler.Rejection, error) {
 	replicas := workload.Spec.Replicas
 	kept := make([]*v1.Allocation, 0, len(allocations))
@@ -191,7 +172,6 @@ func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1.Workload, a
 			continue
 		}
 		if allocation.Status.Phase.Terminal() {
-			// Already finished; deletion is all that is left.
 		} else if !allocation.Spec.Stop {
 			allocation.Spec.Stop = true
 			if _, err := w.Resources.Update(ctx, allocation, allocation.GetObjectMeta().ResourceVersion); err != nil {
@@ -206,7 +186,6 @@ func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1.Workload, a
 	return kept, nil, nil
 }
 
-// plan schedules the replicas that have no allocation yet.
 func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1.Workload, existing []*v1.Allocation) ([]scheduler.Decision, []scheduler.Rejection, int, error) {
 	frame, err := w.frame(ctx, workload, existing)
 	if err != nil {
@@ -219,7 +198,6 @@ func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1.Workload, ex
 	return result.Decisions, result.Rejected, result.Candidates, nil
 }
 
-// frame collects the Ready-able nodes and their bound allocations.
 func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1.Workload, existing []*v1.Allocation) (*scheduler.Frame, error) {
 	nodeSnapshots, err := w.Resources.List(ctx, v1.KindNode, resource.ListOptions{})
 	if err != nil {
@@ -245,7 +223,6 @@ func (w *WorkloadReconciler) frame(ctx context.Context, workload *v1.Workload, e
 	return &scheduler.Frame{Workload: workload, Nodes: nodes, ExistingAllocations: existing}, nil
 }
 
-// allocations lists the allocations owned by a workload, by ordinal.
 func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v1.Allocation, error) {
 	snapshots, err := w.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{
 		LabelSelector: &v1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/workload": name}},
@@ -265,8 +242,6 @@ func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v
 	return out, nil
 }
 
-// EvaluateWorkload derives workload status from its allocations. A workload
-// whose replicas could not be placed says which filter rejected every node.
 func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejected []scheduler.Rejection, candidates int) v1.WorkloadStatus {
 	status := v1.WorkloadStatus{
 		ObservedGeneration: workload.GetObjectMeta().Generation,
@@ -286,7 +261,6 @@ func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejec
 	}
 	sort.Strings(status.Allocations)
 	status.ReadyReplicas = int32(ready)
-
 	scheduled := int32(len(allocations)) >= workload.Spec.Replicas
 	scheduledReason, scheduledMessage := "AllReplicasPlaced", ""
 	if !scheduled {
@@ -299,7 +273,6 @@ func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejec
 		Reason:  scheduledReason,
 		Message: scheduledMessage,
 	})
-
 	switch {
 	case workload.Spec.Replicas == 0:
 		status.Phase = v1.WorkloadPhaseStopped
@@ -321,7 +294,6 @@ func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejec
 	return status
 }
 
-// describeRejections names the filters that ruled nodes out, deterministically.
 func describeRejections(rejected []scheduler.Rejection, candidates int) string {
 	if len(rejected) == 0 {
 		if candidates == 0 {
@@ -345,7 +317,6 @@ func conditionStatus(ok bool) v1.ConditionStatus {
 	return v1.ConditionFalse
 }
 
-// statusEqual compares the fields the controller owns.
 func statusEqual(left, right v1.WorkloadStatus) bool {
 	if left.Phase != right.Phase ||
 		left.ObservedGeneration != right.ObservedGeneration ||
@@ -362,8 +333,6 @@ func statusEqual(left, right v1.WorkloadStatus) bool {
 	return conditionsEqual(left.Conditions, right.Conditions)
 }
 
-// requeueWorkload returns how long to wait before the next check: bound
-// replicas need no polling, unbound ones retry on node events and a timer.
 func requeueWorkload(workload *v1.Workload, status v1.WorkloadStatus) time.Duration {
 	if status.Phase == v1.WorkloadPhaseRunning || workload.Spec.Replicas == 0 {
 		return 0
@@ -371,16 +340,9 @@ func requeueWorkload(workload *v1.Workload, status v1.WorkloadStatus) time.Durat
 	return 30 * time.Second
 }
 
-// AllocationReconciler marks allocations lost with their node and finishes
-// allocations the control plane asked to stop.
-//
-// The agent owns Allocation.status while its node is alive. When the node is
-// gone nobody is left to report, so the control plane writes the final Failed
-// state itself.
 type AllocationReconciler struct {
 	Resources *resource.Client
-	// Events, when set, records NodeLost and Stopped.
-	Events *events.Recorder
+	Events    *events.Recorder
 }
 
 func NewAllocationReconciler(client *resource.Client) *AllocationReconciler {
@@ -420,7 +382,6 @@ func (a *AllocationReconciler) Reconcile(ctx context.Context, req Request) (Resu
 	return a.reconcileAllocation(ctx, snapshot)
 }
 
-// reconcileNode re-reconciles every allocation bound to the node.
 func (a *AllocationReconciler) reconcileNode(ctx context.Context, nodeName string) (Result, error) {
 	snapshots, err := a.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{
 		LabelSelector: &v1.LabelSelector{MatchLabels: map[string]string{"io.github.sodinq.territory/node": nodeName}},
@@ -449,16 +410,13 @@ func (a *AllocationReconciler) reconcileAllocation(ctx context.Context, snapshot
 	if allocation.Status.Phase.Terminal() {
 		return Result{}, nil
 	}
-
 	node, err := a.Resources.Get(ctx, v1.KindNode, allocation.Spec.NodeName)
 	nodeReady := err == nil && node.Object.(*v1.Node).Status.Phase == v1.NodePhaseReady
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return Result{}, err
 	}
-
 	switch {
 	case allocation.Spec.Stop && !nodeReady:
-		// Nothing on the node can acknowledge the stop.
 		return a.finish(ctx, snapshot, v1.AllocationPhaseSucceeded, "StopRequested", "stopped before the node went away")
 	case !nodeReady:
 		return a.finish(ctx, snapshot, v1.AllocationPhaseFailed, "NodeLost",
@@ -490,7 +448,6 @@ func (a *AllocationReconciler) finish(ctx context.Context, snapshot *resource.Sn
 	return Result{}, nil
 }
 
-// nodePhase renders why the node is unusable.
 func nodePhase(err error) string {
 	if errors.Is(err, storage.ErrNotFound) {
 		return "gone"
@@ -498,7 +455,6 @@ func nodePhase(err error) string {
 	return "not ready"
 }
 
-// objectOf picks the object an event carries.
 func objectOf(ev resource.Event) v1.Object {
 	if ev.Snapshot != nil {
 		return ev.Snapshot.Object

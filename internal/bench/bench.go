@@ -1,7 +1,3 @@
-// Package bench runs the fixed benchmark scenario used to publish the
-// performance envelope in docs/explanation/performance.md. The same code backs
-// `just bench` (full scenario, writes the doc, checks the envelope) and the
-// fast smoke test in `just verify`.
 package bench
 
 import (
@@ -29,18 +25,12 @@ import (
 	"github.com/sodinq/territory/internal/version"
 )
 
-// Slack is the documented tolerance: a run fails when a latency exceeds the
-// threshold by more than this factor, or a throughput falls below
-// threshold/Slack. The published thresholds describe the supported minimum
-// envelope on a reference machine class, not the best measured number.
 const Slack = 2.0
 
-// Thresholds are the documented minimum envelope, in seconds for latencies,
-// seconds for the fan-out/scheduler/heartbeat scenarios, and ops/s for storage.
 var Thresholds = map[string]struct {
 	Value float64
 	Unit  string
-	Kind  string // "max" or "min"
+	Kind  string
 	What  string
 }{
 	"api_create_p99": {Value: 0.150, Unit: "s", Kind: "max", What: "API create p99 (in-memory store)"},
@@ -52,7 +42,6 @@ var Thresholds = map[string]struct {
 	"storage_ops":    {Value: 2000, Unit: "ops/s", Kind: "min", What: "in-memory store put+get+delete throughput"},
 }
 
-// Config sizes one benchmark run. Small configs are the smoke test.
 type Config struct {
 	APIObjects           int
 	Watchers             int
@@ -61,9 +50,7 @@ type Config struct {
 	Replicas             int
 	HeartbeatAllocations int
 	StorageOps           int
-	// EtcdEndpoints, when set, benchmarks storage put/get/delete against a
-	// real etcd cluster in addition to the in-memory store.
-	EtcdEndpoints []string
+	EtcdEndpoints        []string
 }
 
 func SmokeConfig() Config {
@@ -154,9 +141,7 @@ func environment() map[string]string {
 	}
 }
 
-// Run executes the fixed scenario. It never fails because a check failed; the
-// caller inspects Report.Passed/Failed. It returns an error only when the
-// harness itself cannot run (setup or I/O).
+// It never fails because a check failed; the caller inspects Report.Passed/Failed.
 func Run(ctx context.Context, cfg Config) (*Report, error) {
 	report := &Report{
 		GeneratedAt: time.Now().UTC(),
@@ -170,35 +155,29 @@ func Run(ctx context.Context, cfg Config) (*Report, error) {
 	report.APICreateP50, report.APICreateP99 = percentile(apiCreate, 0.50), percentile(apiCreate, 0.99)
 	report.APIGetP50, report.APIGetP99 = percentile(apiGet, 0.50), percentile(apiGet, 0.99)
 	report.APIListP50, report.APIListP99 = percentile(apiList, 0.50), percentile(apiList, 0.99)
-
 	fanout, err := runWatchFanout(ctx, cfg.Watchers, cfg.WatcherWrites)
 	if err != nil {
 		return nil, err
 	}
 	report.WatchFanout = fanout.Seconds()
-
 	plan, err := runSchedulerPlan(cfg.Nodes, cfg.Replicas)
 	if err != nil {
 		return nil, err
 	}
 	report.SchedulerPlan = plan.Seconds()
-
 	heartbeat, err := runHeartbeat(ctx, cfg.HeartbeatAllocations)
 	if err != nil {
 		return nil, err
 	}
 	report.Heartbeat = heartbeat.Seconds()
-
 	storageOps, err := runStorageThroughput(ctx, cfg.StorageOps)
 	if err != nil {
 		return nil, err
 	}
 	report.StorageOps = storageOps
-
 	if len(cfg.EtcdEndpoints) > 0 {
 		report.Etcd = runEtcdStorage(ctx, cfg.EtcdEndpoints, cfg.StorageOps)
 	}
-
 	measured := map[string]float64{
 		"api_create_p99": report.APICreateP99,
 		"api_get_p99":    report.APIGetP99,
@@ -252,7 +231,6 @@ func runAPI(ctx context.Context, objects int) (create, get, list []float64, err 
 	defer httpServer.Close()
 	client := &http.Client{Transport: &http.Transport{MaxIdleConns: 16, MaxIdleConnsPerHost: 16}}
 	defer client.CloseIdleConnections()
-
 	body := func(name string) []byte {
 		payload, _ := json.Marshal(map[string]any{
 			"apiVersion": v1.GroupVersion,
@@ -339,7 +317,6 @@ func runWatchFanout(ctx context.Context, watchers, writes int) (time.Duration, e
 		}
 		wg.Wait()
 	}()
-
 	started := time.Now()
 	for i := range writes {
 		workload := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}

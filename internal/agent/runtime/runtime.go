@@ -1,9 +1,3 @@
-// Package runtime is the agent-side contract for Minecraft runtimes: prepare a
-// replica's directory and return the command to run.
-//
-// 0.1 runs these in-process; 0.2 moves the same interface behind gRPC
-// (proto/territory/runtime/v1), so implementations must not share state with
-// the agent.
 package runtime
 
 import (
@@ -28,14 +22,9 @@ type PrepareRequest struct {
 }
 
 type LaunchSpec struct {
-	Command []string
-	Dir     string
-	// Env is the complete environment; it replaces the agent's
-	// environment rather than extending it, so a runtime cannot leak agent
-	// credentials into a game server.
-	Env []string
-	// ReadyAddress, when set (host:port), is dialled until it accepts: the
-	// process counts as serving once the port is open, not once it forked.
+	Command      []string
+	Dir          string
+	Env          []string
 	ReadyAddress string
 	ReadyTimeout time.Duration
 	StopTimeout  time.Duration
@@ -64,9 +53,6 @@ type CleanupRequest struct {
 type Runtime interface {
 	Name() string
 	Version() string
-	// Prepare materialises the replica and returns how to launch it. It
-	// must be idempotent: a retry after a partial failure may not corrupt
-	// an existing world.
 	Prepare(ctx context.Context, req PrepareRequest) (*LaunchSpec, error)
 	Stop(ctx context.Context, req StopRequest) error
 	Cleanup(ctx context.Context, req CleanupRequest) error
@@ -98,9 +84,6 @@ func (r *Registry) Register(rt Runtime) error {
 	return nil
 }
 
-// RegisterOrReplace is Register for runtimes that may supersede an existing
-// one: a runtime extension installed on the node takes over its runtime ID
-// from the built-in implementation.
 func (r *Registry) RegisterOrReplace(rt Runtime) error {
 	if rt == nil {
 		return errors.New("runtime: cannot register a nil runtime")
@@ -125,7 +108,6 @@ func (r *Registry) Get(name string) (Runtime, error) {
 	return rt, nil
 }
 
-// Remove unregisters a runtime; an unknown name is a no-op.
 func (r *Registry) Remove(name string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

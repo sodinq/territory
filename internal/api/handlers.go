@@ -12,12 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 const maxBodyBytes = 4 << 20
@@ -44,8 +43,6 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, buildServerVersion())
 }
 
-// stampServedVersion marks a response object with the API version the request
-// was served under.
 func stampServedVersion(info registry.Kind, obj v1.Object) {
 	if obj == nil {
 		return
@@ -78,7 +75,6 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		s.handleWatch(w, r, info)
 		return
 	}
-
 	selector, err := parseLabelSelector(r.URL.Query().Get("labelSelector"))
 	if err != nil {
 		writeError(w, err)
@@ -96,7 +92,6 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-
 	filtered := make([]*resource.Snapshot, 0, len(snapshots))
 	for _, snap := range snapshots {
 		if !matchesEventFilter(info.Kind, snap.Object, involvedObject, reason) {
@@ -107,11 +102,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, snap)
 	}
-	// Pagination slices the name-ordered list: resume strictly after the last
-	// name of the previous page, so inserts and deletes between pages cannot
-	// duplicate or skip a row that still exists.
 	filtered, next := page.apply(filtered)
-
 	out := listResponse{
 		Kind:       info.Kind + "List",
 		APIVersion: info.GroupVersion(),
@@ -136,7 +127,6 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 // pageSizeCap bounds ?limit so one request cannot ask for the whole cluster.
 const pageSizeCap = 500
 
-// page is the parsed ?limit / ?continue pair of a list request.
 type page struct {
 	limit int
 	after string
@@ -164,8 +154,7 @@ func parsePage(query url.Values) (page, error) {
 	return parsed, nil
 }
 
-// apply returns the page of snapshots and the token for the next one ("" when
-// this was the last page). Snapshots must be sorted by name.
+// Snapshots must be sorted by name.
 func (p page) apply(snapshots []*resource.Snapshot) ([]*resource.Snapshot, string) {
 	if p.after != "" {
 		cut := 0
@@ -181,8 +170,7 @@ func (p page) apply(snapshots []*resource.Snapshot) ([]*resource.Snapshot, strin
 	return snapshots[:p.limit], base64.RawURLEncoding.EncodeToString([]byte(last))
 }
 
-// matchesEventFilter applies the events-only query filters: involvedObject
-// ("Workload/survival") and reason. Other kinds ignore them.
+// matchesEventFilter applies the events-only query filters: involvedObject ("Workload/survival") and reason. Other kinds ignore them.
 func matchesEventFilter(kind string, object v1.Object, involvedObject, reason string) bool {
 	if kind != v1.KindEvent || (involvedObject == "" && reason == "") {
 		return true
@@ -217,7 +205,6 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info regist
 		writeError(w, ErrInvalid("section must be object, status or lease"))
 		return
 	}
-
 	events, stop, err := s.opts.Resources.Watch(r.Context(), info.Kind, resource.WatchOptions{
 		Section:       section,
 		AfterRevision: afterRevision,
@@ -227,7 +214,6 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info regist
 		return
 	}
 	defer stop()
-
 	header := w.Header()
 	header.Set("Content-Type", "application/json")
 	header.Set("Cache-Control", "no-store")
@@ -239,7 +225,6 @@ func (s *Server) handleWatch(w http.ResponseWriter, r *http.Request, info regist
 	}
 	s.metrics.watchStarted()
 	defer s.metrics.watchFinished()
-
 	heartbeat := time.NewTicker(watchDeadline)
 	defer heartbeat.Stop()
 	for {
@@ -351,8 +336,6 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	expected := obj.GetObjectMeta().ResourceVersion
 	if expected == 0 {
-		// Optimistic concurrency is mandatory for spec writes: otherwise
-		// a stale CLI silently reverts a scheduler or controller change.
 		writeError(w, newError(http.StatusConflict, reasonConflict,
 			"metadata.resourceVersion is required for updates; read the object and retry", nil))
 		return
@@ -441,8 +424,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	// The files go with the object that records them. A crash between the
-	// two leaves unreferenced directories, never an object without a package.
+	// A crash between the two leaves unreferenced directories, never an object without a package.
 	if info.Builtin && info.Kind == v1.KindExtension && s.opts.Extensions != nil {
 		if err := s.opts.Extensions.Remove(name); err != nil {
 			s.log.Warn("could not remove extension package directory", zap.String("extension", name), zap.Error(err))
@@ -470,9 +452,6 @@ func (s *Server) resolveKind(w http.ResponseWriter, r *http.Request) (registry.K
 	return kind, true
 }
 
-// afterObjectWrite keeps the served kinds and definition statuses in step
-// with the objects that just changed. It reports whether the response may
-// still be written.
 func (s *Server) afterObjectWrite(w http.ResponseWriter, r *http.Request, info registry.Kind) bool {
 	var err error
 	switch {

@@ -1,8 +1,4 @@
-// Package scheduler decides which node runs each replica.
-//
-// Placement is a pure function of a Frame, with filters, scores and Plan
-// separated from the write that creates allocations. That split is what makes
-// scheduling testable without a cluster.
+// That split is what makes scheduling testable without a cluster.
 package scheduler
 
 import (
@@ -95,8 +91,6 @@ func (s *Scheduler) ScoreNames() []string {
 	return names
 }
 
-// Rejection records which filters ruled a node out for the ordinal being
-// planned, so the caller can explain why nothing fits.
 type Rejection struct {
 	Node    string
 	Filters []string
@@ -108,10 +102,6 @@ type PlanResult struct {
 	Candidates int
 }
 
-// Plan is a pure function of the frame: it never writes to storage, so a
-// caller can compute a plan, log it, and only then commit it. Ordinals that
-// already have an allocation on a healthy node are not re-planned; the
-// workload controller passes those in ExistingAllocations.
 func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
 	if s.onPlan != nil {
 		started := time.Now()
@@ -125,9 +115,6 @@ func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
 	if replicas <= 0 || len(frame.Nodes) == 0 {
 		return result, nil
 	}
-
-	// Work on copies so that committing a decision for one ordinal is
-	// visible when the next ordinal is filtered.
 	working := make([]NodeInfo, len(frame.Nodes))
 	for i := range frame.Nodes {
 		working[i] = NodeInfo{
@@ -135,12 +122,10 @@ func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
 			Allocations: frame.Nodes[i].Allocations,
 		}
 	}
-
 	placed := make(map[int32]bool, len(frame.ExistingAllocations))
 	for _, alloc := range frame.ExistingAllocations {
 		placed[alloc.Spec.Ordinal] = true
 	}
-
 	result.Decisions = make([]Decision, 0, replicas)
 	for ordinal := range replicas {
 		if placed[ordinal] {
@@ -149,9 +134,6 @@ func (s *Scheduler) Plan(frame *Frame) (*PlanResult, error) {
 		index, score, rejected := s.pickBest(frame, working)
 		result.Rejected = rejected
 		if index < 0 {
-			// No room for this ordinal. Stop rather than returning a
-			// partial plan: the controller records an unschedulable
-			// condition and retries after the next node event.
 			break
 		}
 		result.Decisions = append(result.Decisions, Decision{Ordinal: ordinal, Node: working[index].Node, Score: score})
@@ -190,10 +172,6 @@ func (s *Scheduler) rejects(frame *Frame, node *NodeInfo) []string {
 	return failing
 }
 
-// Bind creates the planned allocations atomically per batch, so a replica set
-// cannot exist half written and a duplicate ordinal fails the whole batch.
-// Over-commit between concurrent schedulers is prevented by single-writer
-// election, not by a node reservation document.
 func (s *Scheduler) Bind(ctx context.Context, workload *v1.Workload, decisions []Decision) ([]*v1.Allocation, error) {
 	if s.client == nil {
 		return nil, fmt.Errorf("scheduler: Bind requires a resource client")
@@ -219,11 +197,8 @@ func (s *Scheduler) Bind(ctx context.Context, workload *v1.Workload, decisions [
 	return created, nil
 }
 
-// bindBatchSize keeps one storage transaction below etcd's operation limit.
 const bindBatchSize = 32
 
-// The allocation copies the parts of the workload spec the agent needs, so
-// that starting a replica never depends on reading the workload.
 func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 	workloadName := workload.GetObjectMeta().Name
 	allocation := &v1.Allocation{

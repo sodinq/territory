@@ -1,4 +1,3 @@
-# Build output
 /bin/
 /dist/
 /site/
@@ -6,26 +5,21 @@
 *.test
 *.out
 
-# Docs toolchain
 /.venv/
 /docs/.venv/
 __pycache__/
 
-# Local scratch (design notes, dev clusters, local binaries)
 /.local/
 /.territory/
 
-# Cluster runtime state if a node is run inside the repo
 *.db
 *.log
 logs/
 
-# Editor and OS noise
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
 
-# Go workspace scratch
 go.work.sum

@@ -7,22 +7,16 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sodinq/territory/internal/election"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.etcd.io/etcd/client/v3/concurrency"
-
-	"github.com/sodinq/territory/internal/election"
 )
 
 const (
 	electionKey = "/territory/election/control-plane"
-	// electionTTL is short enough that a dead leader is replaced quickly and
-	// long enough to survive a slow request round trip.
 	electionTTL = 15
 )
 
-// NewElector returns an elector backed by an etcd session lease: leadership
-// requires a live session, so a partitioned or crashed replica loses it when
-// the lease expires, and a returning replica cannot lead beside a newer one.
 func (s *Store) NewElector() (election.Elector, error) {
 	if s.client == nil {
 		return nil, fmt.Errorf("etcd: store is not connected")

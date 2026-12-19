@@ -11,11 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func serveStub(t *testing.T, reconcile Reconciler) *controllerv1.ControllerServiceClient {
@@ -81,7 +80,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	}
 	client := serveStub(t, reconcile)
 	ctx := t.Context()
-
 	describe, err := (*client).Describe(ctx, &controllerv1.DescribeRequest{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
@@ -92,7 +90,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	if len(describe.GetCapabilities()) != 1 || describe.GetCapabilities()[0] != "controller.proxygroup" {
 		t.Errorf("capabilities = %v", describe.GetCapabilities())
 	}
-
 	objectJSON := []byte(`{"apiVersion":"networking.io.github.sodinq.territory/v1","kind":"ProxyGroup","metadata":{"name":"pvp"},"spec":{"members":["alice"]}}`)
 	response, err := (*client).Reconcile(ctx, &controllerv1.ReconcileRequest{
 		Kind: "ProxyGroup", Name: "pvp", ObjectJson: objectJSON, Generation: 3,
@@ -109,9 +106,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	if response.GetMessage() != "applied" || !response.GetRequeue() {
 		t.Errorf("message/requeue = %q/%v", response.GetMessage(), response.GetRequeue())
 	}
-
-	// A deleted observation carries the last object state so the controller
-	// can clean up after its children.
 	response, err = (*client).Reconcile(ctx, &controllerv1.ReconcileRequest{Kind: "ProxyGroup", Name: "pvp", Deleted: true, ObjectJson: objectJSON})
 	if err != nil {
 		t.Fatalf("Reconcile deleted: %v", err)
@@ -131,7 +125,6 @@ func TestServeSurfacesErrors(t *testing.T) {
 	if _, err := (*client).Reconcile(t.Context(), &controllerv1.ReconcileRequest{Kind: "ProxyGroup", Name: "x"}); err == nil || !strings.Contains(err.Error(), "no thanks") {
 		t.Errorf("Reconcile error = %v, want the reconciler's message", err)
 	}
-
 	unknownOp := serveStub(t, func(context.Context, Object) (Result, error) {
 		return Result{Writes: []Write{{Operation: "FLY", Object: json.RawMessage(`{}`)}}}, nil
 	})

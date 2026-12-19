@@ -15,18 +15,12 @@ import (
 
 var runAsNamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
 
-// runAsState is the resolved unprivileged account for extension processes.
 type runAsState struct {
 	username string
 	uid      uint32
 	gid      uint32
 }
 
-// prepareRunAs resolves the configured extension user, creating it when the
-// host runs as root and the account is missing, and makes the extension
-// directories it needs owned by that user. A missing account the host cannot
-// create, or a directory owned by someone else while the host is not root,
-// fails startup with an actionable message.
 func prepareRunAs(username string, dirs []string) (*runAsState, error) {
 	if !runAsNamePattern.MatchString(username) {
 		return nil, fmt.Errorf("host: extensions.run_as %q is not a valid user name (use lowercase letters, digits, '_' or '-')", username)
@@ -100,8 +94,6 @@ func processGroupAttr(runAs *runAsState) *syscall.SysProcAttr {
 	return attr
 }
 
-// secureSocket restricts a socket to its owner and, when run_as is set,
-// hands it to the extension user so only the host and extension can open it.
 func secureSocket(path string, runAs *runAsState) error {
 	if err := os.Chmod(path, 0o600); err != nil {
 		return fmt.Errorf("chmod socket %s: %w", path, err)

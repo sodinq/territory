@@ -50,16 +50,13 @@ type Watcher interface {
 	Stop()
 }
 
-// Implementations must be safe for concurrent use. The interface is small
-// on purpose: it is the test seam that lets controllers, the scheduler and
-// the agent transport be tested without etcd (see memstore.go).
+// Implementations must be safe for concurrent use.
 type Store interface {
 	Get(ctx context.Context, ref Ref) (*Record, error)
 	List(ctx context.Context, list ListRef) ([]*Record, error)
 	Put(ctx context.Context, ref Ref, data []byte, opts PutOptions) (*Record, error)
 	Delete(ctx context.Context, ref Ref, opts DeleteOptions) error
-	// CreateAll writes every record or none: each must not exist yet. A failing
-	// batch returns ErrAlreadyExists and leaves storage untouched.
+	// CreateAll writes every record or none: each must not exist yet.
 	CreateAll(ctx context.Context, puts []TxnPut) ([]*Record, error)
 	Watch(ctx context.Context, list ListRef, afterRevision int64) (Watcher, error)
 	Close() error
@@ -71,22 +68,12 @@ type TxnPut struct {
 	Data []byte
 }
 
-// BackupStore is implemented by stores that can export and restore every
-// record under RootPrefix. Backup is not part of Store: callers that need it
-// type-assert, and a store without it reports that backup is unsupported.
 type BackupStore interface {
-	// Dump returns every record under the territory root, ordered by key.
 	Dump(ctx context.Context) ([]Record, error)
-	// PutRaw writes one record at a full key under the territory root,
-	// replacing any existing record there.
 	PutRaw(ctx context.Context, key string, data []byte) error
-	// DeleteAll removes every record under the territory root and reports
-	// how many were removed.
 	DeleteAll(ctx context.Context) (int64, error)
 }
 
-// ValidateRawKey checks that a backup record key is a territory record key;
-// a restore must never write outside the /territory root.
 func ValidateRawKey(key string) error {
 	prefix := RootPrefix + "/"
 	if !strings.HasPrefix(key, prefix) || len(key) <= len(prefix) {

@@ -26,11 +26,9 @@ func TestDiscoverAndLatest(t *testing.T) {
 		writeInstalledPackage(t, root, "minecraft.test", version, "agent")
 	}
 	writeInstalledPackage(t, root, "minecraft.other", "1.0.0", "control-plane")
-	// Dot directories are staging leftovers and are ignored.
 	if err := os.MkdirAll(filepath.Join(root, "minecraft.test", ".staging-0.11.0-x"), 0o755); err != nil {
 		t.Fatalf("mkdir staging: %v", err)
 	}
-
 	found, err := Discover(root)
 	if err != nil {
 		t.Fatalf("Discover: %v", err)
@@ -51,7 +49,6 @@ func TestDiscoverAndLatest(t *testing.T) {
 	if !strings.HasSuffix(latest[1].Dir, filepath.Join("minecraft.test", "0.10.0")) {
 		t.Errorf("dir = %q", latest[1].Dir)
 	}
-
 	if found, err := Discover(filepath.Join(root, "missing")); err != nil || len(found) != 0 {
 		t.Errorf("Discover(missing) = %v, %v; want none and no error", found, err)
 	}
@@ -112,7 +109,6 @@ func TestDiscoverRejectsBrokenPackages(t *testing.T) {
 			}
 		})
 	}
-
 	// A version directory without a manifest is skipped, not an error.
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "minecraft.test", "0.1.0"), 0o755); err != nil {

@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
+	"github.com/spf13/cobra"
 )
 
 func newResetCommand(opts *Options) *cobra.Command {
@@ -44,7 +43,6 @@ or run trctl join again, then start the agent to re-join.`,
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-
 			nodeRaw, err := api.Get(ctx, "nodes", name)
 			if err != nil {
 				if client.IsNotFound(err) {
@@ -56,7 +54,6 @@ or run trctl join again, then start the agent to re-join.`,
 			if err != nil {
 				return err
 			}
-
 			list, err := api.ListQuery(ctx, "allocations", nil)
 			if err != nil {
 				return err
@@ -82,7 +79,6 @@ or run trctl join again, then start the agent to re-join.`,
 				})
 			}
 			slices.SortFunc(bound, func(a, b boundAllocation) int { return strings.Compare(a.name, b.name) })
-
 			var active []string
 			for _, allocation := range bound {
 				if allocation.active {
@@ -93,7 +89,6 @@ or run trctl join again, then start the agent to re-join.`,
 				return fmt.Errorf("node %q still has %d active allocation(s): %s; delete them first or pass --force",
 					name, len(active), strings.Join(active, ", "))
 			}
-
 			for _, allocation := range bound {
 				if err := api.Delete(ctx, "allocations", allocation.name, allocation.revision); err != nil {
 					return fmt.Errorf("delete allocation %q: %w", allocation.name, err)

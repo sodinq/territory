@@ -1,6 +1,3 @@
-// Command territory-runtime is the runtime extension binary: one executable
-// that serves minecraft.paper or minecraft.vanilla, chosen by the extension id
-// the host passes in TERRITORY_EXTENSION_ID.
 package main
 
 import (
@@ -32,9 +29,7 @@ func main() {
 	}
 }
 
-// runtimeFor picks the runtime and the capabilities this binary provides for
-// an extension id. They must match the installed extension.hcl, or the host
-// refuses the handshake.
+// They must match the installed extension.hcl, or the host refuses the handshake.
 func runtimeFor(id string) (agentruntime.Runtime, []string, error) {
 	switch id {
 	case "minecraft.paper":

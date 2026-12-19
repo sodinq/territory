@@ -77,13 +77,10 @@ func decodeBodyInto[T any](t *testing.T, body []byte) T {
 func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()
-
 	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", nil))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create definition = %d: %s", rec.Code, rec.Body.String())
 	}
-
-	// Discovery: group list, group, and the version's resources.
 	groups := decodeBodyInto[apiGroupList](t, do(t, handler, http.MethodGet, "/apis", nil).Body.Bytes())
 	foundGroup := false
 	for _, group := range groups.Groups {
@@ -120,8 +117,6 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	if rec := do(t, handler, http.MethodGet, "/apis/other.io/v1", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown group/version = %d, want 404", rec.Code)
 	}
-
-	// CRUD through the generic routes.
 	rec = do(t, handler, http.MethodPost, "/apis/networking.io.github.sodinq.territory/v1/proxygroups", proxyGroupBody(t, "tennismatch", map[string]any{
 		"members": []string{"alice", "bob"}, "region": "eu",
 	}))
@@ -132,7 +127,6 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	if created["apiVersion"] != "networking.io.github.sodinq.territory/v1" || created["kind"] != "ProxyGroup" {
 		t.Errorf("created object type = %v/%v", created["apiVersion"], created["kind"])
 	}
-
 	got := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch", nil)
 	if got.Code != http.StatusOK {
 		t.Fatalf("get instance = %d: %s", got.Code, got.Body.String())
@@ -141,8 +135,6 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	if len(listed.Items) != 1 || listed.APIVersion != "networking.io.github.sodinq.territory/v1" || listed.Kind != "ProxyGroupList" {
 		t.Errorf("list = %+v", listed)
 	}
-
-	// Labels and label selection on a dynamic kind.
 	labelled := proxyGroupBody(t, "pvp", map[string]any{"members": []string{"carol"}})
 	var document map[string]any
 	if err := json.Unmarshal(labelled, &document); err != nil {
@@ -157,8 +149,6 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	if len(selected.Items) != 1 {
 		t.Errorf("label selected %d items, want 1", len(selected.Items))
 	}
-
-	// Status subresource.
 	status := []byte(`{"apiVersion":"networking.io.github.sodinq.territory/v1","kind":"ProxyGroup","metadata":{"name":"tennismatch"},"status":{"ready":true}}`)
 	if rec := do(t, handler, http.MethodPut, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch/status", status); rec.Code != http.StatusOK {
 		t.Fatalf("put status = %d: %s", rec.Code, rec.Body.String())
@@ -168,8 +158,6 @@ func TestResourceDefinitionServesAndDiscoversKind(t *testing.T) {
 	if statusObj["ready"] != true {
 		t.Errorf("status after put = %v", withStatus["status"])
 	}
-
-	// Definition status counts instances.
 	definition := decodeBodyInto[v1.ResourceDefinition](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
 	if definition.Status.Phase != v1.DefinitionPhaseEstablished || definition.Status.InstanceCount != 2 {
 		t.Errorf("definition status = %+v", definition.Status)
@@ -185,7 +173,6 @@ func TestDynamicKindSchemaViolations(t *testing.T) {
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", nil)); rec.Code != http.StatusCreated {
 		t.Fatalf("create definition = %d", rec.Code)
 	}
-
 	tests := []struct {
 		name string
 		spec map[string]any
@@ -237,7 +224,6 @@ func TestDefinitionDeleteIsRefusedWhileInstancesExist(t *testing.T) {
 	if rec := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/one", nil); rec.Code != http.StatusOK {
 		t.Fatalf("instance vanished with the refused delete: %d", rec.Code)
 	}
-
 	for _, name := range []string{"one", "two"} {
 		if rec := do(t, handler, http.MethodDelete, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/"+name, nil); rec.Code != http.StatusOK {
 			t.Fatalf("delete %s = %d: %s", name, rec.Code, rec.Body.String())
@@ -260,8 +246,6 @@ func TestDefinitionDeleteIsRefusedWhileInstancesExist(t *testing.T) {
 func TestDefinitionsWatchSyncsReplicas(t *testing.T) {
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
-	// Two API servers on one store, each with its own resource client and so
-	// its own kind registry: exactly the two-replica situation.
 	clientA := resource.NewClient(store)
 	clientB := resource.NewClient(store)
 	serverA, err := New(Options{Addr: "127.0.0.1:0", Resources: clientA, Insecure: true})
@@ -276,7 +260,6 @@ func TestDefinitionsWatchSyncsReplicas(t *testing.T) {
 	watchCtx, stopWatch := context.WithCancel(t.Context())
 	defer stopWatch()
 	go func() { _ = WatchDefinitions(watchCtx, clientB, nil) }()
-
 	// A writes the definition; B must serve the kind without a restart.
 	if rec := do(t, handlerA, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", nil)); rec.Code != http.StatusCreated {
 		t.Fatalf("create definition on A = %d: %s", rec.Code, rec.Body.String())
@@ -284,8 +267,6 @@ func TestDefinitionsWatchSyncsReplicas(t *testing.T) {
 	waitFor(t, "replica B to serve the kind", func() bool {
 		return do(t, handlerB, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1", nil).Code == http.StatusOK
 	})
-
-	// Instances written through A are readable through B.
 	group := proxyGroupBody(t, "tennismatch", map[string]any{"members": []string{"alice"}})
 	if rec := do(t, handlerA, http.MethodPost, "/apis/networking.io.github.sodinq.territory/v1/proxygroups", group); rec.Code != http.StatusCreated {
 		t.Fatalf("create instance on A = %d: %s", rec.Code, rec.Body.String())
@@ -293,9 +274,6 @@ func TestDefinitionsWatchSyncsReplicas(t *testing.T) {
 	if rec := do(t, handlerB, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch", nil); rec.Code != http.StatusOK {
 		t.Errorf("read instance through B = %d: %s", rec.Code, rec.Body.String())
 	}
-
-	// Deleting the definition (and its sole instance first) unserves the kind
-	// on B as well.
 	if rec := do(t, handlerA, http.MethodDelete, "/apis/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete instance on A = %d", rec.Code)
 	}
@@ -333,7 +311,6 @@ func TestTerminatingDefinitionStaysServedUntilFinalized(t *testing.T) {
 	if _, err := client.Update(t.Context(), definition, snapshot.Revision); err != nil {
 		t.Fatalf("add finalizer: %v", err)
 	}
-
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete definition = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -352,7 +329,6 @@ func TestTerminatingDefinitionStaysServedUntilFinalized(t *testing.T) {
 func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()
-
 	rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1.ResourceDefinitionSpec) {
 		spec.Schema = []byte(`{"type": "object", "required": 3}`)
 	}))
@@ -369,8 +345,6 @@ func TestInvalidDefinitionReportsStatusAndIsNotServed(t *testing.T) {
 	if rec := do(t, handler, http.MethodGet, "/apis/networking.io.github.sodinq.territory/v1", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("invalid definition still serves its kind: %d", rec.Code)
 	}
-
-	// Fixing the schema through an update establishes it.
 	fixed := decodeBodyInto[map[string]any](t, do(t, handler, http.MethodGet, apiPrefix+"/resourcedefinitions/proxygroups.networking.io.github.sodinq.territory", nil).Body.Bytes())
 	metadata := fixed["metadata"].(map[string]any)
 	metadata["resourceVersion"] = definition.ResourceVersion
@@ -409,7 +383,6 @@ func TestDefinitionCollidingWithBuiltinIsRejected(t *testing.T) {
 	if !strings.Contains(message, `plural "workloads" is already served`) {
 		t.Errorf("collision message = %q", message)
 	}
-	// The built-in kind still works.
 	if rec := do(t, handler, http.MethodGet, apiPrefix+"/workloads", nil); rec.Code != http.StatusOK {
 		t.Errorf("built-in workloads = %d after colliding definition", rec.Code)
 	}

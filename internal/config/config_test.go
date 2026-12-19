@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// TestLoadExample asserts that the cluster config shipped as documentation
-// actually loads. An example that does not parse is a bug, not a typo.
 func TestLoadExample(t *testing.T) {
 	path := filepath.Join("..", "..", "configs", "cluster.example.hcl")
 	cfg, err := Load(path)
@@ -116,7 +114,6 @@ func TestShippedExamplesLoad(t *testing.T) {
 			t.Errorf("%s: cluster has no name", path)
 		}
 	}
-
 	workloads, err := filepath.Glob(filepath.Join("..", "..", "examples", "workload-*.hcl"))
 	if err != nil || len(workloads) < 2 {
 		t.Fatalf("expected at least two workload examples, found %v (%v)", workloads, err)

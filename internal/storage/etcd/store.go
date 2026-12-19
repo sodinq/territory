@@ -1,5 +1,3 @@
-// Package etcd implements storage.Store on etcd: transactions for optimistic
-// concurrency, prefix watches that resume from a revision, and mTLS.
 package etcd
 
 import (
@@ -11,10 +9,9 @@ import (
 	"os"
 	"time"
 
+	"github.com/sodinq/territory/internal/storage"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
-
-	"github.com/sodinq/territory/internal/storage"
 )
 
 type Config struct {
@@ -23,10 +20,7 @@ type Config struct {
 	RequestTimeout time.Duration
 	Username       string
 	Password       string
-	// TLS, when set, enables TLS or mTLS to etcd. The control plane is the
-	// only component that may connect to etcd, so this is normally mTLS
-	// with a client certificate issued by the cluster CA.
-	TLS *TLSConfig
+	TLS            *TLSConfig
 }
 
 type TLSConfig struct {
@@ -45,8 +39,6 @@ type Store struct {
 
 var _ storage.Store = (*Store)(nil)
 
-// The connection is lazy: New succeeds without etcd and the first operation
-// reports the failure, so a control plane can start before its storage.
 func New(cfg Config) (*Store, error) {
 	if len(cfg.Endpoints) == 0 {
 		return nil, errors.New("etcd: at least one endpoint is required")
@@ -121,7 +113,6 @@ func (s *Store) Put(ctx context.Context, ref storage.Ref, data []byte, opts stor
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()
-
 	putOpts := make([]clientv3.OpOption, 0, 1)
 	var leaseID clientv3.LeaseID
 	if opts.TTL > 0 {
@@ -133,7 +124,6 @@ func (s *Store) Put(ctx context.Context, ref storage.Ref, data []byte, opts stor
 		putOpts = append(putOpts, clientv3.WithLease(leaseID))
 	}
 	put := clientv3.OpPut(key, string(data), putOpts...)
-
 	var cmp clientv3.Cmp
 	switch {
 	case opts.CreateOnly:
@@ -147,7 +137,6 @@ func (s *Store) Put(ctx context.Context, ref storage.Ref, data []byte, opts stor
 		}
 		return &storage.Record{Key: key, Data: append([]byte(nil), data...), Revision: resp.Header.Revision}, nil
 	}
-
 	txn, err := s.client.Txn(ctx).If(cmp).Then(put).Commit()
 	if err != nil {
 		return nil, fmt.Errorf("etcd: put %s: %w", key, err)
@@ -168,7 +157,6 @@ func (s *Store) Delete(ctx context.Context, ref storage.Ref, opts storage.Delete
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()
-
 	if opts.ExpectRevision == 0 {
 		resp, err := s.client.Delete(ctx, key)
 		if err != nil {
@@ -192,16 +180,12 @@ func (s *Store) Delete(ctx context.Context, ref storage.Ref, opts storage.Delete
 	return nil
 }
 
-// CreateAll writes a batch in one etcd transaction: every key must be absent
-// and every put applies, or nothing changes. The batch size is capped by the
-// caller to stay under etcd's operations-per-transaction limit.
 func (s *Store) CreateAll(ctx context.Context, puts []storage.TxnPut) ([]*storage.Record, error) {
 	if len(puts) == 0 {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()
-
 	comparisons := make([]clientv3.Cmp, 0, len(puts))
 	operations := make([]clientv3.Op, 0, len(puts))
 	keys := make([]string, 0, len(puts))
@@ -238,9 +222,6 @@ func (s *Store) Watch(ctx context.Context, list storage.ListRef, afterRevision i
 	if err != nil {
 		return nil, err
 	}
-	// WithPrevKV makes a delete event carry the document as it was: without it
-	// a controller cannot tell what disappeared, and the agent would never be
-	// told which allocation to stop.
 	opts := []clientv3.OpOption{clientv3.WithPrefix(), clientv3.WithPrevKV()}
 	if afterRevision > 0 {
 		opts = append(opts, clientv3.WithRev(afterRevision+1))
@@ -262,8 +243,6 @@ func (s *Store) Close() error {
 	return s.client.Close()
 }
 
-// Compact discards etcd history up to revision. Watches started from an older
-// revision then close, which callers treat as "re-list and watch again".
 func (s *Store) Compact(ctx context.Context, revision int64) error {
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()

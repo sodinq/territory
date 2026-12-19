@@ -1,6 +1,3 @@
-// Package version holds the build identity, overridden at link time:
-//
-//	go build -ldflags "-X .../internal/version.Version=v0.3.0 ..."
 package version
 
 import (

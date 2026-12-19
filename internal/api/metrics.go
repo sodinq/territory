@@ -9,11 +9,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// Labels are kept to the route pattern (never the resource name) so that
-// cardinality stays bounded no matter how many workloads a cluster runs.
 type metrics struct {
-	registry *prometheus.Registry
-
+	registry      *prometheus.Registry
 	requests      *prometheus.CounterVec
 	duration      *prometheus.HistogramVec
 	activeWatches prometheus.Gauge
@@ -64,9 +61,6 @@ func (m *metrics) instrument(next http.Handler) http.Handler {
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(recorder, r)
 		elapsed := time.Since(started).Seconds()
-
-		// r.Pattern is only populated after the mux has routed the
-		// request, which is why the labels are read here and not before.
 		pattern := r.Pattern
 		if pattern == "" {
 			pattern = "unmatched"
@@ -76,9 +70,6 @@ func (m *metrics) instrument(next http.Handler) http.Handler {
 	})
 }
 
-// statusRecorder captures the response status while keeping the
-// ResponseWriter's optional interfaces (Flusher, Unwrap) available, so that
-// watch streams still stream through the instrumentation wrapper.
 type statusRecorder struct {
 	http.ResponseWriter
 	status      int

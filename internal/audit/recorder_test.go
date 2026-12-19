@@ -33,7 +33,6 @@ func TestRecorderWritesAuditRecord(t *testing.T) {
 	resources := resource.NewClient(store)
 	r := NewRecorder(resources, Options{QueueSize: 8})
 	t.Cleanup(r.Close)
-
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	if !r.Record(NewRecord(now, "ops", "create", v1.KindWorkload, "survival", 201, "10.0.0.5", "req-1", "/apis/x/workloads")) {
 		t.Fatal("Record rejected on an empty queue")
@@ -68,7 +67,6 @@ func TestRecorderDropsWhenQueueFull(t *testing.T) {
 	r := NewRecorder(resource.NewClient(blocking), Options{QueueSize: 1})
 	var hooks atomic.Int64
 	r.AddDropHook(func() { hooks.Add(1) })
-
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	if !r.Record(NewRecord(now, "ops", "create", v1.KindWorkload, "one", 201, "", "", "")) {
 		t.Fatal("first record should queue")

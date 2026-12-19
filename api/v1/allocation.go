@@ -28,6 +28,18 @@ type AllocationSpec struct {
 	Stop               bool                            `json:"stop,omitzero"`
 }
 
+const DefaultServerPort int32 = 25565
+
+func (s AllocationSpec) EffectivePort() int32 {
+	if s.Server.Port != 0 {
+		return s.Server.Port
+	}
+	if s.Network.Port != 0 {
+		return s.Network.Port
+	}
+	return DefaultServerPort
+}
+
 type AllocationPhase string
 
 const (
@@ -54,4 +66,6 @@ type AllocationStatus struct {
 	LastExitReason     string          `json:"lastExitReason,omitempty"`
 	Conditions         []Condition     `json:"conditions,omitempty"`
 	AgentMessage       string          `json:"agentMessage,omitempty"`
+	// Empty until the node address and port are known.
+	Endpoint string `json:"endpoint,omitempty"`
 }

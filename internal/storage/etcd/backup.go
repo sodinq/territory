@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"slices"
 
-	clientv3 "go.etcd.io/etcd/client/v3"
-
 	"github.com/sodinq/territory/internal/storage"
+	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 var _ storage.BackupStore = (*Store)(nil)
 
-// Dump returns every record under the territory root, ordered by key.
 func (s *Store) Dump(ctx context.Context) ([]storage.Record, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()
@@ -29,8 +27,6 @@ func (s *Store) Dump(ctx context.Context) ([]storage.Record, error) {
 	return out, nil
 }
 
-// PutRaw restores one record at a full key, replacing what is there. The
-// revision is etcd's own: a restored record is a new write, not the old one.
 func (s *Store) PutRaw(ctx context.Context, key string, data []byte) error {
 	if err := storage.ValidateRawKey(key); err != nil {
 		return err
@@ -43,7 +39,6 @@ func (s *Store) PutRaw(ctx context.Context, key string, data []byte) error {
 	return nil
 }
 
-// DeleteAll removes every record under the territory root.
 func (s *Store) DeleteAll(ctx context.Context) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.requestTimeout)
 	defer cancel()

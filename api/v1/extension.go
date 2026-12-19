@@ -30,17 +30,15 @@ type ExtensionSpec struct {
 }
 
 type ExtensionManifest struct {
-	ID           string              `json:"id"`
-	Version      string              `json:"version"`
-	Platform     ExtensionPlatform   `json:"platform"`
-	Entrypoint   string              `json:"entrypoint"`
-	Capabilities []string            `json:"capabilities,omitempty"`
-	Requires     []string            `json:"requires,omitempty"`
-	Resources    []ExtensionResource `json:"resources,omitempty"`
-	// Writes lists extra kinds a controller extension may write, beyond the
-	// kinds its resource blocks declare.
-	Writes         []string `json:"writes,omitempty"`
-	HostAPIVersion string   `json:"hostApiVersion,omitempty"`
+	ID             string              `json:"id"`
+	Version        string              `json:"version"`
+	Platform       ExtensionPlatform   `json:"platform"`
+	Entrypoint     string              `json:"entrypoint"`
+	Capabilities   []string            `json:"capabilities,omitempty"`
+	Requires       []string            `json:"requires,omitempty"`
+	Resources      []ExtensionResource `json:"resources,omitempty"`
+	Writes         []string            `json:"writes,omitempty"`
+	HostAPIVersion string              `json:"hostApiVersion,omitempty"`
 }
 
 type ExtensionResource struct {

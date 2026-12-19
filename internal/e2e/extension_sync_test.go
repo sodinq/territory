@@ -11,9 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
-
 	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	"github.com/sodinq/territory/internal/agent"
@@ -26,12 +23,10 @@ import (
 	"github.com/sodinq/territory/internal/proxygroup"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
 )
 
-// TestMain lets the test binary act as an extension: the host launches a copy
-// of it with TERRITORY_EXTENSION_SOCKET set. A package whose manifest declares
-// resource blocks is served as a controller (the shipped ProxyGroup
-// reconciler); anything else is served as a runtime.
 func TestMain(m *testing.M) {
 	if socket := os.Getenv(host.EnvSocket); socket != "" {
 		name := os.Getenv(host.EnvID)
@@ -92,8 +87,6 @@ func serveFakeRuntimeExtensionFor(socket, name string, capabilities []string) {
 	os.Exit(0)
 }
 
-// writeSyncTestPackage writes a package whose entrypoint is a copy of this
-// test binary.
 func writeSyncTestPackage(t *testing.T, root, id, version, platform string) string {
 	t.Helper()
 	dir := filepath.Join(root, id, version)
@@ -199,18 +192,14 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
 	}
-
 	source := t.TempDir()
 	pkg := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
 	uploadSyncTestPackage(t, apiClient, pkg, "minecraft.test")
-
-	// Short data dir: the extension socket path has to stay under ~100 bytes.
 	dataDir, err := os.MkdirTemp("", "e2e")
 	if err != nil {
 		t.Fatalf("MkdirTemp: %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dataDir) })
-
 	runtimes := agentruntime.NewRegistry()
 	if err := runtimes.Register(syncBuiltinRuntime{}); err != nil {
 		t.Fatalf("register builtin runtime: %v", err)
@@ -231,7 +220,6 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 		t.Fatalf("StartExtensions: %v", err)
 	}
 	defer stop()
-
 	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	request := agentruntime.PrepareRequest{
@@ -240,9 +228,6 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 		ArtifactDir: filepath.Join(t.TempDir(), "artifacts"),
 		RuntimeDir:  filepath.Join(t.TempDir(), "runtimes"),
 	}
-
-	// 0.1.0 arrives from the control plane, replaces the built-in runtime and
-	// answers Prepare.
 	waitForCondition(t, "extension 0.1.0 to serve", func() bool {
 		registered, err := runtimes.Get("minecraft.test")
 		if err != nil || registered.Version() != "0.1.0" {
@@ -251,8 +236,6 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 		_, err = registered.Prepare(t.Context(), request)
 		return err == nil
 	})
-
-	// Upgrading on the control plane rolls the node over, keeping old dirs.
 	v2 := writeSyncTestPackage(t, source, "minecraft.test", "0.2.0", "agent")
 	uploadSyncTestPackage(t, apiClient, v2, "minecraft.test")
 	waitForCondition(t, "extension 0.2.0 to serve", func() bool {
@@ -271,8 +254,6 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 			t.Errorf("node version %s missing: %v", version, err)
 		}
 	}
-
-	// The node downloaded exactly the uploaded bytes.
 	remote, err := controlStore.Read("minecraft.test", "0.2.0")
 	if err != nil {
 		t.Fatalf("control store Read: %v", err)
@@ -294,9 +275,6 @@ func TestAgentSyncsExtensionsFromControlPlane(t *testing.T) {
 			}
 		}
 	}
-
-	// Uninstalling stops the process, unregisters the runtime and removes the
-	// package from the node.
 	if err := apiClient.Delete(t.Context(), "extensions", "minecraft.test", 0); err != nil {
 		t.Fatalf("Delete extension: %v", err)
 	}
@@ -330,7 +308,6 @@ func TestAgentExtensionSyncFailsOverBetweenAPIServers(t *testing.T) {
 	dead := httptest.NewServer(server.Handler())
 	deadURL := dead.URL
 	dead.Close()
-
 	apiClient, err := client.New(client.Config{Endpoint: live.URL, Insecure: true, Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
@@ -338,7 +315,6 @@ func TestAgentExtensionSyncFailsOverBetweenAPIServers(t *testing.T) {
 	source := t.TempDir()
 	pkg := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
 	uploadSyncTestPackage(t, apiClient, pkg, "minecraft.test")
-
 	dataDir := shortTempDir(t, "ag")
 	runtimes := agentruntime.NewRegistry()
 	node, err := agent.New(agent.Config{
@@ -357,7 +333,6 @@ func TestAgentExtensionSyncFailsOverBetweenAPIServers(t *testing.T) {
 		t.Fatalf("StartExtensions: %v", err)
 	}
 	t.Cleanup(stop)
-
 	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	request := agentruntime.PrepareRequest{

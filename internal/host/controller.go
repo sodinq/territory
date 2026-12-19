@@ -8,19 +8,15 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// controllerLoop watches the kinds a controller extension declares, calls its
-// Reconcile for each change and applies the writes it answers — inside the
-// kinds and the capability grant its manifest carries.
 type controllerLoop struct {
 	resources    *resource.Client
 	manifest     *extension.Manifest
@@ -81,9 +77,7 @@ func (l *controllerLoop) resolveBlock(block extension.ResourceBlock) (registry.K
 	return registry.Kind{}, err
 }
 
-// watch lists a kind, then follows the watch, re-listing whenever the watch
-// closes. Events go to the single worker so the extension's Reconcile is
-// never called concurrently.
+// Events go to the single worker so the extension's Reconcile is never called concurrently.
 func (l *controllerLoop) watch(ctx context.Context, kind registry.Kind, out chan<- reconcileRequest) {
 	var after int64
 	for {
@@ -150,8 +144,6 @@ func (l *controllerLoop) watch(ctx context.Context, kind registry.Kind, out chan
 	}
 }
 
-// reconcile calls the extension once. It reports whether the extension asked
-// for another pass at the same object.
 func (l *controllerLoop) reconcile(ctx context.Context, request reconcileRequest) bool {
 	object := eventObject(request.event)
 	if object == nil {
@@ -168,8 +160,6 @@ func (l *controllerLoop) reconcile(ctx context.Context, request reconcileRequest
 		Generation: meta.Generation,
 		Deleted:    request.event.Type == resource.EventDeleted,
 	}
-	// The object is sent with deletions too: a controller needs the last
-	// observed state to clean up what it created.
 	encoded, err := json.Marshal(object)
 	if err != nil {
 		l.logger.Warn("encode object for reconcile", zap.String("extension", l.manifest.ID), zap.Error(err))
@@ -211,9 +201,6 @@ func eventObject(event resource.Event) v1.Object {
 	return event.Prev
 }
 
-// apply performs one write the extension asked for. Every write needs the
-// resources.write grant, and the target kind must be one the manifest
-// declares (a resource block or a writes entry).
 func (l *controllerLoop) apply(ctx context.Context, write *controllerv1.ResourceWrite) error {
 	if !extension.Grants(l.manifest.Requires, extension.CapResourcesWrite) {
 		return fmt.Errorf("manifest %q does not grant %q", l.manifest.ID, extension.CapResourcesWrite)

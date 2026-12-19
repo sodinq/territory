@@ -1,7 +1,3 @@
-// Package metrics holds the Prometheus instruments shared by the control
-// plane's components. The API server serves them; controllers and the
-// scheduler record into the same registry, so one /metrics scrape covers the
-// whole process.
 package metrics
 
 import (
@@ -11,29 +7,16 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// Set is the shared registry and its control-loop instruments.
 type Set struct {
-	Registry *prometheus.Registry
-
-	// ReconcileTotal counts reconcile results by reconciler and outcome
-	// ("ok", "error").
-	ReconcileTotal *prometheus.CounterVec
-	// ReconcileDurationSeconds observes how long each reconcile takes.
+	Registry                 *prometheus.Registry
+	ReconcileTotal           *prometheus.CounterVec
 	ReconcileDurationSeconds *prometheus.HistogramVec
-	// PlanDurationSeconds observes scheduler planning time.
-	PlanDurationSeconds prometheus.Histogram
-	// Leader is 1 while this control-plane replica holds leadership and 0
-	// while it is a follower; alert rules sum it across replicas.
-	Leader prometheus.Gauge
-	// StorageUp is 1 while the control plane can reach etcd and 0 when the
-	// storage probe fails.
-	StorageUp prometheus.Gauge
-	// NodeReady is per-node 1 while the node's phase is Ready and 0
-	// otherwise; the node reconciler sets it.
-	NodeReady *prometheus.GaugeVec
+	PlanDurationSeconds      prometheus.Histogram
+	Leader                   prometheus.Gauge
+	StorageUp                prometheus.Gauge
+	NodeReady                *prometheus.GaugeVec
 }
 
-// New builds a registry with the control-loop instruments registered.
 func New() *Set {
 	registry := prometheus.NewRegistry()
 	set := &Set{
@@ -69,7 +52,6 @@ func New() *Set {
 	return set
 }
 
-// Handler serves the registry in Prometheus text format.
 func (s *Set) Handler() http.Handler {
 	return promhttp.HandlerFor(s.Registry, promhttp.HandlerOpts{})
 }

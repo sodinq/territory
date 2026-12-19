@@ -21,7 +21,6 @@ func TestBindCreatesAllAllocationsInOneBatch(t *testing.T) {
 	scheduler, client := bindFixture(t)
 	workload := workload(3, "1", "1Gi")
 	node := readyNode("node-a", 8000, 16, nil).Node
-
 	created, err := scheduler.Bind(t.Context(), workload, []Decision{
 		{Ordinal: 0, Node: node},
 		{Ordinal: 1, Node: node},
@@ -47,8 +46,6 @@ func TestBindCreatesAllAllocationsInOneBatch(t *testing.T) {
 	}
 }
 
-// A batch that collides on one ordinal must leave nothing behind: no partial
-// replica set, and the existing allocation untouched.
 func TestBindIsAllOrNothing(t *testing.T) {
 	scheduler, client := bindFixture(t)
 	workload := workload(2, "1", "1Gi")
@@ -56,15 +53,13 @@ func TestBindIsAllOrNothing(t *testing.T) {
 	if _, err := scheduler.Bind(t.Context(), workload, []Decision{{Ordinal: 0, Node: node}}); err != nil {
 		t.Fatalf("first Bind: %v", err)
 	}
-
 	_, err := scheduler.Bind(t.Context(), workload, []Decision{
-		{Ordinal: 0, Node: node}, // already exists
+		{Ordinal: 0, Node: node},
 		{Ordinal: 1, Node: node},
 	})
 	if !errors.Is(err, storage.ErrAlreadyExists) {
 		t.Fatalf("colliding Bind error = %v, want ErrAlreadyExists", err)
 	}
-
 	snapshots, err := client.List(t.Context(), v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)

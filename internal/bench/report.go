@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// WriteDoc replaces the generated figures section between the bench markers
-// in path, preserving the hand-written explanation around it.
 func WriteDoc(path string, report *Report) error {
 	content, err := os.ReadFile(path)
 	if err != nil {

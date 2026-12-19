@@ -43,8 +43,6 @@ type apiResourceList struct {
 	Resources    []apiResource `json:"resources"`
 }
 
-// apiGroups groups the served versions by group, versions sorted: the last
-// version of a group is its preferred one.
 func (s *Server) apiGroups() []apiGroup {
 	byGroup := map[string][]groupVersion{}
 	reg := s.opts.Resources.Registry()

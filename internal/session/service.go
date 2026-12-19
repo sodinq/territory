@@ -1,5 +1,3 @@
-// Package session serves AgentService: one long-lived stream per node,
-// carrying desired allocations down and heartbeats and status up.
 package session
 
 import (
@@ -8,17 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
-
-	"go.uber.org/zap"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/peer"
-	"google.golang.org/grpc/status"
 
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
@@ -28,28 +22,28 @@ import (
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/version"
+	"go.uber.org/zap"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 )
 
 type Options struct {
-	Resources *resource.Client
-	Logger    *zap.Logger
-	Now       func() time.Time
-	// HeartbeatInterval is what the control plane asks the agent to use.
+	Resources         *resource.Client
+	Logger            *zap.Logger
+	Now               func() time.Time
 	HeartbeatInterval time.Duration
 	// LeaseDuration is what it tolerates before the node is NotReady.
 	LeaseDuration time.Duration
-	// Events, when set, records registration and allocation phase changes.
-	Events *events.Recorder
-	// Audit, when set, records agent-driven allocation mutations.
-	Audit *audit.Recorder
-	// ControlPlaneVersion overrides the version used for the agent
-	// compatibility window; defaults to this build's version.
+	Events        *events.Recorder
+	Audit         *audit.Recorder
+	// ControlPlaneVersion overrides the version used for the agent compatibility window; defaults to this build's version.
 	ControlPlaneVersion string
 }
 
 type Service struct {
 	agentv1.UnimplementedAgentServiceServer
-
 	opts Options
 	log  *zap.Logger
 	logs *LogStore
@@ -78,9 +72,6 @@ func New(opts Options) (*Service, error) {
 	return &Service{opts: opts, log: log, logs: newLogStore()}, nil
 }
 
-// Register creates or refreshes the Node behind the caller's certificate. The
-// certificate is the identity: a request for another node's name is refused
-// even though it arrives on a trusted connection.
 func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest) (*agentv1.RegisterResponse, error) {
 	name, err := identityNodeName(ctx)
 	if err != nil {
@@ -92,10 +83,14 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 	if err := v1.ValidateName(name); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "node name: %v", err)
 	}
+	if address := request.GetAddress(); address != "" {
+		if err := v1.ValidateHostAddress(address); err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "address: %v", err)
+		}
+	}
 	if err := compat.CheckAgent(s.opts.ControlPlaneVersion, request.AgentVersion); err != nil {
 		return nil, status.Errorf(codes.FailedPrecondition, "%v", err)
 	}
-
 	s.renewLease(ctx, name, sessionHolder(name, request))
 	node, err := s.registerNode(ctx, request, name)
 	if err != nil {
@@ -134,7 +129,6 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 		}
 		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
 	}
-
 	node := existing.Object.(*v1.Node)
 	applyRegistration(node, request)
 	updated, err := s.opts.Resources.Update(ctx, node, existing.Revision)
@@ -142,7 +136,6 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 		return nil, err
 	}
 	if errors.Is(err, storage.ErrNotFound) {
-		// The node was deleted between read and write; recreate it.
 		node = &v1.Node{}
 		node.ObjectMeta.Name = name
 		applyRegistration(node, request)
@@ -155,15 +148,11 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 	return s.writeAgentStatus(ctx, updated.Object.(*v1.Node), request, updated.StatusRevision)
 }
 
-// writeAgentStatus stores what the agent reports about itself. Spec carries the
-// operator's intent (labels, cordon); status carries the machine.
 func (s *Service) writeAgentStatus(ctx context.Context, node *v1.Node, request *agentv1.RegisterRequest, statusRevision int64) (*v1.Node, error) {
 	applyAgentStatus(node, request)
 	updated, err := s.opts.Resources.UpdateStatus(ctx, node, statusRevision)
 	if errors.Is(err, storage.ErrAlreadyExists) || errors.Is(err, storage.ErrConflict) {
-		// The node controller wrote status between our read and write (a fresh
-		// node has status revision 0, so the first write was a create). Re-read
-		// and merge this agent's half instead of losing either side.
+		// Re-read and merge this agent's half instead of losing either side.
 		snapshot, getErr := s.opts.Resources.Get(ctx, v1.KindNode, node.ObjectMeta.Name)
 		if getErr != nil {
 			return nil, err
@@ -181,12 +170,7 @@ func (s *Service) writeAgentStatus(ctx context.Context, node *v1.Node, request *
 	return updated.Object.(*v1.Node), nil
 }
 
-// applyRegistration merges what an agent reports about its machine. Spec is
-// written by the join flow and the operator; the agent fills in what it knows
-// about itself.
 func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
-	// Merge, never replace: the join flow stamped labels the scheduler reads,
-	// and the agent only adds to them.
 	if len(request.Labels) > 0 {
 		labels := node.ObjectMeta.Labels
 		if labels == nil {
@@ -197,6 +181,9 @@ func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
 	}
 	node.Spec.Region = request.Region
 	node.Spec.Zone = request.Zone
+	if request.GetAddress() != "" {
+		node.Spec.Address = request.GetAddress()
+	}
 	node.Spec.LeaseDurationSeconds = 40
 	node.Spec.Capacity = v1.NodeCapacity{
 		CPUMillicores: request.GetCapacity().GetCpuMillicores(),
@@ -206,9 +193,6 @@ func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
 	}
 }
 
-// applyAgentStatus records what the agent reports about its machine. Liveness
-// is the lease's job and belongs to the node controller, which is the only
-// writer of Node.status; touching it here would race that controller.
 func applyAgentStatus(node *v1.Node, request *agentv1.RegisterRequest) {
 	node.Status.Agent = v1.AgentInfo{
 		Version:      request.AgentVersion,
@@ -231,8 +215,6 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 	defer cancel()
 	s.log.Info("agent session open", zap.String("node", nodeName))
 	defer s.log.Info("agent session closed", zap.String("node", nodeName))
-
-	// A single writer owns the stream: concurrent Send calls are not allowed.
 	out := make(chan *agentv1.ControlPlaneMessage, 64)
 	sendErr := make(chan error, 1)
 	go func() {
@@ -250,10 +232,7 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 		case <-ctx.Done():
 		}
 	}
-
-	// Subscribe before listing: an allocation created between a list and a
-	// later watch would be missed until the next event. Duplicates are fine,
-	// because the agent applies desired state idempotently.
+	// Duplicates are fine, because the agent applies desired state idempotently.
 	events, stopWatch, err := s.opts.Resources.Watch(ctx, v1.KindAllocation, resource.WatchOptions{Section: storage.SectionObject})
 	if err != nil {
 		return status.Errorf(codes.Internal, "watch allocations: %v", err)
@@ -264,10 +243,8 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 	}
 	go s.pumpDesiredState(ctx, nodeName, events, enqueue)
 	s.renewLease(ctx, nodeName, nodeName)
-
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.receive(stream, nodeName) }()
-
 	select {
 	case err := <-errCh:
 		close(out)
@@ -281,7 +258,6 @@ func (s *Service) Connect(stream agentv1.AgentService_ConnectServer) error {
 	}
 }
 
-// receive handles everything the agent sends.
 func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName string) error {
 	for {
 		message, err := stream.Recv()
@@ -307,10 +283,6 @@ func (s *Service) receive(stream agentv1.AgentService_ConnectServer, nodeName st
 	}
 }
 
-// applyExtensionStatus merges one node's view of a runtime extension into the
-// Extension object: the node joins or leaves status.installedNodes, and the
-// phase reflects the nodes that report it running. A report about a version
-// the control plane has since upgraded past is ignored.
 func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, report *agentv1.ExtensionStatus) {
 	if report.GetExtensionId() == "" {
 		return
@@ -379,10 +351,13 @@ func (s *Service) applyExtensionStatus(ctx context.Context, nodeName string, rep
 	}
 }
 
-// applyStatus writes the agent's view of its allocations. Only allocations
-// bound to this node are accepted, so a buggy or hostile agent cannot touch
-// another node's replicas.
 func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agentv1.StatusReport) {
+	nodeAddress := ""
+	if nodeSnapshot, err := s.opts.Resources.Get(ctx, v1.KindNode, nodeName); err == nil {
+		if node, ok := nodeSnapshot.Object.(*v1.Node); ok {
+			nodeAddress = node.Spec.Address
+		}
+	}
 	for _, reported := range report.GetAllocations() {
 		snapshot, err := s.opts.Resources.Get(ctx, v1.KindAllocation, reported.GetAllocationName())
 		if err != nil {
@@ -399,6 +374,9 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 		}
 		previous := allocation.Status.Phase
 		allocation.Status = allocationStatus(reported)
+		if nodeAddress != "" {
+			allocation.Status.Endpoint = net.JoinHostPort(nodeAddress, strconv.Itoa(int(allocation.Spec.EffectivePort())))
+		}
 		if s.opts.Events != nil && allocation.Status.Phase != "" && allocation.Status.Phase != previous {
 			if allocation.Status.Phase == v1.AllocationPhaseFailed {
 				s.opts.Events.Warning(ctx, "agent-session", allocation, "Failed", allocation.Status.AgentMessage)
@@ -436,18 +414,31 @@ func allocationStatus(reported *agentv1.AllocationStatus) v1.AllocationStatus {
 	if reported.GetStartedAtUnixMillis() != 0 {
 		out.StartedAt = v1.NewTimestamp(time.UnixMilli(reported.GetStartedAtUnixMillis()))
 	}
-	if phase := out.Phase; phase != "" && phase != v1.AllocationPhaseRunning {
-		out.Conditions = v1.SetCondition(nil, v1.Condition{
-			Type:    v1.ConditionReady,
-			Status:  v1.ConditionFalse,
-			Reason:  string(phase),
-			Message: out.AgentMessage,
-		})
+	ready := out.Phase == v1.AllocationPhaseRunning
+	if reported.Ready != nil {
+		ready = reported.GetReady() && out.Phase == v1.AllocationPhaseRunning
 	}
+	condition := v1.Condition{
+		Type:    v1.ConditionReady,
+		Status:  v1.ConditionFalse,
+		Reason:  string(out.Phase),
+		Message: out.AgentMessage,
+	}
+	if out.Phase == v1.AllocationPhaseRunning {
+		if ready {
+			condition.Status = v1.ConditionTrue
+			condition.Reason = "Ready"
+		} else {
+			condition.Reason = "NotReady"
+			if condition.Message == "" {
+				condition.Message = "waiting for the server to accept connections"
+			}
+		}
+	}
+	out.Conditions = v1.SetCondition(nil, condition)
 	return out
 }
 
-// syncDesiredState sends every allocation currently bound to the node.
 func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue func(*agentv1.ControlPlaneMessage)) error {
 	snapshots, err := s.opts.Resources.List(ctx, v1.KindAllocation, resource.ListOptions{})
 	if err != nil {
@@ -468,7 +459,6 @@ func (s *Service) syncDesiredState(ctx context.Context, nodeName string, enqueue
 	return nil
 }
 
-// pumpDesiredState pushes later changes: new allocations, stops, deletions.
 func (s *Service) pumpDesiredState(ctx context.Context, nodeName string, events <-chan resource.Event, enqueue func(*agentv1.ControlPlaneMessage)) {
 	for {
 		select {
@@ -520,11 +510,8 @@ func allocationUpdate(allocation *v1.Allocation) (*agentv1.ControlPlaneMessage, 
 	}}, nil
 }
 
-// Logs is the recent output of every allocation, for `trctl logs`.
 func (s *Service) Logs() *LogStore { return s.logs }
 
-// renewLease writes the node's heartbeat. It touches one small document, so
-// a renewal never contends with the controller writing Node.status.
 func (s *Service) renewLease(ctx context.Context, nodeName, holder string) {
 	lease := &v1.Lease{
 		HolderIdentity:  holder,
@@ -536,8 +523,6 @@ func (s *Service) renewLease(ctx context.Context, nodeName, holder string) {
 	}
 }
 
-// sessionHolder names the connection that owns a lease, so a stale session
-// from a previous connection is recognisable in the lease document.
 func sessionHolder(nodeName string, request *agentv1.RegisterRequest) string {
 	if id := request.GetInstanceId(); id != "" {
 		return nodeName + "/" + id
@@ -545,7 +530,6 @@ func sessionHolder(nodeName string, request *agentv1.RegisterRequest) string {
 	return nodeName
 }
 
-// identityNodeName is the node this connection is authenticated as.
 func identityNodeName(ctx context.Context) (string, error) {
 	peerInfo, ok := peer.FromContext(ctx)
 	if ok && peerInfo.AuthInfo != nil {

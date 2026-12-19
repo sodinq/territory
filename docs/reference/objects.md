@@ -41,7 +41,7 @@ One machine running an agent. Cluster-scoped.
 | `region`, `zone` | string | Topology hints for spreading. |
 | `capacity` | object | `cpuMillicores`, `memoryBytes`, `diskBytes`, `maxWorkloads`. |
 | `unschedulable` | bool | Cordon: no new replicas; running ones are left alone. |
-| `address` | string | Last known agent endpoint. Informational; the control plane never dials in. |
+| `address` | string | Routable node address (IP or DNS name, no port) other nodes use to reach allocations. Set by the agent at Register (`--address`, `agent.address`, or a detected non-loopback interface); loopback only when explicitly configured. The control plane never dials in. |
 | `leaseDurationSeconds` | int32 | Silence tolerated before `NotReady`. Default 40. |
 
 `status`:
@@ -102,8 +102,9 @@ One replica bound to one node, named `<workload>-<ordinal>`. Cluster-scoped.
 | `restartCount` | int32 | Supervisor-initiated restarts. |
 | `startedAt` | RFC 3339 | Current process start. |
 | `lastExitCode`, `lastExitReason` | int32, string | Most recent exit. |
-| `conditions` | list | `Ready` for this replica. |
+| `conditions` | list | `Ready` for this replica: `True`/`Ready` once the runtime accepts connections on its ready address, `False`/`NotReady` while Running but not yet accepting, `False` with the phase as reason otherwise. 1.0 agents that do not report readiness are treated as ready once Running. |
 | `agentMessage` | string | Progress note or last error. |
+| `endpoint` | string | Routable `host:port` other nodes reach this allocation on, derived from the Node's `spec.address` and the effective server port (default 25565). Empty until the node address is known; only set for allocations whose node has reported one. |
 
 | `phase` | Meaning |
 | --- | --- |

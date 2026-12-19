@@ -9,36 +9,25 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// ControlPlane supervises the extensions that run beside the control plane:
-// every Extension with platform ControlPlane gets a host started from its
-// installed package directory, and the process state is written back to the
-// Extension's status as it comes and goes.
 type ControlPlane struct {
-	Resources *resource.Client
-	Store     *extension.Store
-	// RunAs names an unprivileged user for control-plane extension processes;
-	// empty keeps the current user.
-	RunAs string
-	// SocketDir defaults to <store dir>/.run, a hidden directory the package
-	// scanner ignores.
-	SocketDir string
-	Logger    *zap.Logger
-
+	Resources        *resource.Client
+	Store            *extension.Store
+	RunAs            string
+	SocketDir        string
+	Logger           *zap.Logger
 	HandshakeTimeout time.Duration
 	StopTimeout      time.Duration
 	RestartBaseDelay time.Duration
 	RestartMaxDelay  time.Duration
-
-	mu      sync.Mutex
-	running map[string]*planeExtension
+	mu               sync.Mutex
+	running          map[string]*planeExtension
 }
 
 type planeExtension struct {
@@ -61,9 +50,7 @@ func (p *planeExtension) stop() {
 	})
 }
 
-// Run reconciles ControlPlane extensions until ctx is cancelled: list, watch,
-// and restart the loop when the watch closes so a missed event is picked up
-// by the next list. Every process is stopped before Run returns.
+// Every process is stopped before Run returns.
 func (c *ControlPlane) Run(ctx context.Context) error {
 	if c.Resources == nil || c.Store == nil {
 		return errors.New("host: ControlPlane needs Resources and Store")
@@ -80,7 +67,6 @@ func (c *ControlPlane) Run(ctx context.Context) error {
 	}
 	c.mu.Unlock()
 	defer c.stopAll()
-
 	var after int64
 	for {
 		if ctx.Err() != nil {
@@ -108,7 +94,6 @@ func (c *ControlPlane) Run(ctx context.Context) error {
 		for name := range present {
 			c.reconcile(ctx, name)
 		}
-
 		events, stop, err := c.Resources.Watch(ctx, v1.KindExtension, resource.WatchOptions{AfterRevision: after})
 		if err != nil {
 			if ctx.Err() != nil {
@@ -191,7 +176,6 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		return
 	}
 	version := object.Spec.Version
-
 	c.mu.Lock()
 	current := c.running[name]
 	c.mu.Unlock()
@@ -199,7 +183,6 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		return
 	}
 	c.stopOne(name)
-
 	runCtx, cancel := context.WithCancel(ctx)
 	entry := &planeExtension{name: name, version: version, generation: generation, manifest: manifest, runCtx: runCtx}
 	extensionHost, err := New(Options{
@@ -242,10 +225,6 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 	}()
 }
 
-// startController begins the reconcile loop for a controller extension once
-// its process has passed the handshake: it watches the kinds the manifest
-// declares and applies the writes the extension answers, within the kinds
-// and the resources.write grant the manifest carries.
 func (c *ControlPlane) startController(entry *planeExtension) {
 	if len(entry.manifest.Resources) == 0 {
 		return
@@ -280,8 +259,6 @@ func (c *ControlPlane) startController(entry *planeExtension) {
 	go loop.run(entry.runCtx)
 }
 
-// recordStatus writes a host transition back to the Extension object, unless
-// the process that reported it has since been replaced.
 func (c *ControlPlane) recordStatus(ctx context.Context, entry *planeExtension, status Status) {
 	c.mu.Lock()
 	current := c.running[entry.name]
@@ -335,8 +312,6 @@ func (c *ControlPlane) writeStatus(ctx context.Context, name string, want v1.Ext
 	if !ok || object.Spec.Platform != v1.PlatformControlPlane || object.DeletionTimestamp != nil {
 		return
 	}
-	// The spec moved on while the status was on its way: the newer reconcile
-	// owns the object's status now.
 	if want.ObservedGeneration != 0 && object.Generation != want.ObservedGeneration {
 		return
 	}

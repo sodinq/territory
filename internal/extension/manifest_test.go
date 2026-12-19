@@ -8,8 +8,6 @@ import (
 	"github.com/sodinq/territory/api/v1"
 )
 
-// TestLoadExample asserts that the example manifest shipped in the repository
-// is valid: documentation that does not parse is worse than no documentation.
 func TestLoadExample(t *testing.T) {
 	path := filepath.Join("..", "..", "examples", "extension-paper.hcl")
 	manifest, err := Load(path)
@@ -145,7 +143,6 @@ func TestRoundTripThroughAPIType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeString: %v", err)
 	}
-
 	api := manifest.ToAPI()
 	if api.Platform != v1.PlatformControlPlane {
 		t.Errorf("platform = %q, want ControlPlane", api.Platform)
@@ -156,7 +153,6 @@ func TestRoundTripThroughAPIType(t *testing.T) {
 	if api.Resources[0].Scope != v1.ScopeCluster {
 		t.Errorf("scope = %q, want Cluster", api.Resources[0].Scope)
 	}
-
 	back := FromAPI(api)
 	if back.ID != manifest.ID || back.Version != manifest.Version || back.Platform != manifest.Platform {
 		t.Errorf("round trip changed identity: %+v -> %+v", manifest, back)

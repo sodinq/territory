@@ -8,10 +8,6 @@ import (
 	"github.com/sodinq/territory/internal/extension"
 )
 
-// Proxy is the runtime.Runtime an agent registers for an extension package.
-// Its identity comes from the manifest, so the node reports the runtime before
-// the process is up; calls fail clearly until the handshake has succeeded and
-// again once the host has stopped.
 type Proxy struct {
 	host     *Host
 	manifest *extension.Manifest

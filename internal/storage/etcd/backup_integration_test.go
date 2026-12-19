@@ -13,7 +13,6 @@ import (
 func TestIntegrationBackupDumpRestore(t *testing.T) {
 	store := newStore(t)
 	ctx := t.Context()
-
 	first := storage.Ref{Kind: "Workload", Name: "backup-survival", Section: storage.SectionObject}
 	second := storage.Ref{Kind: "Node", Name: "backup-node", Section: storage.SectionLease}
 	if _, err := store.Put(ctx, first, []byte(`{"kind":"Workload","metadata":{"name":"backup-survival"}}`), storage.PutOptions{}); err != nil {
@@ -22,7 +21,6 @@ func TestIntegrationBackupDumpRestore(t *testing.T) {
 	if _, err := store.Put(ctx, second, []byte(`{"holder":"backup-node"}`), storage.PutOptions{}); err != nil {
 		t.Fatalf("put lease: %v", err)
 	}
-
 	records, err := store.Dump(ctx)
 	if err != nil {
 		t.Fatalf("Dump: %v", err)
@@ -38,8 +36,6 @@ func TestIntegrationBackupDumpRestore(t *testing.T) {
 	if _, ok := byKey["/territory/nodes/backup-node/lease"]; !ok {
 		t.Fatalf("dump lacks the lease record: %+v", records)
 	}
-
-	// Wipe everything under /territory, then write the records back raw.
 	removed, err := store.DeleteAll(ctx)
 	if err != nil {
 		t.Fatalf("DeleteAll: %v", err)
@@ -65,7 +61,6 @@ func TestIntegrationBackupDumpRestore(t *testing.T) {
 	if err := store.PutRaw(ctx, "/elsewhere/key", []byte(`{}`)); err == nil {
 		t.Error("PutRaw accepted a key outside /territory")
 	}
-	// Leave the cluster clean for the next integration test.
 	if _, err := store.DeleteAll(ctx); err != nil {
 		t.Fatalf("final DeleteAll: %v", err)
 	}

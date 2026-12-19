@@ -4,13 +4,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/internal/version"
+	"github.com/spf13/cobra"
 )
 
-// newLifecycleCommand holds the cluster operations that are specified but not
-// built yet. Each fails with the milestone rather than half-doing the job.
 func newLifecycleCommand(opts *Options) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "upgrade",
@@ -20,7 +17,6 @@ func newLifecycleCommand(opts *Options) *cobra.Command {
 			return errors.New("upgrade: planned for v0.3; see docs/explanation/roadmap.md")
 		},
 	}
-
 	reset := &cobra.Command{
 		Use:   "reset",
 		Short: "Remove territory components from this machine (v0.3)",
@@ -29,7 +25,6 @@ func newLifecycleCommand(opts *Options) *cobra.Command {
 			return errors.New("reset: planned for v0.3; see docs/explanation/roadmap.md")
 		},
 	}
-
 	cmd.AddCommand(reset)
 	return cmd
 }

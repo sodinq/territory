@@ -15,9 +15,6 @@ type BindRequest struct {
 	Object v1.Object
 }
 
-// CreateAll creates every object in the batch or none of them. Identical to
-// Create per object (identity, validation, generation), but one storage
-// transaction, so a replica set never exists half written.
 func (c *Client) CreateAll(ctx context.Context, requests []BindRequest) error {
 	if len(requests) == 0 {
 		return nil
@@ -44,8 +41,6 @@ func (c *Client) CreateAll(ctx context.Context, requests []BindRequest) error {
 	return nil
 }
 
-// prepareNew validates a new object and assigns its identity, returning the
-// kind and the document to store.
 func (c *Client) prepareNew(obj v1.Object) (registry.Kind, []byte, error) {
 	info, err := c.kindOf(obj)
 	if err != nil {
@@ -64,7 +59,6 @@ func (c *Client) prepareNew(obj v1.Object) (registry.Kind, []byte, error) {
 	meta.Generation = 1
 	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
-
 	if carrier, ok := v1.AsStatusCarrier(obj); ok {
 		if err := carrier.SetStatusJSON(nil); err != nil {
 			return registry.Kind{}, nil, err

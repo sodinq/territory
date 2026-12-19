@@ -7,7 +7,6 @@ import (
 	"net/http"
 )
 
-// Backup exports every record under /territory as a backup document.
 func (c *Client) Backup(ctx context.Context) ([]byte, error) {
 	payload, err := c.do(ctx, http.MethodGet, "/backup", nil)
 	if err != nil {
@@ -16,8 +15,6 @@ func (c *Client) Backup(ctx context.Context) ([]byte, error) {
 	return payload, nil
 }
 
-// Restore replaces the cluster's records with a backup document. force is
-// required when the cluster already holds records.
 func (c *Client) Restore(ctx context.Context, document []byte, force bool) (int, error) {
 	path := "/backup/restore"
 	if force {

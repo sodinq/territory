@@ -18,7 +18,6 @@ import (
 	"github.com/sodinq/territory/internal/agent/runtime/papermc"
 )
 
-// fakeDownloader writes a jar into the cache and records the call.
 type fakeDownloader struct {
 	calls int
 	err   error
@@ -77,7 +76,6 @@ func TestPrepareWritesConfigurationAndCommand(t *testing.T) {
 	spec := baseSpec()
 	spec.Server.Properties = map[string]string{"view-distance": "10", "server-port": "25566"}
 	launch, workDir := prepare(t, spec)
-
 	eula, err := os.ReadFile(filepath.Join(workDir, EULAText))
 	if err != nil {
 		t.Fatalf("read eula.txt: %v", err)
@@ -85,7 +83,6 @@ func TestPrepareWritesConfigurationAndCommand(t *testing.T) {
 	if !strings.Contains(string(eula), "eula=true") {
 		t.Errorf("eula.txt = %q", eula)
 	}
-
 	properties, err := os.ReadFile(filepath.Join(workDir, PropertiesFile))
 	if err != nil {
 		t.Fatalf("read server.properties: %v", err)
@@ -95,7 +92,6 @@ func TestPrepareWritesConfigurationAndCommand(t *testing.T) {
 			t.Errorf("server.properties lacks %q:\n%s", want, properties)
 		}
 	}
-
 	command := strings.Join(launch.Command, " ")
 	for _, want := range []string{"/usr/bin/java", "-Xms4294967296", "-Xmx4294967296", "-XX:+UseG1GC", "-jar", "nogui"} {
 		if !strings.Contains(command, want) {
@@ -131,9 +127,7 @@ func TestPrepareIsIdempotentAndPreservesTheWorld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read properties: %v", err)
 	}
-
 	prepare(t, baseSpec())
-
 	content, err := os.ReadFile(level)
 	if err != nil || string(content) != "precious" {
 		t.Fatalf("world data was touched: %q, %v", content, err)
@@ -199,7 +193,6 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 	jar := []byte("server jar bytes")
 	sum := sha256.Sum256(jar)
 	checksum := hex.EncodeToString(sum[:])
-
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/builds"):
@@ -207,7 +200,6 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 				http.NotFound(w, r)
 				return
 			}
-			// newest first: an experimental build then a stable one
 			_, _ = w.Write([]byte(`[
 				{"id":200,"channel":"EXPERIMENTAL","downloads":{"server:default":{"name":"paper-1.21.11-200.jar","checksums":{"sha256":"deadbeef"},"size":1,"url":"http://` + r.Host + `/jar/200"}}},
 				{"id":199,"channel":"STABLE","downloads":{"server:default":{"name":"paper-1.21.11-199.jar","checksums":{"sha256":"` + checksum + `"},"size":` + itoa(len(jar)) + `,"url":"http://` + r.Host + `/jar/199"}}}
@@ -219,7 +211,6 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-
 	d := &papermc.Downloader{Project: "paper", APIURL: server.URL, Client: server.Client()}
 	dest := t.TempDir()
 	path, gotChecksum, err := d.Fetch(t.Context(), "1.21.11", dest)
@@ -233,8 +224,6 @@ func TestDownloaderUsesTheV3APIAndCaches(t *testing.T) {
 	if err != nil || string(content) != string(jar) {
 		t.Fatalf("jar content = %q, %v", content, err)
 	}
-
-	// Second fetch is served from the cache: the server is closed by then.
 	server.Close()
 	if _, _, err := d.Fetch(t.Context(), "1.21.11", dest); err != nil {
 		t.Fatalf("cached Fetch: %v", err)
@@ -248,7 +237,6 @@ func TestDownloadResumesAfterInterruptedTransfer(t *testing.T) {
 	}
 	sum := sha256.Sum256(jar)
 	checksum := hex.EncodeToString(sum[:])
-
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		attempt := requests.Add(1)
@@ -257,7 +245,6 @@ func TestDownloadResumesAfterInterruptedTransfer(t *testing.T) {
 			start, _ = strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(header, "bytes="), "-"))
 		}
 		if attempt == 1 {
-			// Claim the full length, send half, then drop the connection.
 			w.Header().Set("Content-Length", strconv.Itoa(len(jar)))
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(jar[:1000])
@@ -277,7 +264,6 @@ func TestDownloadResumesAfterInterruptedTransfer(t *testing.T) {
 		_, _ = w.Write(jar)
 	}))
 	defer server.Close()
-
 	d := &papermc.Downloader{Project: "paper", APIURL: server.URL, Client: server.Client()}
 	target := filepath.Join(t.TempDir(), "paper-1.21.11-1.jar")
 	if err := d.Download(t.Context(), server.URL+"/jar", target, checksum); err != nil {

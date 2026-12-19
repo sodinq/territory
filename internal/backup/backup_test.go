@@ -38,7 +38,6 @@ func TestNewAndRoundTrip(t *testing.T) {
 	if len(parsed.Records) != 2 || parsed.Records[0].Key != "/territory/workloads/survival" || !strings.Contains(string(parsed.Records[0].Data), "Workload") {
 		t.Errorf("parsed records = %+v", parsed.Records)
 	}
-	// The embedded data is re-indented by MarshalIndent but stays the same JSON.
 	var decoded map[string]any
 	if err := json.Unmarshal(parsed.Records[0].Data, &decoded); err != nil || decoded["kind"] != "Workload" {
 		t.Errorf("parsed record data = %s (%v)", parsed.Records[0].Data, err)

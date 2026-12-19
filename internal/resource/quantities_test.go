@@ -46,12 +46,10 @@ func TestWorkloadQuantitiesAreValidated(t *testing.T) {
 			store := storage.NewMemStore()
 			t.Cleanup(func() { _ = store.Close() })
 			client := NewClient(store)
-
 			workload := testWorkload("survival")
 			workload.Spec.Java.Memory = "4Gi"
 			workload.Spec.Resources = v1.ResourceRequirements{CPU: "4", Memory: "8Gi", Disk: "20Gi"}
 			tc.mutate(workload)
-
 			_, err := client.Create(t.Context(), workload)
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalid) {

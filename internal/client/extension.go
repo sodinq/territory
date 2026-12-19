@@ -15,20 +15,16 @@ import (
 	"github.com/sodinq/territory/internal/extension"
 )
 
-// PackageFile is one file of an extension package as uploaded.
 type PackageFile struct {
 	Name    string
 	Content []byte
 }
 
-// ExtensionPackage is a downloaded package: the manifest text and its files.
 type ExtensionPackage struct {
 	Manifest []byte
 	Files    []PackageFile
 }
 
-// DownloadExtension fetches one package version from the control plane. An
-// empty version asks for the version the Extension object currently records.
 func (c *Client) DownloadExtension(ctx context.Context, id, version string) (*ExtensionPackage, error) {
 	path, err := c.pathFor(ctx, "extensions", id, "package")
 	if err != nil {
@@ -90,10 +86,6 @@ func (c *Client) DownloadExtension(ctx context.Context, id, version string) (*Ex
 	return pkg, nil
 }
 
-// InstallExtension uploads one package version: the manifest text and every
-// file of the package. The server answers 201 when it created the Extension
-// object and 200 when it updated an existing one (upgrade or re-install), so
-// the returned status code tells the caller which happened.
 func (c *Client) InstallExtension(ctx context.Context, id string, manifest []byte, files []PackageFile) (json.RawMessage, int, error) {
 	path, err := c.pathFor(ctx, "extensions", id, "package")
 	if err != nil {

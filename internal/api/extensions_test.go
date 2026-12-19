@@ -100,7 +100,6 @@ func uploadPackage(t *testing.T, handler http.Handler, id string, manifest any, 
 func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	server, _, store := extensionServer(t)
 	handler := server.Handler()
-
 	rec := uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "#!/bin/sh\necho v1\n"}})
@@ -129,8 +128,6 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if len(listed.Items) != 1 {
 		t.Errorf("extensions list = %+v", listed)
 	}
-
-	// Same version, same content: 200 and no generation change.
 	rec = uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "#!/bin/sh\necho v1\n"}})
@@ -141,8 +138,6 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if again.ObjectMeta.Generation != installed.ObjectMeta.Generation {
 		t.Errorf("generation changed on an identical re-install: %d -> %d", installed.ObjectMeta.Generation, again.ObjectMeta.Generation)
 	}
-
-	// New version: 200, generation bumps, old directory stays.
 	rec = uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.2.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "#!/bin/sh\necho v2\n"}})
@@ -161,8 +156,6 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 			t.Errorf("version directory %s missing: %v", version, err)
 		}
 	}
-
-	// Rolling back to the older version is a re-install of what is there.
 	rec = uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "#!/bin/sh\necho v1\n"}})
@@ -173,15 +166,12 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 	if rolledBack.Spec.Version != "0.1.0" {
 		t.Errorf("rollback version = %s", rolledBack.Spec.Version)
 	}
-
-	// The same version with different content is refused.
 	rec = uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.2.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "#!/bin/sh\necho tampered\n"}})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("conflicting version = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
-
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/extensions/minecraft.test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete extension = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -196,7 +186,6 @@ func TestExtensionPackageInstallUpgradeUninstall(t *testing.T) {
 func TestExtensionPackageRejections(t *testing.T) {
 	server, _, _ := extensionServer(t)
 	handler := server.Handler()
-
 	tests := []struct {
 		name     string
 		id       string
@@ -258,7 +247,6 @@ func TestExtensionPackageRejections(t *testing.T) {
 			}
 		})
 	}
-
 	// A package with the manifest part after a file part is refused.
 	var buffer bytes.Buffer
 	writer := multipart.NewWriter(&buffer)
@@ -274,8 +262,6 @@ func TestExtensionPackageRejections(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "send the manifest part before the file parts") {
 		t.Errorf("out-of-order upload = %d: %s", rec.Code, rec.Body.String())
 	}
-
-	// A JSON body is refused with a hint.
 	rec = do(t, handler, http.MethodPost, apiPrefix+"/extensions/minecraft.test/package", []byte(`{"manifest":{}}`))
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "multipart/form-data") {
 		t.Errorf("json upload = %d: %s", rec.Code, rec.Body.String())
@@ -295,7 +281,6 @@ func TestExtensionPackageDownload(t *testing.T) {
 		[]packagePart{{name: "test-ext", content: "v2-bytes"}}); rec.Code != http.StatusOK {
 		t.Fatalf("upgrade = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	readPackage := func(version string) (manifest string, files map[string]string) {
 		t.Helper()
 		path := apiPrefix + "/extensions/minecraft.test/package"
@@ -331,7 +316,6 @@ func TestExtensionPackageDownload(t *testing.T) {
 		}
 		return manifest, files
 	}
-
 	manifest, files := readPackage("")
 	if !strings.Contains(manifest, `version      = "0.2.0"`) || files["test-ext"] != "v2-bytes" {
 		t.Errorf("default download = manifest %q files %v", manifest, files)
@@ -340,7 +324,6 @@ func TestExtensionPackageDownload(t *testing.T) {
 	if !strings.Contains(manifest, `version      = "0.1.0"`) || files["test-ext"] != "v1-bytes" || files["notes.txt"] != "hello" {
 		t.Errorf("versioned download = manifest %q files %v", manifest, files)
 	}
-
 	if rec := do(t, handler, http.MethodGet, apiPrefix+"/extensions/minecraft.test/package?version=9.9.9", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown version = %d: %s", rec.Code, rec.Body.String())
 	} else if status := decodeBodyInto[statusResponse](t, rec.Body.Bytes()); !strings.Contains(status.Message, `version "9.9.9" is not installed`) {
@@ -349,7 +332,6 @@ func TestExtensionPackageDownload(t *testing.T) {
 	if rec := do(t, handler, http.MethodGet, apiPrefix+"/extensions/minecraft.missing/package", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "is not installed") {
 		t.Errorf("unknown extension = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	noStore, _ := testServer(t)
 	if rec := do(t, noStore.Handler(), http.MethodGet, apiPrefix+"/extensions/minecraft.test/package", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "downloads are disabled") {
 		t.Errorf("download without a store = %d: %s", rec.Code, rec.Body.String())
@@ -372,14 +354,12 @@ func TestExtensionPackageNeedsAStore(t *testing.T) {
 func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	server, _, _ := extensionServer(t)
 	handler := server.Handler()
-
 	rec := uploadPackage(t, handler, "minecraft.test",
 		extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"),
 		[]packagePart{{name: "test-ext", content: "x"}})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("install = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	workload := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	workload.ObjectMeta.Name = "uses-runtime"
 	workload.Spec.Runtime = "minecraft.test"
@@ -389,7 +369,6 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/workloads", body); rec.Code != http.StatusCreated {
 		t.Fatalf("create workload = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	rec = do(t, handler, http.MethodDelete, apiPrefix+"/extensions/minecraft.test", nil)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("delete in use = %d, want 409: %s", rec.Code, rec.Body.String())
@@ -400,12 +379,9 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 			t.Errorf("message = %q, want it to contain %q", status.Message, want)
 		}
 	}
-
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/workloads/uses-runtime", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete workload = %d: %s", rec.Code, rec.Body.String())
 	}
-
-	// A workload requiring the extension by name blocks deletion too.
 	requiring := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	requiring.ObjectMeta.Name = "requires-ext"
 	requiring.Spec.Runtime = "minecraft.paper"
@@ -416,7 +392,6 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/workloads", body); rec.Code != http.StatusCreated {
 		t.Fatalf("create requiring workload = %d: %s", rec.Code, rec.Body.String())
 	}
-	// A resource definition owned by the extension blocks deletion too.
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/resourcedefinitions", definitionBody(t, "proxygroups.networking.io.github.sodinq.territory", func(spec *v1.ResourceDefinitionSpec) {
 		spec.OwnerExtension = "minecraft.test"
 	})); rec.Code != http.StatusCreated {
@@ -432,7 +407,6 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 			t.Errorf("message = %q, want it to contain %q", status.Message, want)
 		}
 	}
-
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/workloads/requires-ext", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete requiring workload = %d", rec.Code)
 	}

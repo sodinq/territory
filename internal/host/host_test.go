@@ -11,14 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
-
 	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/controllerhost"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/proxygroup"
+	"google.golang.org/grpc"
 )
 
 type fakeExtension struct {
@@ -66,8 +65,6 @@ func (f *fakeExtension) Cleanup(context.Context, *runtimev1.CleanupRequest) (*ru
 	return &runtimev1.CleanupResponse{}, nil
 }
 
-// TestMain lets the test binary double as a fake extension: the host launches
-// a copy of it (or itself) with TERRITORY_EXTENSION_SOCKET set.
 func TestMain(m *testing.M) {
 	if socket := os.Getenv(EnvSocket); socket != "" {
 		serveFakeExtension(socket)
@@ -103,12 +100,9 @@ func serveFakeExtension(socket string) {
 	if override := os.Getenv("FAKE_CAPABILITIES"); override != "" {
 		capabilities = strings.Split(override, ",")
 	} else if manifest != nil {
-		// A package launched without test overrides reports what its own
-		// manifest declares, like a real extension would.
 		capabilities = manifest.Capabilities
 	}
 	if manifest != nil && len(manifest.Resources) > 0 {
-		// A controller extension is served by the shipped example reconciler.
 		identity := controllerhost.Identity{Name: name, Version: "1.2.3", Capabilities: capabilities}
 		if err := controllerhost.Serve(context.Background(), identity, proxygroup.Reconcile, controllerhost.Options{Socket: socket}); err != nil {
 			os.Exit(4)
@@ -230,7 +224,6 @@ func TestHostRunsAndStops(t *testing.T) {
 		"FAKE_CAPABILITIES=runtime.minecraft.test",
 		"FAKE_REPORT_ENV="+report,
 	)
-
 	running := rig.waitFor(t, v1.ExtensionPhaseRunning)
 	if running.Version != "1.2.3" || running.PID <= 0 || running.RestartCount != 0 {
 		t.Errorf("running status = %+v", running)
@@ -241,7 +234,6 @@ func TestHostRunsAndStops(t *testing.T) {
 	if running.Message != "pid "+strconv.Itoa(running.PID) {
 		t.Errorf("running message = %q", running.Message)
 	}
-
 	runtime, ok := rig.host.Runtime()
 	if !ok {
 		t.Fatal("Runtime() is not available while Running")
@@ -282,9 +274,6 @@ func TestHostRunsAndStops(t *testing.T) {
 	if err := runtime.Cleanup(t.Context(), agentruntime.CleanupRequest{Allocation: allocation, WorkDir: workDir, PurgeData: true}); err != nil {
 		t.Errorf("Cleanup: %v", err)
 	}
-
-	// The extension saw the contract variables and nothing from the host's
-	// environment.
 	data, err := os.ReadFile(report)
 	if err != nil {
 		t.Fatalf("read env report: %v", err)
@@ -299,9 +288,7 @@ func TestHostRunsAndStops(t *testing.T) {
 	if _, leaked := reported["SECRET_TOKEN"]; leaked {
 		t.Error("the host environment leaked into the extension process")
 	}
-
 	rig.stop(t)
-
 	// After a clean stop the runtime is gone and the socket is removed.
 	if _, ok := rig.host.Runtime(); ok {
 		t.Error("Runtime() still available after stop")
@@ -383,7 +370,6 @@ func TestPrepareRejectsEscapingPaths(t *testing.T) {
 	elsewhere := t.TempDir()
 	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
-
 	rig := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_DIR="+elsewhere)
 	rig.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime, ok := rig.host.Runtime()
@@ -399,7 +385,6 @@ func TestPrepareRejectsEscapingPaths(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "outside the directories granted") {
 		t.Errorf("escaped launch dir error = %v", err)
 	}
-
 	rig2 := startHost(t, manifest, "FAKE_CAPABILITIES=runtime.minecraft.test", "FAKE_ARTIFACT_PATH="+filepath.Join(elsewhere, "passwd"))
 	rig2.waitFor(t, v1.ExtensionPhaseRunning)
 	runtime2, ok := rig2.host.Runtime()

@@ -8,21 +8,12 @@ import (
 	"github.com/sodinq/territory/api/v1"
 )
 
-// LogSource is the API server's view of the agents' log buffers. The agent
-// session implements it; tests substitute their own.
 type LogSource interface {
-	// Tail returns up to lines of recent output for an allocation.
 	Tail(allocation string, lines int) []byte
 	// Follow streams output as it arrives until the returned stop is called.
 	Follow(allocation string) (<-chan []byte, func())
 }
 
-// handleLogs streams one allocation's output:
-//
-//	GET .../allocations/<name>/logs?tail=200&follow=true
-//
-// Plain text, one line per line of server output. `tail` defaults to 200
-// lines; `follow=true` keeps the response open and streams new output.
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	info, ok := s.resolveKind(w, r)
 	if !ok {
@@ -44,7 +35,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-
 	query := r.URL.Query()
 	lines := 200
 	if raw := query.Get("tail"); raw != "" {
@@ -56,7 +46,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		lines = parsed
 	}
 	follow := query.Get("follow") == "true"
-
 	flusher := flusherWriter(w)
 	header := w.Header()
 	header.Set("Content-Type", "text/plain; charset=utf-8")
@@ -71,7 +60,6 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if !follow {
 		return
 	}
-
 	chunks, stop := s.opts.Logs.Follow(name)
 	defer stop()
 	ctx, cancel := context.WithCancel(r.Context())

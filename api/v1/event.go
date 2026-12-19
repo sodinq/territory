@@ -2,29 +2,17 @@ package v1
 
 import "fmt"
 
-// Event is one thing a controller or the control plane noticed about an
-// object: scheduled, unschedulable, node lost, failed. Events are best-effort
-// history, not state: nothing reconciles from them, and `trctl get events`
-// reads them the way `kubectl get events` does.
 type Event struct {
-	TypeMeta   `json:",inline"`
-	ObjectMeta `json:"metadata"`
-	// InvolvedObject is what the event is about.
+	TypeMeta       `json:",inline"`
+	ObjectMeta     `json:"metadata"`
 	InvolvedObject ObjectReference `json:"involvedObject"`
-	// Type is Normal or Warning.
-	Type EventType `json:"type"`
-	// Reason is a short machine-readable cause, e.g. "Scheduled".
-	Reason string `json:"reason"`
-	// Message is the human-readable detail.
-	Message string `json:"message"`
-	// Source names the component that reported it, e.g. "workload-controller".
-	Source string `json:"source,omitempty"`
-	// Count is how many times the same thing happened; repeats are coalesced
-	// into one event rather than flooding the store.
-	Count int32 `json:"count,omitempty"`
-	// FirstTimestamp and LastTimestamp bound the run of occurrences.
-	FirstTimestamp *Timestamp `json:"firstTimestamp,omitempty"`
-	LastTimestamp  *Timestamp `json:"lastTimestamp,omitempty"`
+	Type           EventType       `json:"type"`
+	Reason         string          `json:"reason"`
+	Message        string          `json:"message"`
+	Source         string          `json:"source,omitempty"`
+	Count          int32           `json:"count,omitempty"`
+	FirstTimestamp *Timestamp      `json:"firstTimestamp,omitempty"`
+	LastTimestamp  *Timestamp      `json:"lastTimestamp,omitempty"`
 }
 
 type EventList struct {
@@ -32,31 +20,22 @@ type EventList struct {
 	Items    []Event `json:"items"`
 }
 
-// EventType separates routine observations from things worth looking at.
 type EventType string
 
 const (
-	// EventNormal is a routine lifecycle step.
-	EventNormal EventType = "Normal"
-	// EventWarning is something that needs attention.
+	EventNormal  EventType = "Normal"
 	EventWarning EventType = "Warning"
 )
 
-// ObjectReference points at the object an event is about.
 type ObjectReference struct {
-	// Kind is the resource kind, e.g. "Workload".
 	Kind string `json:"kind"`
-	// Name is the resource name.
 	Name string `json:"name"`
 }
 
-// GetTypeMeta returns the object's TypeMeta.
 func (e *Event) GetTypeMeta() *TypeMeta { return &e.TypeMeta }
 
-// GetObjectMeta returns the object's ObjectMeta.
 func (e *Event) GetObjectMeta() *ObjectMeta { return &e.ObjectMeta }
 
-// DeepCopy returns an independent copy of the event.
 func (e *Event) DeepCopy() *Event {
 	if e == nil {
 		return nil
@@ -68,10 +47,8 @@ func (e *Event) DeepCopy() *Event {
 	return &out
 }
 
-// DeepCopyObject implements Object.
 func (e *Event) DeepCopyObject() Object { return e.DeepCopy() }
 
-// DeepCopy returns an independent copy of the event list.
 func (e *EventList) DeepCopy() *EventList {
 	if e == nil {
 		return nil
@@ -86,13 +63,10 @@ func (e *EventList) DeepCopy() *EventList {
 	return out
 }
 
-// DeepCopyObject implements ListObject.
 func (e *EventList) DeepCopyObject() ListObject { return e.DeepCopy() }
 
-// GetTypeMeta returns the list's TypeMeta.
 func (e *EventList) GetTypeMeta() *TypeMeta { return &e.TypeMeta }
 
-// GetItems returns the list's members as Objects.
 func (e *EventList) GetItems() []Object {
 	out := make([]Object, len(e.Items))
 	for i := range e.Items {

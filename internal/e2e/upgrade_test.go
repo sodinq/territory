@@ -27,8 +27,6 @@ func addNodeWithAgentVersion(t *testing.T, resources *resource.Client, name, age
 func TestUpgradePreflight(t *testing.T) {
 	resources, server := resetFixture(t)
 	dir := t.TempDir()
-
-	// No agents yet.
 	out, err := runCLI(t, server, dir, "upgrade")
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, out)
@@ -38,8 +36,6 @@ func TestUpgradePreflight(t *testing.T) {
 			t.Errorf("upgrade output lacks %q:\n%s", want, out)
 		}
 	}
-
-	// Matching agents.
 	addNodeWithAgentVersion(t, resources, "node-01", version.Version)
 	addNodeWithAgentVersion(t, resources, "node-02", version.Version)
 	out, err = runCLI(t, server, dir, "upgrade")
@@ -51,8 +47,6 @@ func TestUpgradePreflight(t *testing.T) {
 			t.Errorf("upgrade output lacks %q:\n%s", want, out)
 		}
 	}
-
-	// A skewed agent is called out by version and node name.
 	addNodeWithAgentVersion(t, resources, "node-03", "v0.0.1")
 	out, err = runCLI(t, server, dir, "upgrade")
 	if err != nil {

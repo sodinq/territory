@@ -252,7 +252,7 @@ plane.
 ## `trctl join`
 
 ```
-trctl join <endpoint> --token <token> --data-dir <path> [--node-name <name>] [--labels k=v,...] [--region <r>] [--zone <z>]
+trctl join <endpoint> --token <token> --data-dir <path> [--node-name <name>] [--labels k=v,...] [--region <r>] [--zone <z>] [--address <host>]
 ```
 
 Redeems the token at `<endpoint>/bootstrap/join`, writes `ca.crt`, `agent.crt`
@@ -266,8 +266,12 @@ yet. Everything else on the API requires one.
 
 With `--check` every precondition is reported (`ok`/`FAIL` lines) and nothing
 is redeemed or written: token shape (`id.secret`), data directory, node name,
-labels, unit directory and whether the control plane answers `/version` with
-the configured CA. The command exits non-zero when any check failed.
+labels, an optional `--address` host, unit directory and whether the control
+plane answers `/version` with the configured CA. The command exits non-zero
+when any check failed.
+
+`--address` is the routable host or IP the node advertises to other nodes for
+allocation endpoints; the printed agent command and unit file include it.
 
 ## `territory-agent`
 
@@ -288,6 +292,7 @@ territory-agent --control-plane <endpoint>[,<endpoint>...] [--cert <path>] [--ke
 | `--api-server` | derived from `--control-plane` (`:9443`) | Control-plane HTTP API endpoint(s) for listing and downloading extension packages, comma-separated for failover (env `TERRITORY_SERVER`). |
 | `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
 | `--labels k=v,...` | — | Node labels; the scheduler uses them. |
+| `--address` | detected non-loopback | Advertised node address (IP or host, no port) other nodes use to reach allocations. Empty auto-detects a non-loopback interface address; explicit `127.0.0.1` is only for single-host clusters. Env `TERRITORY_ADDRESS`. |
 | `--cpu`, `--memory` | detected / unknown | Advertised capacity. |
 | `--heartbeat-interval`, `--lease-duration` | `10s`, `40s` | Lease renewal and expiry. |
 | `--insecure` | `false` | Plaintext gRPC to the control plane. Dev only. |

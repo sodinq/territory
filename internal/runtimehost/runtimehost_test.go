@@ -11,13 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-
 	"github.com/sodinq/territory/api/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/extension"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 type stubRuntime struct {
@@ -112,7 +111,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	rt := &stubRuntime{}
 	_, client, cancel := serveStub(t, rt)
 	ctx := t.Context()
-
 	describe, err := (*client).Describe(ctx, &runtimev1.DescribeRequest{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
@@ -123,7 +121,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	if len(describe.GetCapabilities()) != 1 || describe.GetCapabilities()[0] != "runtime.minecraft.stub" {
 		t.Errorf("capabilities = %v", describe.GetCapabilities())
 	}
-
 	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	allocation.Spec = v1.AllocationSpec{Runtime: "minecraft.stub", WorkloadName: "survival", NodeName: "node-01"}
@@ -153,7 +150,6 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	if rt.prepared != 1 {
 		t.Errorf("runtime.Prepare calls = %d, want 1", rt.prepared)
 	}
-
 	if _, err := (*client).Stop(ctx, &runtimev1.StopRequest{AllocationJson: allocationJSON, WorkDir: "/work", Pid: 42, Graceful: true}); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
@@ -166,14 +162,10 @@ func TestServeAnswersTheHostProtocol(t *testing.T) {
 	if rt.cleaned != 1 || !rt.lastPurge {
 		t.Errorf("Cleanup = %d purged=%v", rt.cleaned, rt.lastPurge)
 	}
-
-	// Errors cross the wire with their message intact.
 	rt.prepareErr = errors.New("boom: no server build")
 	if _, err := (*client).Prepare(ctx, &runtimev1.PrepareRequest{AllocationJson: allocationJSON, WorkDir: "/work"}); err == nil || !strings.Contains(err.Error(), "boom: no server build") {
 		t.Errorf("Prepare error = %v, want the runtime's message", err)
 	}
-
-	// Cancelling the context stops the server and removes the socket.
 	cancel()
 }
 

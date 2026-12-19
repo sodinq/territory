@@ -13,7 +13,6 @@ func TestServesOnlyV1MissingLegacyView(t *testing.T) {
 	server, _ := testServer(t)
 	handler := server.Handler()
 	legacyPrefix := "/apis/" + v1.GroupName + "/v1alpha1"
-
 	rec := do(t, handler, http.MethodGet, "/apis", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /apis = %d", rec.Code)
@@ -40,7 +39,6 @@ func TestServesOnlyV1MissingLegacyView(t *testing.T) {
 	if builtin.PreferredVersion.Version != v1.Version {
 		t.Fatalf("preferred version = %+v, want %s", builtin.PreferredVersion, v1.Version)
 	}
-
 	for _, tc := range []struct {
 		method string
 		path   string
@@ -57,7 +55,6 @@ func TestServesOnlyV1MissingLegacyView(t *testing.T) {
 			t.Errorf("%s %s = %d, want 404 (removed in 1.1): %s", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
-
 	if rec := do(t, handler, http.MethodPost, apiPrefix+"/workloads", workloadBody(t, "survival")); rec.Code != http.StatusCreated {
 		t.Fatalf("canonical create = %d: %s", rec.Code, rec.Body.String())
 	}

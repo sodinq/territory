@@ -26,7 +26,6 @@ func workloadObject() *v1.Workload {
 func TestNormalRecordsOneEvent(t *testing.T) {
 	recorder, client := newRecorder(t)
 	recorder.Normal(t.Context(), "workload-controller", workloadObject(), "Scheduled", "bound 2 replicas as survival-0, survival-1")
-
 	snapshot, err := client.Get(t.Context(), v1.KindEvent, "survival.scheduled")
 	if err != nil {
 		t.Fatalf("event not created: %v", err)
@@ -48,7 +47,6 @@ func TestRepeatsCoalesceIntoOneEvent(t *testing.T) {
 	object := workloadObject()
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "first")
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "second")
-
 	snapshot, err := client.Get(t.Context(), v1.KindEvent, "survival.unschedulable")
 	if err != nil {
 		t.Fatalf("event not found: %v", err)
@@ -77,7 +75,6 @@ func TestDifferentCausesAreDifferentEvents(t *testing.T) {
 	object := workloadObject()
 	recorder.Normal(t.Context(), "workload-controller", object, "Scheduled", "bound")
 	recorder.Warning(t.Context(), "workload-controller", object, "Unschedulable", "no node fits")
-
 	all, err := client.List(t.Context(), v1.KindEvent, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)

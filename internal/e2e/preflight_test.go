@@ -28,7 +28,6 @@ func TestJoinCheckReportsWithoutSpendingToken(t *testing.T) {
 	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {
 		t.Errorf("join --check wrote the data directory: %v", err)
 	}
-	// Nobody joined: the token was not redeemed.
 	nodes, err := runCLI(t, server, dir, "get", "nodes")
 	if err != nil {
 		t.Fatalf("get nodes: %v\n%s", err, nodes)
@@ -50,7 +49,6 @@ func TestJoinCheckReportsFailures(t *testing.T) {
 			t.Errorf("check output lacks %q:\n%s", want, out)
 		}
 	}
-
 	out, err = runCLI(t, server, dir, "join", server, "--token", "notatoken", "--data-dir", filepath.Join(dir, "n"), "--check")
 	if err == nil || !strings.Contains(err.Error(), "preflight failed: 1 check(s) failed") {
 		t.Fatalf("join --check with a malformed token error = %v\n%s", err, out)

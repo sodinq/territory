@@ -1,10 +1,5 @@
 #!/usr/bin/env sh
-# Build release archives and checksums into ./dist.
-#
-#   sh scripts/dist.sh <version> <module> <commit> <build-date>
-#
-# Targets: linux/amd64, linux/arm64, darwin/arm64, windows/amd64. Needs tar,
-# a zip implementation and sha256sum (or shasum). POSIX shell only.
+# POSIX shell only.
 set -eu
 
 version=${1:?version}

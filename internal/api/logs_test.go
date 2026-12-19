@@ -28,7 +28,6 @@ func TestLogsEndpointServesTail(t *testing.T) {
 	logs := &fakeLogs{tail: []byte("line one\nline two\n")}
 	server.opts.Logs = logs
 	createAllocation(t, client, "survival-0")
-
 	recorder := do(t, server.Handler(), http.MethodGet, apiPrefix+"/allocations/survival-0/logs?tail=2", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", recorder.Code, recorder.Body.String())
@@ -43,12 +42,10 @@ func TestLogsEndpointStreamsFollow(t *testing.T) {
 	logs := &fakeLogs{chunks: make(chan []byte, 4)}
 	server.opts.Logs = logs
 	createAllocation(t, client, "survival-0")
-
 	httpServer := httptest.NewServer(server.Handler())
 	defer httpServer.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+apiPrefix+"/allocations/survival-0/logs?follow=true", nil)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
@@ -61,7 +58,6 @@ func TestLogsEndpointStreamsFollow(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.StatusCode)
 	}
-
 	logs.chunks <- []byte("started\n")
 	got := make(chan []byte, 1)
 	go func() {
@@ -83,7 +79,6 @@ func TestLogsEndpointStreamsFollow(t *testing.T) {
 func TestLogsEndpointRejectsNonAllocationsAndMissingBuffer(t *testing.T) {
 	server, client := testServer(t)
 	createAllocation(t, client, "survival-0")
-
 	if rec := do(t, server.Handler(), http.MethodGet, apiPrefix+"/allocations/survival-0/logs", nil); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("without a log buffer = %d, want 503", rec.Code)
 	}
@@ -96,8 +91,6 @@ func TestLogsEndpointRejectsNonAllocationsAndMissingBuffer(t *testing.T) {
 	}
 }
 
-// createAllocation stores an allocation directly; the handler reads it back
-// for its 404 check.
 func createAllocation(t *testing.T, client *resource.Client, name string) {
 	t.Helper()
 	allocation := &v1.Allocation{}

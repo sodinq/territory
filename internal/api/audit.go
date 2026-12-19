@@ -19,8 +19,6 @@ import (
 
 const auditBodyCaptureLimit = 16 << 10
 
-// auditResponseRecorder captures the status and a bounded body copy while
-// keeping streaming interfaces intact.
 type auditResponseRecorder struct {
 	http.ResponseWriter
 	status      int
@@ -59,9 +57,6 @@ func (a *auditResponseRecorder) Flush() {
 
 func (a *auditResponseRecorder) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
-// auditMiddleware writes one AuditRecord per mutating HTTP request. GET,
-// HEAD and OPTIONS are skipped; the handler has already answered when the
-// record is queued, so auditing never changes the response.
 func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
@@ -159,8 +154,7 @@ func (s *Server) classifyMutation(r *http.Request, responseBody []byte) (verb, k
 	return "", "", ""
 }
 
-// refuseAuditWrite enforces that AuditRecord is append-only over HTTP. Records
-// are written by the control plane itself, never by a client.
+// refuseAuditWrite enforces that AuditRecord is append-only over HTTP.
 func (s *Server) refuseAuditWrite(w http.ResponseWriter, info registry.Kind) bool {
 	if info.Kind != v1.KindAuditRecord {
 		return false

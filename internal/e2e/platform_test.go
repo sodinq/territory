@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
@@ -25,6 +23,7 @@ import (
 	"github.com/sodinq/territory/internal/host"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 func controllerExtensionManifestText(id, version, entrypoint string) string {
@@ -48,8 +47,6 @@ extension %q {
 `, id, version, entrypoint)
 }
 
-// writeControlPlaneTestPackage writes a controller-extension package whose
-// entrypoint is a copy of this test binary.
 func writeControlPlaneTestPackage(t *testing.T, root, id, version string) string {
 	t.Helper()
 	dir := filepath.Join(root, id, version)
@@ -107,14 +104,9 @@ type extensionEnvelope struct {
 	} `json:"status"`
 }
 
-// TestPlatformInstallRuntimeKindControllerUninstall drives the whole 0.2 loop
-// in one process: API server, controller manager with the definition
-// controller, control-plane extension supervisor and an agent syncing runtime
-// extensions from the control plane.
 func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
 	resources := resource.NewClient(store)
@@ -137,7 +129,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.New: %v", err)
 	}
-
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: zap.NewNop()})
 	if err != nil {
 		t.Fatalf("controller.NewManager: %v", err)
@@ -146,7 +137,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		t.Fatalf("register definition reconciler: %v", err)
 	}
 	go func() { _ = manager.Run(ctx) }()
-
 	plane := &host.ControlPlane{
 		Resources:        resources,
 		Store:            controlStore,
@@ -157,7 +147,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		RestartMaxDelay:  200 * time.Millisecond,
 	}
 	go func() { _ = plane.Run(ctx) }()
-
 	dataDir := shortTempDir(t, "ag")
 	runtimes := agentruntime.NewRegistry()
 	node, err := agent.New(agent.Config{
@@ -176,8 +165,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		t.Fatalf("StartExtensions: %v", err)
 	}
 	t.Cleanup(stopExtensions)
-
-	// 1. A dynamic kind, owned by the controller extension.
 	definition := &v1.ResourceDefinition{
 		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindResourceDefinition},
 		Spec: v1.ResourceDefinitionSpec{
@@ -212,8 +199,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		_, err := apiClient.ResolveKind(ctx, "proxygroups")
 		return err == nil
 	})
-
-	// 2. Install a runtime extension: the agent downloads and starts it.
 	source := t.TempDir()
 	runtimePackage := writeSyncTestPackage(t, source, "minecraft.test", "0.1.0", "agent")
 	uploadSyncTestPackage(t, apiClient, runtimePackage, "minecraft.test")
@@ -233,9 +218,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		_, err = registered.Prepare(ctx, prepareRequest)
 		return err == nil
 	})
-
-	// 3. Install the controller extension: the control plane starts it, the
-	// controller watches the dynamic kind and writes Workloads.
 	controllerPackage := writeControlPlaneTestPackage(t, source, "networking.proxy", "0.1.0")
 	uploadSyncTestPackage(t, apiClient, controllerPackage, "networking.proxy")
 	waitForCondition(t, "controller extension Running", func() bool {
@@ -245,7 +227,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		}
 		return decodeJSON[extensionEnvelope](t, raw).Status.Phase == string(v1.ExtensionPhaseRunning)
 	})
-
 	groupBody, err := json.Marshal(map[string]any{
 		"apiVersion": "networking.io.github.sodinq.territory/v1",
 		"kind":       "ProxyGroup",
@@ -281,8 +262,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		}
 		return true
 	})
-
-	// Deleting the group removes the proxy and the member Workloads.
 	if err := apiClient.Delete(ctx, "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
@@ -294,9 +273,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		}
 		return true
 	})
-
-	// 4. Refusals: a definition with instances, and an extension a definition
-	// names as owner, both stay put.
 	if _, err := apiClient.Create(ctx, "proxygroups", groupBody); err != nil {
 		t.Fatalf("re-create ProxyGroup: %v", err)
 	}
@@ -306,9 +282,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 	if err := apiClient.Delete(ctx, "extensions", "networking.proxy", 0); err == nil || !strings.Contains(err.Error(), "in use by resourcedefinition") {
 		t.Errorf("uninstall in use error = %v, want a refusal naming the definition", err)
 	}
-
-	// Once the instance is gone, the definition finalizes through the real
-	// controller, and then the extension uninstalls.
 	if err := apiClient.Delete(ctx, "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
@@ -320,8 +293,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		return client.IsNotFound(err)
 	})
 	waitForCondition(t, "ProxyGroup kind unserved", func() bool {
-		// A fresh client: this one resolved the kind earlier and caches
-		// discovery answers.
 		fresh, err := client.New(client.Config{Endpoint: httpServer.URL, Insecure: true, Timeout: 5 * time.Second})
 		if err != nil {
 			return false
@@ -336,9 +307,6 @@ func TestPlatformInstallRuntimeKindControllerUninstall(t *testing.T) {
 		_, err := apiClient.Get(ctx, "extensions", "networking.proxy")
 		return client.IsNotFound(err)
 	})
-
-	// 5. Upgrading the runtime extension rolls the agent over and keeps the
-	// old version on both sides; uninstalling stops it.
 	runtimePackageV2 := writeSyncTestPackage(t, source, "minecraft.test", "0.2.0", "agent")
 	uploadSyncTestPackage(t, apiClient, runtimePackageV2, "minecraft.test")
 	waitForCondition(t, "runtime extension 0.2.0 serving on the agent", func() bool {

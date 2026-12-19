@@ -1,6 +1,3 @@
-// Command benchcmd runs the fixed benchmark scenario, rewrites the generated
-// figures in docs/explanation/performance.md and fails when an envelope check
-// is slower than its threshold by more than the documented tolerance.
 package main
 
 import (
@@ -17,7 +14,6 @@ func main() {
 	docPath := flag.String("doc", "docs/explanation/performance.md", "markdown file whose bench markers receive the figures; empty skips writing")
 	smoke := flag.Bool("smoke", false, "run the smoke configuration instead of the full scenario")
 	flag.Parse()
-
 	cfg := bench.FullConfig()
 	if *smoke {
 		cfg = bench.SmokeConfig()

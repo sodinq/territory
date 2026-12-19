@@ -1,5 +1,3 @@
-// Package compat holds the version compatibility policy for the one-minor
-// support window between a control plane and its agents and extensions.
 package compat
 
 import (
@@ -8,7 +6,6 @@ import (
 	"strings"
 )
 
-// Version is a parsed major.minor release identity.
 type Version struct {
 	Major int
 	Minor int
@@ -17,8 +14,7 @@ type Version struct {
 
 func (v Version) String() string { return fmt.Sprintf("%d.%d", v.Major, v.Minor) }
 
-// Parse accepts vMAJOR.MINOR[.PATCH][-suffix][+build], with or without the
-// leading v.
+// Parse accepts vMAJOR.MINOR[.PATCH][-suffix][+build], with or without the leading v.
 func Parse(raw string) (Version, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -48,8 +44,6 @@ func Parse(raw string) (Version, error) {
 	return Version{Major: major, Minor: minor, Raw: trimmed}, nil
 }
 
-// Window is the set of agent major.minor releases a control plane accepts:
-// its own release and the previous one.
 func Window(controlPlane Version) [2]Version {
 	same := Version{Major: controlPlane.Major, Minor: controlPlane.Minor}
 	var previous Version
@@ -70,8 +64,7 @@ func windowText(window [2]Version) string {
 	return fmt.Sprintf("v%d.%d.x and v%d.%d.x", window[0].Major, window[0].Minor, window[1].Major, window[1].Minor)
 }
 
-// CheckAgent enforces the one-minor agent compatibility window. The error
-// names both versions, the supported window and what to do about it.
+// CheckAgent enforces the one-minor agent compatibility window.
 func CheckAgent(controlPlaneVersion, agentVersion string) error {
 	controlPlane, err := Parse(controlPlaneVersion)
 	if err != nil {
@@ -95,9 +88,6 @@ func CheckAgent(controlPlaneVersion, agentVersion string) error {
 		agentVersion, controlPlaneVersion, windowText(window), controlPlaneVersion)
 }
 
-// CheckHostAPI enforces the extension host API version. v1 is the contract
-// 0.2, 0.3 and 1.0 extensions speak; an empty value is treated as v1 for
-// manifests and Describe answers that predate the field.
 func CheckHostAPI(hostAPIVersion string) error {
 	supported := "v1"
 	if hostAPIVersion == "" || hostAPIVersion == supported {

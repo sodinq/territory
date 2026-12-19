@@ -1,5 +1,3 @@
-// Package supervisor owns the lifecycle of the Minecraft server processes on
-// one node.
 package supervisor
 
 import (
@@ -15,10 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
+	"go.uber.org/zap"
 )
 
 type State string
@@ -45,10 +42,8 @@ type Options struct {
 	StopGrace      time.Duration
 	RestartBackoff time.Duration
 	MaxBackoff     time.Duration
-	// Now overrides the clock, for tests.
-	Now func() time.Time
-	// LogWriter, when set, returns an extra destination for an allocation's
-	// output. Returning nil means "file only".
+	Now            func() time.Time
+	// Returning nil means "file only".
 	LogWriter func(allocationName string) io.Writer
 }
 
@@ -66,10 +61,9 @@ type instance struct {
 	nextRestartAt time.Time
 	stopRequested bool
 	logFile       *os.File
-	// done closes when the current process has been reaped.
-	done chan struct{}
-	// stopSignalled records that a graceful stop is in flight.
+	done          chan struct{}
 	stopSignalled bool
+	ready         bool
 }
 
 type Supervisor struct {
@@ -80,7 +74,6 @@ type Supervisor struct {
 	backoff   time.Duration
 	maxBacked time.Duration
 	now       func() time.Time
-
 	mu        sync.Mutex
 	instances map[string]*instance
 }
@@ -127,9 +120,6 @@ func New(opts Options) (*Supervisor, error) {
 	}, nil
 }
 
-// Ensure makes the allocation's process match its spec. It is idempotent: a
-// running replica is left alone, a stopped one is started, a requested stop is
-// honoured.
 func (s *Supervisor) Ensure(ctx context.Context, allocation *v1.Allocation) error {
 	if allocation == nil {
 		return fmt.Errorf("supervisor: ensure: no allocation")
@@ -142,7 +132,6 @@ func (s *Supervisor) Ensure(ctx context.Context, allocation *v1.Allocation) erro
 		s.markFailed(allocation, err.Error())
 		return err
 	}
-
 	s.mu.Lock()
 	inst, ok := s.instances[name]
 	if !ok {
@@ -152,7 +141,6 @@ func (s *Supervisor) Ensure(ctx context.Context, allocation *v1.Allocation) erro
 	inst.allocation = allocation.DeepCopy()
 	state := inst.state
 	s.mu.Unlock()
-
 	switch state {
 	case StateRunning, StatePreparing, StateStopping:
 		return nil
@@ -164,11 +152,9 @@ func (s *Supervisor) Ensure(ctx context.Context, allocation *v1.Allocation) erro
 	return s.start(ctx, inst)
 }
 
-// start prepares the working directory and launches the process.
 func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	name := inst.allocation.GetObjectMeta().Name
 	s.setState(inst, StatePreparing)
-
 	rt, err := s.runtimes.Get(inst.allocation.Spec.Runtime)
 	if err != nil {
 		s.markFailed(inst.allocation, err.Error())
@@ -191,13 +177,11 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 		}
 		inst.launch = prepared
 	}
-
 	logFile, err := s.openLog(name)
 	if err != nil {
 		s.markFailed(inst.allocation, fmt.Sprintf("open log: %v", err))
 		return fmt.Errorf("supervisor: start %s: %w", name, err)
 	}
-
 	cmd := exec.Command(inst.launch.Command[0], inst.launch.Command[1:]...) //nolint:gosec // the command comes from the runtime, not from user input
 	cmd.Dir = inst.launch.Dir
 	cmd.Env = inst.launch.Env
@@ -217,7 +201,6 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 		s.markFailed(inst.allocation, fmt.Sprintf("start process: %v", err))
 		return fmt.Errorf("supervisor: start %s: %w", name, err)
 	}
-
 	done := make(chan struct{})
 	s.mu.Lock()
 	inst.cmd = cmd
@@ -228,8 +211,8 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	inst.stopRequested = false
 	inst.stopSignalled = false
 	inst.logFile = logFile
+	inst.ready = inst.launch.ReadyAddress == ""
 	s.mu.Unlock()
-
 	go s.wait(inst, cmd, done)
 	if ready := inst.launch.ReadyAddress; ready != "" {
 		go s.waitReady(inst, cmd, ready, inst.launch.ReadyTimeout)
@@ -247,6 +230,11 @@ func (s *Supervisor) waitReady(inst *instance, cmd *exec.Cmd, address string, ti
 	for time.Now().Before(deadline) {
 		if connection, err := net.DialTimeout("tcp", address, time.Second); err == nil {
 			_ = connection.Close()
+			s.mu.Lock()
+			if inst.cmd == cmd && inst.state == StateRunning {
+				inst.ready = true
+			}
+			s.mu.Unlock()
 			s.log.Info("server is accepting connections", zap.String("allocation", name), zap.String("address", address))
 			return
 		}
@@ -261,15 +249,12 @@ func (s *Supervisor) waitReady(inst *instance, cmd *exec.Cmd, address string, ti
 		zap.String("address", address),
 		zap.Duration("timeout", timeout),
 	)
-	// Killing the process lets the restart policy decide: a world still
-	// generating may simply need the next attempt.
 	s.mu.Lock()
 	inst.lastError = fmt.Sprintf("not accepting connections on %s after %s", address, timeout)
 	s.mu.Unlock()
 	killProcess(cmd)
 }
 
-// wait reaps one process and decides whether to restart it.
 func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 	err := cmd.Wait()
 	s.mu.Lock()
@@ -277,7 +262,6 @@ func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 	inst.pid = 0
 	s.mu.Unlock()
 	close(done)
-
 	name := inst.allocation.GetObjectMeta().Name
 	exitCode := int32(0)
 	if err != nil {
@@ -287,25 +271,23 @@ func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 			exitCode = -1
 		}
 	}
-
 	s.mu.Lock()
 	if inst.logFile != nil {
 		_ = inst.logFile.Close()
 		inst.logFile = nil
 	}
 	inst.pid = 0
+	inst.ready = false
 	inst.exitCode = exitCode
 	inst.exitedAt = s.now()
 	stopping := inst.stopRequested || inst.state == StateStopping
 	inst.stopRequested = false
 	policy := inst.allocation.Spec.Restart
 	s.mu.Unlock()
-
 	if stopping {
 		s.setState(inst, StateStopped)
 		return
 	}
-
 	if !ShouldRestart(policy.Policy, exitCode) {
 		s.setState(inst, StateStopped)
 		return
@@ -320,8 +302,6 @@ func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 	inst.state = StateFailed
 	inst.lastError = fmt.Sprintf("process exited with code %d; restarting in %s", exitCode, delay)
 	inst.nextRestartAt = s.now().Add(delay)
-	// Drop the prepared launch so the next start re-reads the working
-	// directory: a world that changed on disk must be picked up.
 	inst.launch = nil
 	s.mu.Unlock()
 	s.log.Warn("restarting allocation",
@@ -330,7 +310,6 @@ func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 		zap.Duration("delay", delay),
 		zap.Int32("restarts", inst.restarts),
 	)
-
 	go func() {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
@@ -357,8 +336,6 @@ func (s *Supervisor) retryDelay(inst *instance) time.Duration {
 	return inst.nextRestartAt.Sub(s.now())
 }
 
-// Stop asks the runtime to shut the process down, signals the group, waits for
-// the grace period, then kills it.
 func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error {
 	if allocation == nil {
 		return nil
@@ -381,7 +358,6 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 	signalled := inst.stopSignalled
 	inst.stopSignalled = true
 	s.mu.Unlock()
-
 	if cmd == nil || cmd.Process == nil {
 		s.setState(inst, StateStopped)
 		return nil
@@ -397,11 +373,8 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 		}
 		terminateProcess(cmd)
 	}
-
 	select {
 	case <-done:
-		// wait() records the exit; wait for it to finish rather than
-		// reporting a state that still carries the dead pid.
 	case <-time.After(s.stopGrace):
 		killProcess(cmd)
 		<-done
@@ -419,7 +392,6 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 	return nil
 }
 
-// Forget drops an allocation from the process table, stopping it first.
 func (s *Supervisor) Forget(ctx context.Context, allocationName string, purgeData bool) error {
 	s.mu.Lock()
 	inst, ok := s.instances[allocationName]
@@ -451,6 +423,7 @@ type AllocationStatus struct {
 	StartedAt    time.Time
 	ExitCode     int32
 	Message      string
+	Ready        bool
 }
 
 func (s *Supervisor) Status(allocationName string) (AllocationStatus, bool) {
@@ -467,10 +440,10 @@ func (s *Supervisor) Status(allocationName string) (AllocationStatus, bool) {
 		StartedAt:    inst.startedAt,
 		ExitCode:     inst.exitCode,
 		Message:      inst.lastError,
+		Ready:        inst.state == StateRunning && inst.ready,
 	}, true
 }
 
-// Names lists the allocations the supervisor is tracking.
 func (s *Supervisor) Names() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -486,7 +459,6 @@ func (s *Supervisor) WorkDir(allocationName string) string {
 	return filepath.Join(s.opts.DataDir, "workloads", allocationName)
 }
 
-// openLog appends server output to the allocation's log directory.
 func (s *Supervisor) openLog(allocationName string) (*os.File, error) {
 	dir := filepath.Join(s.WorkDir(allocationName), "logs")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -516,8 +488,6 @@ func (s *Supervisor) setState(inst *instance, state State) {
 	inst.state = state
 }
 
-// RestartDelay is the delay before the next restart attempt after the given
-// number of consecutive failures.
 func RestartDelay(policy v1.RestartPolicy, attempts int32, defaults BackoffDefaults) (delay time.Duration, allowed bool) {
 	if policy.Policy == v1.RestartNever {
 		return 0, false
@@ -565,5 +535,4 @@ func ShouldRestart(policy v1.RestartPolicyType, exitCode int32) bool {
 	}
 }
 
-// drainWriter keeps os/exec from failing on a closed log file.
 var _ io.Writer = (*os.File)(nil)

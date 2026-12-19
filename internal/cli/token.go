@@ -9,11 +9,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/bootstrap"
 	"github.com/sodinq/territory/internal/client"
+	"github.com/spf13/cobra"
 )
 
 func newTokenCommand(opts *Options) *cobra.Command {
@@ -179,7 +178,6 @@ func newTokenRevokeCommand(opts *Options) *cobra.Command {
 	}
 }
 
-// newJoinCommand redeems a token and writes the node's credentials.
 func newJoinCommand(opts *Options) *cobra.Command {
 	var (
 		token     string
@@ -188,6 +186,7 @@ func newJoinCommand(opts *Options) *cobra.Command {
 		labels    []string
 		region    string
 		zone      string
+		address   string
 		unitDir   string
 		checkOnly bool
 	)
@@ -200,7 +199,7 @@ the printed command is what to run.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if checkOnly {
-				return reportChecks(opts.Out, joinChecks(cmd, opts, args[0], token, dataDir, nodeName, labels, unitDir))
+				return reportChecks(opts.Out, joinChecks(cmd, opts, args[0], token, dataDir, nodeName, labels, address, unitDir))
 			}
 			if token == "" {
 				return usagef("--token is required")
@@ -212,9 +211,11 @@ the printed command is what to run.`,
 			if err != nil {
 				return err
 			}
-
-			// The join endpoint is plain HTTPS with server verification only:
-			// the node has no certificate yet.
+			if address != "" {
+				if err := v1.ValidateHostAddress(address); err != nil {
+					return usagef("--address %q: %v", address, err)
+				}
+			}
 			api, err := client.New(client.Config{
 				Endpoint:   args[0],
 				CACertFile: opts.CACert,
@@ -242,6 +243,9 @@ the printed command is what to run.`,
 			fmt.Fprintf(opts.Out, "  CA:   %s\n  cert: %s\n  key:  %s\n\n", paths.ca, paths.cert, paths.key)
 			execStart := fmt.Sprintf("territory-agent --control-plane %s --cert %s --key %s --ca %s --data-dir %s --node-name %s",
 				args[0], paths.cert, paths.key, paths.ca, dataDir, response.NodeName)
+			if address != "" {
+				execStart += " --address " + address
+			}
 			if unitDir != "" {
 				path, err := writeUnit(unitDir, "territory-agent.service", unitFile("territory node agent", execStart))
 				if err != nil {
@@ -260,16 +264,14 @@ the printed command is what to run.`,
 	cmd.Flags().StringArrayVar(&labels, "labels", nil, "node labels, key=value")
 	cmd.Flags().StringVar(&region, "region", "", "topology region")
 	cmd.Flags().StringVar(&zone, "zone", "", "topology zone")
+	cmd.Flags().StringVar(&address, "address", "", "advertised node address (IP or host) other nodes reach allocations on")
 	cmd.Flags().StringVar(&unitDir, "unit-dir", "", "write a systemd unit here, e.g. /etc/systemd/system")
 	cmd.Flags().BoolVar(&checkOnly, "check", false, "report preconditions and exit without redeeming the token")
 	return cmd
 }
 
-// joinChecks reports every precondition trctl join needs, without redeeming
-// the token: a single-use token must not be spent by a preflight.
-func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nodeName string, labels []string, unitDir string) []check {
+func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nodeName string, labels []string, address, unitDir string) []check {
 	var checks []check
-
 	if token == "" {
 		checks = append(checks, check{name: "join token", detail: "--token is required"})
 	} else {
@@ -280,14 +282,12 @@ func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nod
 			checks = append(checks, check{name: "join token", detail: "id.secret token given", ok: true})
 		}
 	}
-
 	if dataDir == "" {
 		checks = append(checks, check{name: "data directory", detail: "--data-dir is required"})
 	} else {
 		ok, detail := directoryCheck(dataDir)
 		checks = append(checks, check{name: "data directory", detail: detail, ok: ok})
 	}
-
 	if nodeName != "" {
 		if err := v1.ValidateName(nodeName); err != nil {
 			checks = append(checks, check{name: "node name", detail: err.Error()})
@@ -295,18 +295,22 @@ func joinChecks(cmd *cobra.Command, opts *Options, endpoint, token, dataDir, nod
 			checks = append(checks, check{name: "node name", detail: nodeName, ok: true})
 		}
 	}
-
 	if _, err := parseKeyValues(labels); err != nil {
 		checks = append(checks, check{name: "labels", detail: err.Error()})
 	} else {
 		checks = append(checks, check{name: "labels", detail: fmt.Sprintf("%d label(s)", len(labels)), ok: true})
 	}
-
+	if address != "" {
+		if err := v1.ValidateHostAddress(address); err != nil {
+			checks = append(checks, check{name: "address", detail: err.Error()})
+		} else {
+			checks = append(checks, check{name: "address", detail: address, ok: true})
+		}
+	}
 	if unitDir != "" {
 		ok, detail := directoryCheck(unitDir)
 		checks = append(checks, check{name: "unit directory", detail: detail, ok: ok})
 	}
-
 	// The join endpoint needs no client certificate; only server verification.
 	api, err := client.New(client.Config{
 		Endpoint:   endpoint,
@@ -334,7 +338,6 @@ type credentialPaths struct {
 	key  string
 }
 
-// writeJoinCredentials writes the CA, certificate and key under <dataDir>/pki.
 func writeJoinCredentials(dataDir string, response *client.JoinResponse) (credentialPaths, error) {
 	dir := filepath.Join(dataDir, "pki")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -362,7 +365,6 @@ func writeJoinCredentials(dataDir string, response *client.JoinResponse) (creden
 	return paths, nil
 }
 
-// orDash renders an empty string as a dash.
 func orDash(value string) string {
 	if value == "" {
 		return "-"
@@ -370,7 +372,6 @@ func orDash(value string) string {
 	return value
 }
 
-// parseKeyValues builds a map from repeated/comma-separated key=value flags.
 func parseKeyValues(values []string) (map[string]string, error) {
 	if len(values) == 0 {
 		return nil, nil

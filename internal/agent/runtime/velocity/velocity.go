@@ -1,6 +1,3 @@
-// Package velocity implements the minecraft.velocity proxy runtime: Velocity
-// from PaperMC's Fill API, configured with the backend servers a ProxyGroup
-// puts in the allocation's extension config.
 package velocity
 
 import (
@@ -22,12 +19,9 @@ import (
 )
 
 const (
-	Name    = "minecraft.velocity"
-	Version = "0.1.0"
-	// DefaultAPI is PaperMC's Fill v3 endpoint; Velocity is published there
-	// like Paper.
+	Name       = "minecraft.velocity"
+	Version    = "0.1.0"
 	DefaultAPI = papermc.DefaultAPI
-	// ConfigFile is written into the proxy's working directory.
 	ConfigFile = "velocity.toml"
 )
 
@@ -49,10 +43,8 @@ type JavaLocator interface {
 func (*Runtime) Name() string    { return Name }
 func (*Runtime) Version() string { return Version }
 
-// NewDownloader returns the Fill downloader for the velocity project.
 func NewDownloader() Downloader { return NewDownloaderFor(DefaultAPI) }
 
-// NewDownloaderFor is NewDownloader against another Fill endpoint (tests).
 func NewDownloaderFor(apiURL string) Downloader {
 	return &papermc.Downloader{APIURL: apiURL, Project: "velocity"}
 }
@@ -62,9 +54,6 @@ type proxyConfig struct {
 	Try      []string          `json:"try"`
 }
 
-// Prepare materialises the proxy: Velocity jar from the cache or Fill, and a
-// velocity.toml whose bind address, MOTD and backend list come from the
-// allocation and its minecraft.velocity extension config.
 func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*runtime.LaunchSpec, error) {
 	if req.Allocation == nil {
 		return nil, fmt.Errorf("velocity: prepare: no allocation")
@@ -93,7 +82,6 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	if r.Downloader == nil {
 		return nil, fmt.Errorf("velocity: prepare: no artifact downloader configured: %w", runtime.ErrNotImplemented)
 	}
-
 	javaMajor := spec.Java.Version
 	if javaMajor == "" {
 		javaMajor = "21"
@@ -108,17 +96,14 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 			javaPath = located
 		}
 	}
-
 	jarPath, checksum, err := r.Downloader.Fetch(ctx, spec.Server.Version, artifactDir)
 	if err != nil {
 		return nil, fmt.Errorf("velocity: prepare: download velocity %s: %w", spec.Server.Version, err)
 	}
-
 	port := minecraft.EffectivePort(spec)
 	if err := writeConfig(workDir, spec, proxy, port); err != nil {
 		return nil, fmt.Errorf("velocity: prepare: %w", err)
 	}
-
 	args := []string{javaPath}
 	if heap := minecraft.HeapBytes(spec); heap > 0 {
 		size := strconv.FormatInt(heap, 10)
@@ -137,11 +122,8 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	}, nil
 }
 
-// Stop leaves signalling to the supervisor; Velocity exits on SIGTERM.
 func (r *Runtime) Stop(context.Context, runtime.StopRequest) error { return nil }
 
-// Cleanup removes the proxy's working directory when asked; the shared jar
-// cache is never deleted here.
 func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	if !req.PurgeData || req.WorkDir == "" {
 		return nil
@@ -167,9 +149,6 @@ func validate(spec v1.AllocationSpec) error {
 	return nil
 }
 
-// proxyConfigFrom reads the backends and try order from the allocation's
-// minecraft.velocity extension config; the ProxyGroup controller writes them
-// there.
 func proxyConfigFrom(spec v1.AllocationSpec) (proxyConfig, error) {
 	requirement, ok := spec.Extensions[Name]
 	if !ok || len(requirement.Config) == 0 {
@@ -206,8 +185,6 @@ func proxyConfigFrom(spec v1.AllocationSpec) (proxyConfig, error) {
 	return config, nil
 }
 
-// writeConfig writes velocity.toml: the bind address and MOTD from the
-// allocation, the servers and try order from the ProxyGroup.
 func writeConfig(workDir string, spec v1.AllocationSpec, config proxyConfig, port int32) error {
 	if err := os.MkdirAll(filepath.Join(workDir, minecraft.LogsDir), 0o750); err != nil {
 		return fmt.Errorf("create log directory: %w", err)

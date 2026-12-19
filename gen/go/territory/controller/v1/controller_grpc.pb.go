@@ -4,15 +4,6 @@
 // - protoc             (unknown)
 // source: territory/controller/v1/controller.proto
 
-// Package territory.controller.v1 is the contract between the territory
-// control plane and a controller extension: an out-of-process program that
-// watches the kinds its manifest declares and answers writes for them.
-//
-// Security: the extension runs unprivileged, is reachable only over a Unix
-// socket in the control plane's run directory, never sees etcd, and every
-// write it asks for is checked against the manifest's grant (`resources.write`)
-// and the kinds it declares before the host performs it.
-
 package controllerv1
 
 import (
@@ -35,16 +26,9 @@ const (
 // ControllerServiceClient is the client API for ControllerService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// ControllerService is served by the extension and called by the control
-// plane's extension host.
 type ControllerServiceClient interface {
-	// Describe returns the extension's identity and capabilities. It is called
-	// before Reconcile and validated against the installed manifest.
+	// It is called before Reconcile and validated against the installed manifest.
 	Describe(ctx context.Context, in *DescribeRequest, opts ...grpc.CallOption) (*DescribeResponse, error)
-	// Reconcile is called for one object of a watched kind. The extension
-	// answers with the writes it wants; the host applies them, within the
-	// manifest's grants.
 	Reconcile(ctx context.Context, in *ReconcileRequest, opts ...grpc.CallOption) (*ReconcileResponse, error)
 }
 
@@ -79,16 +63,9 @@ func (c *controllerServiceClient) Reconcile(ctx context.Context, in *ReconcileRe
 // ControllerServiceServer is the server API for ControllerService service.
 // All implementations must embed UnimplementedControllerServiceServer
 // for forward compatibility.
-//
-// ControllerService is served by the extension and called by the control
-// plane's extension host.
 type ControllerServiceServer interface {
-	// Describe returns the extension's identity and capabilities. It is called
-	// before Reconcile and validated against the installed manifest.
+	// It is called before Reconcile and validated against the installed manifest.
 	Describe(context.Context, *DescribeRequest) (*DescribeResponse, error)
-	// Reconcile is called for one object of a watched kind. The extension
-	// answers with the writes it wants; the host applies them, within the
-	// manifest's grants.
 	Reconcile(context.Context, *ReconcileRequest) (*ReconcileResponse, error)
 	mustEmbedUnimplementedControllerServiceServer()
 }
@@ -192,11 +169,6 @@ const (
 // ControllerHostServiceClient is the client API for ControllerHostService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// ControllerHostService is served by the control plane's extension host on the
-// socket named by TERRITORY_EXTENSION_HOST_SOCKET. Controller extensions call
-// it to read, list and watch objects within the kinds their manifest declares;
-// Read/List need the resources.read grant and Watch needs resources.watch.
 type ControllerHostServiceClient interface {
 	Read(ctx context.Context, in *ReadRequest, opts ...grpc.CallOption) (*ReadResponse, error)
 	List(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListResponse, error)
@@ -253,11 +225,6 @@ type ControllerHostService_WatchClient = grpc.ServerStreamingClient[WatchEvent]
 // ControllerHostServiceServer is the server API for ControllerHostService service.
 // All implementations must embed UnimplementedControllerHostServiceServer
 // for forward compatibility.
-//
-// ControllerHostService is served by the control plane's extension host on the
-// socket named by TERRITORY_EXTENSION_HOST_SOCKET. Controller extensions call
-// it to read, list and watch objects within the kinds their manifest declares;
-// Read/List need the resources.read grant and Watch needs resources.watch.
 type ControllerHostServiceServer interface {
 	Read(context.Context, *ReadRequest) (*ReadResponse, error)
 	List(context.Context, *ListRequest) (*ListResponse, error)

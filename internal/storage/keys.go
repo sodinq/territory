@@ -1,5 +1,3 @@
-// Package storage is the persistence boundary. etcd is the only durable store;
-// this package fixes the key layout and the Store contract.
 package storage
 
 import (
@@ -35,10 +33,7 @@ type Ref struct {
 	Kind    string
 	Name    string
 	Section Section
-	// Prefix puts the record under a path other than a built-in kind's, so
-	// kinds defined at runtime can live under their own group. Empty falls
-	// back to the built-in layout.
-	Prefix string
+	Prefix  string
 }
 
 func (r Ref) String() string {
@@ -64,8 +59,7 @@ func (r Ref) Key() (string, error) {
 type ListRef struct {
 	Kind    string
 	Section Section
-	// Prefix is the same override as on Ref.
-	Prefix string
+	Prefix  string
 }
 
 func (l ListRef) Path() (string, error) {
@@ -102,9 +96,6 @@ func KeyFor(kind, name string, section Section) (string, error) {
 	return KeyIn(prefix, name, section)
 }
 
-// All sections share the same prefix; the section is expressed by the
-// suffix of the key, so callers that list or watch must filter with
-// ParseKey.
 func PrefixFor(kind string, section Section) (string, error) {
 	if _, err := checkSection(section); err != nil {
 		return "", err

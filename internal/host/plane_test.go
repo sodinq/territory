@@ -81,8 +81,6 @@ extension %q {
 `, id, version, entrypoint)
 }
 
-// installControlPlanePackage writes a package whose entrypoint is a copy of
-// this test binary and records the Extension object that references it.
 func installControlPlanePackage(t *testing.T, resources *resource.Client, store *extension.Store, id, version string) {
 	t.Helper()
 	dir := installControlPlanePackageSource(t, resources, store, id, version, controlPlaneManifestText(id, version, controlPlaneEntrypoint()))
@@ -117,7 +115,6 @@ func installControlPlanePackageSource(t *testing.T, resources *resource.Client, 
 		staging.Abort()
 		t.Fatalf("Commit: %v", err)
 	}
-
 	object := &v1.Extension{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension}}
 	object.ObjectMeta.Name = id
 	object.Spec = v1.ExtensionSpec{
@@ -201,7 +198,6 @@ func TestControlPlaneStartsAndUpgradesExtensions(t *testing.T) {
 	const id = "networking.test"
 	installControlPlanePackage(t, resources, extensionStore, id, "0.1.0")
 	runPlane(t, plane)
-
 	waitForPlane(t, "extension Running", func() bool {
 		object := getExtension(t, resources, id)
 		return object.Status.Phase == v1.ExtensionPhaseRunning &&
@@ -214,9 +210,6 @@ func TestControlPlaneStartsAndUpgradesExtensions(t *testing.T) {
 	if !strings.HasPrefix(first.Status.Message, "pid ") {
 		t.Errorf("running message = %q, want a pid", first.Status.Message)
 	}
-
-	// Upgrading: new package directory and spec.version on the object move the
-	// process over and bump the observed generation.
 	installControlPlanePackage(t, resources, extensionStore, id, "0.2.0")
 	snapshot, err := resources.Get(t.Context(), v1.KindExtension, id)
 	if err != nil {
@@ -251,8 +244,6 @@ func TestControlPlaneStartsAndUpgradesExtensions(t *testing.T) {
 	if runningVersion != "0.2.0" {
 		t.Errorf("running version = %q, want 0.2.0", runningVersion)
 	}
-
-	// Deleting the Extension stops its process.
 	if err := resources.Delete(t.Context(), v1.KindExtension, id, 0); err != nil {
 		t.Fatalf("delete extension: %v", err)
 	}
@@ -278,7 +269,6 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 	if err := resources.Registry().AddDefinition(definition); err != nil {
 		t.Fatalf("AddDefinition: %v", err)
 	}
-
 	const id = "networking.proxy"
 	installControlPlanePackageSource(t, resources, extensionStore, id, "0.1.0",
 		controllerManifestText(id, "0.1.0", controlPlaneEntrypoint()))
@@ -287,14 +277,12 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 		object := getExtension(t, resources, id)
 		return object.Status.Phase == v1.ExtensionPhaseRunning
 	})
-
 	group := v1.NewUnstructured("networking.io.github.sodinq.territory/v1", "ProxyGroup")
 	group.ObjectMeta.Name = "tennismatch"
 	group.Spec = []byte(`{"members":["alice","bob"]}`)
 	if _, err := resources.Create(t.Context(), group); err != nil {
 		t.Fatalf("create ProxyGroup: %v", err)
 	}
-
 	var workload *v1.Workload
 	waitForPlane(t, "controller-created Workload", func() bool {
 		snapshot, err := resources.Get(t.Context(), v1.KindWorkload, "proxy-tennismatch")
@@ -322,7 +310,6 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 	if len(workload.ObjectMeta.OwnerReferences) != 1 || workload.ObjectMeta.OwnerReferences[0].Kind != "ProxyGroup" || workload.ObjectMeta.OwnerReferences[0].Name != "tennismatch" {
 		t.Errorf("owner references = %+v", workload.ObjectMeta.OwnerReferences)
 	}
-
 	if err := resources.Delete(t.Context(), "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
@@ -338,7 +325,6 @@ func TestControlPlaneRunsControllerExtension(t *testing.T) {
 
 func TestControlPlaneDegradesBrokenExtensions(t *testing.T) {
 	plane, resources, extensionStore := planeControlPlane(t)
-
 	// A package that is not on disk cannot start.
 	manifestText := controlPlaneManifestText("networking.missing", "0.1.0", "test-ext")
 	manifest, err := extension.DecodeString(extension.ManifestFileName, []byte(manifestText))
@@ -355,15 +341,12 @@ func TestControlPlaneDegradesBrokenExtensions(t *testing.T) {
 	}
 	setExtensionStatus(t, resources, missing, v1.ExtensionStatus{})
 	_ = extensionStore
-
 	// An object without a manifest is invalid.
 	noManifest := &v1.Extension{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension}}
 	noManifest.ObjectMeta.Name = "networking.empty"
 	noManifest.Spec = v1.ExtensionSpec{Version: "0.1.0", Platform: v1.PlatformControlPlane}
 	setExtensionStatus(t, resources, noManifest, v1.ExtensionStatus{})
-
 	runPlane(t, plane)
-
 	waitForPlane(t, "missing package to degrade", func() bool {
 		object := getExtension(t, resources, "networking.missing")
 		return object.Status.Phase == v1.ExtensionPhaseDegraded &&

@@ -1,6 +1,3 @@
-// Package registry answers what a kind name means. Built-in kinds come from
-// api/v1; kinds defined at runtime come from ResourceDefinition objects and
-// are stored under their own group's path.
 package registry
 
 import (
@@ -26,7 +23,6 @@ var (
 	pluralPattern  = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 )
 
-// Kind is one servable resource kind.
 type Kind struct {
 	Group             string
 	Version           string
@@ -44,13 +40,10 @@ type Kind struct {
 
 func (k Kind) GroupVersion() string { return k.Group + "/" + k.Version }
 
-// ScopeNamespaced reports whether objects of the kind carry a namespace.
 func (k Kind) ScopeNamespaced() bool { return k.Scope == v1.ScopeNamespaced }
 
-// Key identifies the kind's HTTP collection and its entry in a registry.
 func (k Kind) Key() string { return k.GroupVersion() + "/" + k.Plural }
 
-// Prefix is the record prefix the kind's objects live under.
 func (k Kind) Prefix() string {
 	if k.Builtin {
 		return storage.RootPrefix + "/" + k.Plural + "/"
@@ -58,10 +51,6 @@ func (k Kind) Prefix() string {
 	return storage.DynamicPrefix(k.Group, k.Version, k.Plural)
 }
 
-// DefinitionPrefix is where a definition's instances live, or "" when its
-// identity fields could not have produced any (an invalid definition).
-// Controllers use it to count instances of a kind the registry no longer
-// serves, for example while the definition is terminating.
 func DefinitionPrefix(spec v1.ResourceDefinitionSpec) string {
 	if spec.Group == v1.GroupName || !strings.Contains(spec.Group, ".") {
 		return ""
@@ -75,7 +64,6 @@ func DefinitionPrefix(spec v1.ResourceDefinitionSpec) string {
 	return storage.DynamicPrefix(spec.Group, spec.Version, spec.Plural)
 }
 
-// GroupVersion is one served group/version pair.
 type GroupVersion struct {
 	Group   string
 	Version string
@@ -89,15 +77,12 @@ type entry struct {
 	validator  *schema.Validator
 }
 
-// Registry is safe for concurrent use, so the API server can keep serving
-// while definitions are added and removed.
 type Registry struct {
 	mu       sync.RWMutex
 	builtins []Kind
 	byKey    map[string]*entry
 }
 
-// New returns a registry holding the built-in kinds.
 func New() *Registry {
 	r := &Registry{byKey: map[string]*entry{}}
 	for _, info := range v1.Kinds() {
@@ -120,9 +105,6 @@ func New() *Registry {
 	return r
 }
 
-// AddDefinition validates a ResourceDefinition and serves its kind. Adding
-// the same definition again replaces the previous entry, so definitions are
-// idempotent to sync.
 func (r *Registry) AddDefinition(def *v1.ResourceDefinition) error {
 	kind, err := kindFromDefinition(def)
 	if err != nil {
@@ -139,7 +121,6 @@ func (r *Registry) AddDefinition(def *v1.ResourceDefinition) error {
 	if name == "" {
 		name = kind.Plural + "." + kind.Group
 	}
-
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for key, existing := range r.byKey {
@@ -160,7 +141,6 @@ func (r *Registry) AddDefinition(def *v1.ResourceDefinition) error {
 	return nil
 }
 
-// Definitions names the ResourceDefinitions that currently own a kind.
 func (r *Registry) Definitions() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -178,7 +158,6 @@ func (r *Registry) Definitions() []string {
 	return out
 }
 
-// RemoveDefinition stops serving the kind owned by the named definition.
 func (r *Registry) RemoveDefinition(name string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -189,7 +168,6 @@ func (r *Registry) RemoveDefinition(name string) {
 	}
 }
 
-// Resolve finds a kind by kind name, plural, singular or short name.
 func (r *Registry) Resolve(name string) (Kind, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -210,7 +188,6 @@ func (r *Registry) Resolve(name string) (Kind, error) {
 	}
 }
 
-// ByResource is the routing lookup: a group, version and plural from a URL.
 func (r *Registry) ByResource(group, version, plural string) (Kind, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -220,7 +197,6 @@ func (r *Registry) ByResource(group, version, plural string) (Kind, error) {
 	return Kind{}, fmt.Errorf("%w %s/%s/%s", ErrUnknownKind, group, version, plural)
 }
 
-// HasGroupVersion reports whether a group/version is served at all.
 func (r *Registry) HasGroupVersion(group, version string) bool {
 	return len(r.ForGroupVersion(group, version)) > 0
 }
@@ -237,8 +213,6 @@ func (r *Registry) ForGroupVersion(group, version string) []Kind {
 	return out
 }
 
-// Kinds lists every served kind: built-ins in their documented order, then
-// runtime kinds sorted by group and kind name.
 func (r *Registry) Kinds() []Kind {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -250,8 +224,6 @@ func (r *Registry) Kinds() []Kind {
 	return out
 }
 
-// GroupVersions lists every served group/version, sorted, which is also the
-// order discovery reports them in.
 func (r *Registry) GroupVersions() []GroupVersion {
 	seen := map[GroupVersion]bool{}
 	for _, kind := range r.Kinds() {
@@ -267,8 +239,6 @@ func (r *Registry) GroupVersions() []GroupVersion {
 	return out
 }
 
-// PreferredVersion picks the canonical version of a group: v1 when served,
-// otherwise the last version in sorted order.
 func (r *Registry) PreferredVersion(group string) string {
 	versions := r.GroupVersions()
 	preferred := ""
@@ -284,9 +254,6 @@ func (r *Registry) PreferredVersion(group string) string {
 	return preferred
 }
 
-// Validate checks an object's spec against the schema of the kind that
-// defined it. Built-in kinds validate themselves; unknown kinds pass through
-// here because the caller has already resolved them.
 func (r *Registry) Validate(kind Kind, obj v1.Object) error {
 	r.mu.RLock()
 	existing, ok := r.byKey[kind.Key()]

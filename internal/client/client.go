@@ -1,5 +1,3 @@
-// Package client is the HTTP client of the territory API, shared by trctl and
-// any other program that needs to talk to a control plane.
 package client
 
 import (
@@ -33,9 +31,8 @@ type Config struct {
 }
 
 type Client struct {
-	base string
-	http *http.Client
-
+	base        string
+	http        *http.Client
 	discoveryMu sync.Mutex
 	kinds       map[string]Kind
 	kindList    []Kind
@@ -56,7 +53,6 @@ func New(cfg Config) (*Client, error) {
 	if parsed.Host == "" {
 		return nil, fmt.Errorf("client: endpoint %q has no host", endpoint)
 	}
-
 	timeout := cfg.Timeout
 	if timeout == 0 {
 		timeout = DefaultTimeout
@@ -171,8 +167,6 @@ func (c *Client) List(ctx context.Context, kind, selector string) (*List, error)
 	return c.ListQuery(ctx, kind, query)
 }
 
-// ListQuery lists a kind with raw query parameters, e.g. events filtered by
-// involvedObject.
 func (c *Client) ListQuery(ctx context.Context, kind string, query url.Values) (*List, error) {
 	path, err := c.pathFor(ctx, kind, "", "")
 	if err != nil {
@@ -240,15 +234,13 @@ func (c *Client) Watch(ctx context.Context, kind, section string, afterRevision 
 	if afterRevision > 0 {
 		query.Set("resourceVersion", fmt.Sprint(afterRevision))
 	}
-
 	watchCtx, cancel := context.WithCancel(ctx)
 	request, err := http.NewRequestWithContext(watchCtx, http.MethodGet, c.base+path+"?"+query.Encode(), nil)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	// A watch is a long-lived stream: it must not inherit the unary
-	// request timeout.
+	// A watch is a long-lived stream: it must not inherit the unary request timeout.
 	streaming := &http.Client{Transport: c.http.Transport}
 	response, err := streaming.Do(request)
 	if err != nil {
@@ -260,7 +252,6 @@ func (c *Client) Watch(ctx context.Context, kind, section string, afterRevision 
 		cancel()
 		return nil, decodeError(response)
 	}
-
 	events := make(chan Event, 16)
 	go func() {
 		defer close(events)
@@ -285,7 +276,6 @@ func (c *Client) Watch(ctx context.Context, kind, section string, afterRevision 
 	return events, nil
 }
 
-// JoinRequest redeems a bootstrap token for a client certificate.
 type JoinRequest struct {
 	Token    string            `json:"token"`
 	NodeName string            `json:"nodeName"`
@@ -294,7 +284,6 @@ type JoinRequest struct {
 	Zone     string            `json:"zone,omitempty"`
 }
 
-// JoinResponse is the credential a joined node keeps.
 type JoinResponse struct {
 	NodeName    string `json:"nodeName"`
 	CACert      string `json:"caCert"`
@@ -302,8 +291,6 @@ type JoinResponse struct {
 	Key         string `json:"key"`
 }
 
-// Join exchanges a token for a certificate. The caller has no identity yet, so
-// this is the only endpoint used before mTLS is configured.
 func (c *Client) Join(ctx context.Context, request JoinRequest) (*JoinResponse, error) {
 	body, err := json.Marshal(request)
 	if err != nil {

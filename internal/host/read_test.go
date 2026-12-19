@@ -10,16 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-	"go.uber.org/zap/zaptest/observer"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/controllerhost"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func readTestManifest(t *testing.T, requires []string, blocks ...extension.ResourceBlock) *extension.Manifest {
@@ -42,8 +41,6 @@ func readTestManifest(t *testing.T, requires []string, blocks ...extension.Resou
 	return manifest
 }
 
-// startReadHost builds a controller Host, starts only its host socket and
-// returns the Host together with the ControllerHostService client.
 func startReadHost(t *testing.T, manifest *extension.Manifest, resources *resource.Client, logger *zap.Logger) (*Host, *controllerhost.HostClient) {
 	t.Helper()
 	socketDir, err := os.MkdirTemp("", "hr")
@@ -99,11 +96,9 @@ func TestControllerHostReadListWatch(t *testing.T) {
 	resources := resource.NewClient(store)
 	createReadTestWorkload(t, resources, "survival", map[string]string{"app": "pvp"})
 	createReadTestWorkload(t, resources, "tennis", map[string]string{"app": "other"})
-
 	manifest := readTestManifest(t, []string{extension.CapResourcesRead, extension.CapResourcesWatch})
 	_, client := startReadHost(t, manifest, resources, zap.NewNop())
 	ctx := t.Context()
-
 	raw, revision, err := client.Read(ctx, "Workload", "survival")
 	if err != nil {
 		t.Fatalf("Read: %v", err)
@@ -121,7 +116,6 @@ func TestControllerHostReadListWatch(t *testing.T) {
 	if _, _, err := client.Read(ctx, "Workload", "missing"); status.Code(err) != codes.NotFound {
 		t.Fatalf("Read missing error = %v, want NotFound", err)
 	}
-
 	items, err := client.List(ctx, "Workload", "app=pvp")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -136,7 +130,6 @@ func TestControllerHostReadListWatch(t *testing.T) {
 	if _, err := client.List(ctx, "Workload", "not-a-selector"); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("bad selector error = %v, want InvalidArgument", err)
 	}
-
 	watchCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events := make(chan controllerhost.WatchEvent, 4)
@@ -147,7 +140,6 @@ func TestControllerHostReadListWatch(t *testing.T) {
 			return nil
 		})
 	}()
-	// Give the stream a moment to open, then create a matching workload.
 	time.Sleep(100 * time.Millisecond)
 	createReadTestWorkload(t, resources, "watch-one", map[string]string{"app": "pvp"})
 	select {
@@ -174,8 +166,6 @@ func TestControllerHostReadListWatch(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Watch did not return after the client cancelled")
 	}
-
-	// A callback error stops the stream and is returned unchanged.
 	callbackCtx, callbackCancel := context.WithCancel(ctx)
 	defer callbackCancel()
 	sentinel := errors.New("stop watching")
@@ -203,10 +193,8 @@ func TestControllerHostRefusesWithoutGrantOrDeclaredKind(t *testing.T) {
 	resources := resource.NewClient(store)
 	createReadTestWorkload(t, resources, "survival", nil)
 	createReadTestWorkload(t, resources, "tennis", nil)
-
 	core, logs := observer.New(zap.WarnLevel)
 	logger := zap.New(core)
-
 	// Only resources.watch: reads and lists are refused and logged.
 	manifest := readTestManifest(t, []string{extension.CapResourcesWatch})
 	_, client := startReadHost(t, manifest, resources, logger)
@@ -219,14 +207,12 @@ func TestControllerHostRefusesWithoutGrantOrDeclaredKind(t *testing.T) {
 	if logs.FilterMessageSnippet("missing grant").Len() == 0 {
 		t.Error("refused read was not logged")
 	}
-
 	// Only resources.read: watch is refused.
 	manifest = readTestManifest(t, []string{extension.CapResourcesRead})
 	_, client = startReadHost(t, manifest, resources, logger)
 	if err := client.Watch(t.Context(), "Workload", "", 0, func(controllerhost.WatchEvent) error { return nil }); status.Code(err) != codes.PermissionDenied || !strings.Contains(err.Error(), "resources.watch") {
 		t.Fatalf("Watch without resources.watch = %v, want PermissionDenied naming resources.watch", err)
 	}
-
 	// Undeclared kind: the manifest only declares Workload.
 	manifest = readTestManifest(t, []string{extension.CapResourcesRead, extension.CapResourcesWatch})
 	_, client = startReadHost(t, manifest, resources, logger)
@@ -247,7 +233,6 @@ func TestControllerHostRefusesUnknownKindAndBadName(t *testing.T) {
 	resources := resource.NewClient(store)
 	manifest := readTestManifest(t, []string{extension.CapResourcesRead})
 	_, client := startReadHost(t, manifest, resources, zap.NewNop())
-
 	if _, _, err := client.Read(t.Context(), "Widget", "x"); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("unknown kind error = %v, want InvalidArgument", err)
 	}
@@ -256,8 +241,6 @@ func TestControllerHostRefusesUnknownKindAndBadName(t *testing.T) {
 	}
 }
 
-// Assert the host service is registered under the generated service name and
-// that a host without Resources keeps no host socket.
 func TestHostWithoutResourcesHasNoHostSocket(t *testing.T) {
 	manifest := readTestManifest(t, []string{extension.CapResourcesRead})
 	host, err := New(Options{
@@ -276,7 +259,6 @@ func TestHostWithoutResourcesHasNoHostSocket(t *testing.T) {
 	if err := host.startHostServer(); err != nil {
 		t.Fatalf("startHostServer: %v", err)
 	}
-	// A controller with Resources gets a socket path.
 	resources := resource.NewClient(storage.NewMemStore())
 	withResources, err := New(Options{
 		PackageDir: t.TempDir(),

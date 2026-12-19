@@ -6,9 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/api/v1"
+	"github.com/spf13/cobra"
 )
 
 func newUpgradeCommand(opts *Options) *cobra.Command {
@@ -34,14 +33,12 @@ plane first.`,
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-
 			if apiVersion != "" {
 				if apiVersion != "v1" {
 					return fmt.Errorf("unsupported --api-version %q: only v1 is supported", apiVersion)
 				}
 				return fmt.Errorf("storage migration from v1alpha1 was removed in 1.1, which serves only %s; migrate 0.3 data with a 1.0 control plane first (see docs/migrations/0.3-to-1.0.md), then upgrade to 1.1", v1.GroupVersion)
 			}
-
 			versionRaw, err := api.Version(ctx)
 			if err != nil {
 				return err
@@ -52,12 +49,10 @@ plane first.`,
 			if err := json.Unmarshal(versionRaw, &server); err != nil {
 				return fmt.Errorf("decode server version: %w", err)
 			}
-
 			storageDetail := "reachable"
 			if _, err := api.Ready(ctx); err != nil {
 				storageDetail = err.Error()
 			}
-
 			list, err := api.ListQuery(ctx, "nodes", nil)
 			if err != nil {
 				return err
@@ -85,7 +80,6 @@ plane first.`,
 				}
 				byVersion[version] = append(byVersion[version], node.Metadata.Name)
 			}
-
 			fmt.Fprintf(opts.Out, "control plane: %s\n", server.GitVersion)
 			fmt.Fprintf(opts.Out, "storage:       %s\n", storageDetail)
 			fmt.Fprintf(opts.Out, "agents:        %d node(s)\n", total)

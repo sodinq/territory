@@ -68,10 +68,8 @@ type statusResponse struct {
 }
 
 type listMetadata struct {
-	ResourceVersion int64 `json:"resourceVersion,omitempty"`
-	// Continue is the token to pass back as ?continue= for the next page.
-	// Empty when this page is the last.
-	Continue string `json:"continue,omitempty"`
+	ResourceVersion int64  `json:"resourceVersion,omitempty"`
+	Continue        string `json:"continue,omitempty"`
 }
 
 type listResponse struct {
@@ -92,10 +90,6 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 		http.Error(w, `{"kind":"Status","status":"Failure","code":500,"message":"encode response"}`, http.StatusInternalServerError)
 		return
 	}
-	// The newline is part of the body: sending more bytes than the
-	// Content-Length promises makes net/http drop the keep-alive
-	// connection, and a POST or DELETE on it fails where a GET would have
-	// been retried.
 	body = append(body, '\n')
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Length", fmt.Sprint(len(body)))

@@ -12,19 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
-
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/host"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
 )
 
-// The test binary doubles as a runtime extension: the agent's extension host
-// launches a copy of it with TERRITORY_EXTENSION_SOCKET set, and TestMain
-// serves RuntimeService instead of running tests.
 func TestMain(m *testing.M) {
 	if socket := os.Getenv(host.EnvSocket); socket != "" {
 		serveFakeRuntimeExtension(socket)
@@ -126,8 +122,6 @@ extension %q {
 	return dir
 }
 
-// shortDataDir avoids t.TempDir, whose name includes the test name: a Unix
-// socket path has to stay under about a hundred bytes.
 func shortDataDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "ag")
@@ -164,13 +158,11 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 	dataDir := shortDataDir(t)
 	extensionsDir := filepath.Join(dataDir, "extensions")
 	writeAgentExtensionPackage(t, extensionsDir, "minecraft.test", "0.1.0", "agent", []string{"runtime.minecraft.test"})
-
 	runtimes := runtime.NewRegistry()
 	if err := runtimes.Register(builtinRuntime{name: "minecraft.test", version: "builtin"}); err != nil {
 		t.Fatalf("register builtin: %v", err)
 	}
 	a := testAgent(t, dataDir, runtimes)
-
 	stop, err := a.StartExtensions(t.Context())
 	if err != nil {
 		t.Fatalf("startExtensions: %v", err)
@@ -181,7 +173,6 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 			stop()
 		}
 	}()
-
 	registered, err := runtimes.Get("minecraft.test")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -192,7 +183,6 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 	if names := runtimes.Names(); len(names) != 1 || names[0] != "minecraft.test" {
 		t.Errorf("runtime names = %v", names)
 	}
-
 	allocation := &v1.Allocation{}
 	allocation.ObjectMeta.Name = "survival-0"
 	workDir := filepath.Join(t.TempDir(), "work")
@@ -227,7 +217,6 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 	if len(spec.Artifacts) != 1 || spec.Artifacts[0].Path != filepath.Join(artifactDir, "server.jar") {
 		t.Errorf("artifacts = %+v", spec.Artifacts)
 	}
-
 	stop()
 	stopped = true
 	if _, err := registered.Prepare(t.Context(), request); err == nil || !strings.Contains(err.Error(), "is not running") {
@@ -238,7 +227,6 @@ func TestRuntimeExtensionSupersedesBuiltinAndServesPrepare(t *testing.T) {
 func TestStartExtensionsSkipsControlPlanePackagesAndMissingDirs(t *testing.T) {
 	dataDir := shortDataDir(t)
 	writeAgentExtensionPackage(t, filepath.Join(dataDir, "extensions"), "networking.proxy", "0.1.0", "control-plane", []string{"controller.proxygroup"})
-
 	runtimes := runtime.NewRegistry()
 	if err := runtimes.Register(builtinRuntime{name: "minecraft.paper", version: "builtin"}); err != nil {
 		t.Fatalf("register builtin: %v", err)
@@ -252,8 +240,6 @@ func TestStartExtensionsSkipsControlPlanePackagesAndMissingDirs(t *testing.T) {
 	if names := runtimes.Names(); len(names) != 1 || names[0] != "minecraft.paper" {
 		t.Errorf("runtime names = %v, want only the built-in", names)
 	}
-
-	// A node with no extensions directory starts with nothing installed.
 	emptyDir := shortDataDir(t)
 	emptyAgent := testAgent(t, emptyDir, runtime.NewRegistry())
 	stop, err = emptyAgent.StartExtensions(t.Context())
@@ -303,7 +289,6 @@ func TestForwardExtensionReportsSendsSnapshotThenTransitions(t *testing.T) {
 		defer close(done)
 		a.forwardExtensionReports(ctx, stream)
 	}()
-
 	deadline := time.Now().Add(5 * time.Second)
 	for len(stream.snapshot()) < 2 {
 		if time.Now().After(deadline) {
@@ -319,7 +304,6 @@ func TestForwardExtensionReportsSendsSnapshotThenTransitions(t *testing.T) {
 	if second := sent[1].GetExtensionStatus(); second.GetExtensionId() != "b.ext" || second.GetPhase() != "Installed" {
 		t.Errorf("second snapshot message = %+v", second)
 	}
-
 	a.extensionReports <- extensionReport{extensionID: "a.ext", version: "0.1.0", phase: "Degraded", reason: "Exited", message: "process exited", restartCount: 2}
 	for len(stream.snapshot()) < 3 {
 		if time.Now().After(deadline) {

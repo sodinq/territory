@@ -51,7 +51,6 @@ func proxyGroup(name, spec string) *v1.Unstructured {
 func TestDynamicKindRoundTrip(t *testing.T) {
 	ctx := t.Context()
 	client := dynamicClient(t)
-
 	created, err := client.Create(ctx, proxyGroup("tennismatch", `{"members":["alice","bob"],"maxPlayers":20,"x-custom":"kept"}`))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -65,7 +64,6 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 			t.Errorf("spec = %s, want it to keep %s", object.Spec, want)
 		}
 	}
-
 	stored, err := client.Store().Get(ctx, client.ref(mustKind(t, client, "proxygroups"), "tennismatch", storage.SectionObject))
 	if err != nil {
 		t.Fatalf("record is not under the dynamic prefix: %v", err)
@@ -73,7 +71,6 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 	if stored.Key != "/territory/resources/networking.io.github.sodinq.territory/v1/proxygroups/tennismatch" {
 		t.Errorf("key = %q", stored.Key)
 	}
-
 	fetched, err := client.Get(ctx, "ProxyGroup", "tennismatch")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -90,7 +87,6 @@ func TestDynamicKindRoundTrip(t *testing.T) {
 func TestDynamicKindRejectsSchemaViolations(t *testing.T) {
 	ctx := t.Context()
 	client := dynamicClient(t)
-
 	_, err := client.Create(ctx, proxyGroup("bad", `{"members":"alice"}`))
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("Create error = %v, want ErrInvalid", err)
@@ -101,7 +97,6 @@ func TestDynamicKindRejectsSchemaViolations(t *testing.T) {
 	if _, err := client.Get(ctx, "proxygroups", "bad"); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("invalid object was stored: %v", err)
 	}
-
 	created, err := client.Create(ctx, proxyGroup("tennismatch", `{"members":["alice"]}`))
 	if err != nil {
 		t.Fatalf("Create valid: %v", err)
@@ -115,7 +110,6 @@ func TestDynamicKindRejectsSchemaViolations(t *testing.T) {
 func TestDynamicKindStatusSubresource(t *testing.T) {
 	ctx := t.Context()
 	client := dynamicClient(t)
-
 	created, err := client.Create(ctx, proxyGroup("tennismatch", `{"members":["alice"]}`))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -146,7 +140,6 @@ func TestDynamicKindStatusSubresource(t *testing.T) {
 func TestDynamicKindListWatchAndDelete(t *testing.T) {
 	ctx := t.Context()
 	client := dynamicClient(t)
-
 	for _, name := range []string{"alpha", "beta"} {
 		if _, err := client.Create(ctx, proxyGroup(name, `{"members":["alice"]}`)); err != nil {
 			t.Fatalf("Create %s: %v", name, err)
@@ -157,7 +150,6 @@ func TestDynamicKindListWatchAndDelete(t *testing.T) {
 		t.Fatalf("Watch: %v", err)
 	}
 	defer stop()
-
 	gamma, err := client.Create(ctx, proxyGroup("gamma", `{"members":["alice"]}`))
 	if err != nil {
 		t.Fatalf("Create gamma: %v", err)
@@ -170,7 +162,6 @@ func TestDynamicKindListWatchAndDelete(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("no watch event for a dynamic kind")
 	}
-
 	objects, err := client.List(ctx, "proxygroups", ListOptions{})
 	if err != nil {
 		t.Fatalf("List: %v", err)

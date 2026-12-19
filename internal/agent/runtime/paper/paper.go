@@ -1,4 +1,3 @@
-// Package paper implements the minecraft.paper runtime.
 package paper
 
 import (
@@ -8,10 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/runtime/minecraft"
+	"go.uber.org/zap"
 )
 
 const (
@@ -20,8 +18,6 @@ const (
 	DefaultMinecraftPort = minecraft.DefaultPort
 )
 
-// The file names Paper shares with every Minecraft server; kept here so the
-// package's tests and the runtime read them from one place.
 const (
 	ServerJar      = minecraft.ServerJar
 	EULAText       = minecraft.EULAText
@@ -47,8 +43,6 @@ type JavaLocator interface {
 func (*Runtime) Name() string    { return Name }
 func (*Runtime) Version() string { return Version }
 
-// Prepare validates the whole spec before touching the disk, then materialises
-// eula.txt, server.properties, logs/ and the world, and returns the command.
 // Existing world data is never overwritten.
 func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*runtime.LaunchSpec, error) {
 	if req.Allocation == nil {
@@ -71,7 +65,6 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	if r.Downloader == nil {
 		return nil, fmt.Errorf("paper: prepare: no artifact downloader configured: %w", runtime.ErrNotImplemented)
 	}
-
 	javaMajor := spec.Java.Version
 	if javaMajor == "" {
 		javaMajor = "21"
@@ -86,17 +79,14 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 			javaPath = located
 		}
 	}
-
 	jarPath, checksum, err := r.Downloader.Fetch(ctx, spec.Server.Version, artifactDir)
 	if err != nil {
 		return nil, fmt.Errorf("paper: prepare: download server %s: %w", spec.Server.Version, err)
 	}
-
 	port := minecraft.EffectivePort(spec)
 	if err := minecraft.Materialise(workDir, spec, port); err != nil {
 		return nil, fmt.Errorf("paper: prepare: %w", err)
 	}
-
 	return &runtime.LaunchSpec{
 		Command:      minecraft.Command(javaPath, jarPath, spec),
 		Dir:          workDir,
@@ -108,11 +98,9 @@ func (r *Runtime) Prepare(ctx context.Context, req runtime.PrepareRequest) (*run
 	}, nil
 }
 
-// Stop leaves signalling to the supervisor; Paper exits cleanly on SIGTERM.
 func (r *Runtime) Stop(_ context.Context, _ runtime.StopRequest) error { return nil }
 
-// Cleanup removes the replica's resources. The artifact cache is shared and
-// never deleted here.
+// Cleanup removes the replica's resources. The artifact cache is shared and never deleted here.
 func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	if !req.PurgeData || req.WorkDir == "" {
 		return nil
@@ -124,7 +112,6 @@ func (r *Runtime) Cleanup(_ context.Context, req runtime.CleanupRequest) error {
 	return nil
 }
 
-// WorkingDir is where a replica's files live under the agent's data root.
 func WorkingDir(root, allocationName string) string {
 	return filepath.Join(root, "workloads", allocationName)
 }

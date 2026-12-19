@@ -4,19 +4,7 @@
 // - protoc             (unknown)
 // source: territory/agent/v1/agent.proto
 
-// Package territory.agent.v1 is the wire protocol between a territory node
-// agent and the control plane.
-//
-// Design:
-//
-//   - The agent dials out and keeps one long-lived bidirectional stream open.
-//     The control plane never dials a node.
-//   - Registration is a unary call that must happen before the stream, so a
-//     node can be rejected before it consumes any stream capacity.
-//   - Everything on the stream is idempotent and ordered per allocation:
-//     the control plane re-sends desired state after a reconnect, and the
-//     agent re-sends observed state. Neither side assumes the other saw a
-//     particular message.
+// The control plane never dials a node.
 
 package agentv1
 
@@ -40,17 +28,9 @@ const (
 // AgentServiceClient is the client API for AgentService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// AgentService is served by the control plane.
 type AgentServiceClient interface {
-	// Register announces a node and returns the identity the control plane
-	// assigned. It is called once per agent start, before Connect.
+	// It is called once per agent start, before Connect.
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
-	// Connect carries the node session: heartbeats and status towards the
-	// control plane, desired allocation state and commands back.
-	//
-	// A closed stream means "reconnect and re-register": both sides re-send
-	// their whole state rather than trying to resume mid-message.
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlPlaneMessage], error)
 }
 
@@ -88,17 +68,9 @@ type AgentService_ConnectClient = grpc.BidiStreamingClient[AgentMessage, Control
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
-//
-// AgentService is served by the control plane.
 type AgentServiceServer interface {
-	// Register announces a node and returns the identity the control plane
-	// assigned. It is called once per agent start, before Connect.
+	// It is called once per agent start, before Connect.
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
-	// Connect carries the node session: heartbeats and status towards the
-	// control plane, desired allocation state and commands back.
-	//
-	// A closed stream means "reconnect and re-register": both sides re-send
-	// their whole state rather than trying to resume mid-message.
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControlPlaneMessage]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }

@@ -30,7 +30,6 @@ func (f *fixture) workloadReconciler() *WorkloadReconciler {
 	return NewWorkloadReconciler(f.client, f.sched)
 }
 
-// addNode creates a Ready node with capacity and a fresh heartbeat.
 func (f *fixture) addNode(t *testing.T, name string, cpuMillicores int64, labels map[string]string) {
 	t.Helper()
 	node := &v1.Node{}
@@ -89,14 +88,12 @@ func TestWorkloadReconcileCreatesAllocations(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, nil)
 	f.workload(t, 2, v1.ResourceRequirements{CPU: "1", Memory: "1Gi"})
-
 	reconciler := f.workloadReconciler()
 	for range 2 {
 		if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 			t.Fatalf("reconcile: %v", err)
 		}
 	}
-
 	allocations := f.allocations(t)
 	if len(allocations) != 2 {
 		t.Fatalf("created %d allocations, want 2 (reconcile must be idempotent)", len(allocations))
@@ -113,7 +110,6 @@ func TestWorkloadReconcileCreatesAllocations(t *testing.T) {
 			t.Errorf("missing allocation %s", want)
 		}
 	}
-
 	status := f.workloadStatus(t)
 	if status.Phase != v1.WorkloadPhaseScheduling {
 		t.Errorf("phase = %q, want Scheduling (allocations exist, nothing is Running)", status.Phase)
@@ -130,7 +126,6 @@ func TestWorkloadReconcileScaleDownRemovesHighestOrdinals(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 16000, nil)
 	f.workload(t, 3, v1.ResourceRequirements{CPU: "1"})
-
 	reconciler := f.workloadReconciler()
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile: %v", err)
@@ -138,7 +133,6 @@ func TestWorkloadReconcileScaleDownRemovesHighestOrdinals(t *testing.T) {
 	if got := len(f.allocations(t)); got != 3 {
 		t.Fatalf("created %d allocations, want 3", got)
 	}
-
 	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get workload: %v", err)
@@ -151,7 +145,6 @@ func TestWorkloadReconcileScaleDownRemovesHighestOrdinals(t *testing.T) {
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile after scale down: %v", err)
 	}
-	// The first pass marks the extra replicas for a graceful stop.
 	remaining := map[string]bool{}
 	for _, allocation := range f.allocations(t) {
 		remaining[allocation.GetObjectMeta().Name] = true
@@ -164,7 +157,6 @@ func TestWorkloadReconcileScaleDownRemovesHighestOrdinals(t *testing.T) {
 	}
 }
 
-// stopping reports whether the allocation has been asked to stop.
 func (f *fixture) stopping(t *testing.T, name string) bool {
 	t.Helper()
 	snapshot, err := f.client.Get(t.Context(), v1.KindAllocation, name)
@@ -188,11 +180,9 @@ func TestWorkloadReconcileReportsUnschedulable(t *testing.T) {
 	if _, err := f.client.Update(t.Context(), stored, snapshot.Revision); err != nil {
 		t.Fatalf("set selector: %v", err)
 	}
-
 	if _, err := f.workloadReconciler().Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-
 	if got := len(f.allocations(t)); got != 0 {
 		t.Errorf("created %d allocations, want 0", got)
 	}
@@ -216,12 +206,10 @@ func TestWorkloadReconcileStatusAggregation(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, nil)
 	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
-
 	reconciler := f.workloadReconciler()
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-
 	allocation := f.allocations(t)[0]
 	allocation.Status.Phase = v1.AllocationPhaseRunning
 	allocation.Status.PID = 42
@@ -231,7 +219,6 @@ func TestWorkloadReconcileStatusAggregation(t *testing.T) {
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-
 	status := f.workloadStatus(t)
 	if status.Phase != v1.WorkloadPhaseRunning || status.ReadyReplicas != 1 {
 		t.Errorf("status = %+v, want Running 1/1", status)
@@ -245,12 +232,10 @@ func TestWorkloadReconcileDeletionRemovesAllocations(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, nil)
 	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
-
 	reconciler := f.workloadReconciler()
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-
 	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get workload: %v", err)
@@ -259,8 +244,6 @@ func TestWorkloadReconcileDeletionRemovesAllocations(t *testing.T) {
 	if !workload.ObjectMeta.HasFinalizer(resource.FinalizerWorkloadOrphans) {
 		t.Fatal("workload has no orphans finalizer")
 	}
-	// Delete marks the object first: the finalizer has to clear the
-	// allocations before the record can go.
 	if err := f.client.Delete(t.Context(), v1.KindWorkload, "survival", 0); err != nil {
 		t.Fatalf("request deletion: %v", err)
 	}
@@ -270,7 +253,6 @@ func TestWorkloadReconcileDeletionRemovesAllocations(t *testing.T) {
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile deletion: %v", err)
 	}
-
 	if got := len(f.allocations(t)); got != 0 {
 		t.Errorf("%d allocations survived workload deletion", got)
 	}
@@ -283,7 +265,6 @@ func TestControllerRecordsEvents(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, map[string]string{"region": "eu"})
 	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
-
 	reconciler := f.workloadReconciler()
 	reconciler.Events = events.NewRecorder(f.client, nil)
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
@@ -296,8 +277,6 @@ func TestControllerRecordsEvents(t *testing.T) {
 	if event := snapshot.Object.(*v1.Event); event.Count != 1 || event.InvolvedObject.Name != "survival" {
 		t.Errorf("scheduled event = %+v", event)
 	}
-
-	// Drop the selector: a second reconcile schedules and records that too.
 	snapshot, err = f.client.Get(t.Context(), v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("get workload: %v", err)
@@ -326,8 +305,6 @@ func TestAllocationReconcileMarksNodeLost(t *testing.T) {
 	if _, err := f.workloadReconciler().Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile workload: %v", err)
 	}
-
-	// Mark the node NotReady the way the node controller would.
 	nodeSnapshot, err := f.client.Get(t.Context(), v1.KindNode, "node-a")
 	if err != nil {
 		t.Fatalf("get node: %v", err)
@@ -337,12 +314,10 @@ func TestAllocationReconcileMarksNodeLost(t *testing.T) {
 	if _, err := f.client.UpdateStatus(t.Context(), node, nodeSnapshot.StatusRevision); err != nil {
 		t.Fatalf("mark node not ready: %v", err)
 	}
-
 	reconciler := NewAllocationReconciler(f.client)
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindNode, Name: "node-a"}); err != nil {
 		t.Fatalf("reconcile node: %v", err)
 	}
-
 	allocation := f.allocations(t)[0]
 	if allocation.Status.Phase != v1.AllocationPhaseFailed {
 		t.Fatalf("allocation phase = %q, want Failed", allocation.Status.Phase)
@@ -351,7 +326,6 @@ func TestAllocationReconcileMarksNodeLost(t *testing.T) {
 	if !ok || condition.Reason != "NodeLost" {
 		t.Errorf("Ready condition = %+v, want reason NodeLost", condition)
 	}
-
 	// A second pass must not rewrite a terminal allocation.
 	before := allocation.Status
 	if _, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindAllocation, Name: allocation.GetObjectMeta().Name}); err != nil {
@@ -369,7 +343,6 @@ func TestAllocationReconcileLeavesHealthyNodeAlone(t *testing.T) {
 	if _, err := f.workloadReconciler().Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile workload: %v", err)
 	}
-
 	allocation := f.allocations(t)[0]
 	if _, err := NewAllocationReconciler(f.client).Reconcile(t.Context(), Request{Kind: v1.KindAllocation, Name: allocation.GetObjectMeta().Name}); err != nil {
 		t.Fatalf("reconcile allocation: %v", err)
@@ -387,7 +360,6 @@ func TestAllocationReconcileStoppedDuringNodeLoss(t *testing.T) {
 	if _, err := f.workloadReconciler().Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"}); err != nil {
 		t.Fatalf("reconcile workload: %v", err)
 	}
-
 	allocation := f.allocations(t)[0]
 	allocation.Spec.Stop = true
 	if _, err := f.client.Update(t.Context(), allocation, allocation.GetObjectMeta().ResourceVersion); err != nil {
@@ -399,7 +371,6 @@ func TestAllocationReconcileStoppedDuringNodeLoss(t *testing.T) {
 	if _, err := NewAllocationReconciler(f.client).Reconcile(t.Context(), Request{Kind: v1.KindAllocation, Name: allocation.GetObjectMeta().Name}); err != nil {
 		t.Fatalf("reconcile allocation: %v", err)
 	}
-
 	got := f.allocations(t)[0]
 	if got.Status.Phase != v1.AllocationPhaseSucceeded {
 		t.Errorf("phase = %q, want Succeeded (stop was requested before the node vanished)", got.Status.Phase)
@@ -413,7 +384,6 @@ func TestWorkloadReconcileRequeuesWhilePending(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, nil)
 	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
-
 	result, err := f.workloadReconciler().Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"})
 	if err != nil {
 		t.Fatalf("reconcile: %v", err)

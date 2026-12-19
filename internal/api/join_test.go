@@ -43,7 +43,6 @@ func newJoinFixture(t *testing.T) *joinFixture {
 	return &joinFixture{server: server, client: client, ca: ca}
 }
 
-// issueToken stores a BootstrapToken and returns its plaintext.
 func (f *joinFixture) issueToken(t *testing.T, mutate func(*v1.BootstrapToken)) string {
 	t.Helper()
 	plaintext, name, hash, err := bootstrap.New()
@@ -75,7 +74,6 @@ func (f *joinFixture) join(t *testing.T, body string) *httptest.ResponseRecorder
 func TestJoinIssuesWorkingCertificate(t *testing.T) {
 	f := newJoinFixture(t)
 	token := f.issueToken(t, nil)
-
 	recorder := f.join(t, `{"token":"`+token+`","nodeName":"node-01","labels":{"region":"cn"},"region":"cn"}`)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("join = %d, want 201: %s", recorder.Code, recorder.Body.String())
@@ -87,7 +85,6 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 	if response.NodeName != "node-01" || response.Certificate == "" || response.Key == "" || response.CACert == "" {
 		t.Fatalf("response = %+v", response)
 	}
-
 	identity, err := f.ca.Verify([]byte(response.Certificate), x509.ExtKeyUsageClientAuth, time.Now())
 	if err != nil {
 		t.Fatalf("verify issued certificate: %v", err)
@@ -98,7 +95,6 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 	if len(identity.Groups) != 1 || identity.Groups[0] != "system:nodes" {
 		t.Errorf("groups = %v", identity.Groups)
 	}
-
 	node, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("node was not registered: %v", err)
@@ -110,7 +106,6 @@ func TestJoinIssuesWorkingCertificate(t *testing.T) {
 	if registered.Spec.Region != "cn" {
 		t.Errorf("region = %q", registered.Spec.Region)
 	}
-
 	used, err := f.client.Get(t.Context(), v1.KindBootstrapToken, strings.Split(token, ".")[0])
 	if err != nil {
 		t.Fatalf("token: %v", err)

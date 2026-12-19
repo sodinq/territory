@@ -3,16 +3,15 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/spf13/cobra"
 	"io"
 	"slices"
 
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/client"
+	"github.com/spf13/cobra"
 )
 
-// newLogsCommand streams a workload's server output. The allocation is
-// resolved from the workload name, because that is what an operator knows.
+// The allocation is resolved from the workload name, because that is what an operator knows.
 func newLogsCommand(opts *Options) *cobra.Command {
 	var (
 		follow     bool
@@ -51,8 +50,6 @@ allocation); a replica that has never reported output has nothing to show.`,
 	return cmd
 }
 
-// resolveAllocation finds the allocation to read: an explicit one, or the
-// lowest-ordinal allocation of the workload.
 func resolveAllocation(cmd *cobra.Command, api *client.Client, workloadName, explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil

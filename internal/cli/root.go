@@ -1,6 +1,3 @@
-// Package cli implements trctl. Every command is an API call: the CLI never
-// touches etcd or a cluster's files, which is what makes it safe to run from a
-// workstation.
 package cli
 
 import (
@@ -13,10 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/internal/client"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/spf13/cobra"
 )
 
 type Options struct {
@@ -32,10 +28,6 @@ type Options struct {
 }
 
 func init() {
-	// On Windows cobra's pre-run hook walks the process table to detect a
-	// double-click before every command, which costs a few hundred
-	// milliseconds per invocation and prints a splash screen nobody asked
-	// for. trctl is a command-line tool.
 	cobra.MousetrapHelpText = ""
 }
 
@@ -58,7 +50,6 @@ func New(opts Options) *cobra.Command {
 	if opts.Output == "" {
 		opts.Output = "table"
 	}
-
 	root := &cobra.Command{
 		Use:   "trctl",
 		Short: "Manage a territory Minecraft cluster",
@@ -78,7 +69,6 @@ environment:
 		Version:       version.Version,
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
-
 	flags := root.PersistentFlags()
 	flags.StringVar(&opts.Server, "server", opts.Server, "API server endpoint (env TERRITORY_SERVER)")
 	flags.StringVar(&opts.CACert, "ca", envOr("TERRITORY_CA", opts.CACert), "CA bundle used to verify the API server (env TERRITORY_CA)")
@@ -87,7 +77,6 @@ environment:
 	flags.BoolVar(&opts.Insecure, "insecure", opts.Insecure, "skip TLS verification (dev mode only)")
 	flags.DurationVar(&opts.Timeout, "timeout", opts.Timeout, "per-request timeout")
 	flags.StringVarP(&opts.Output, "output", "o", opts.Output, "output format: table, wide, json or name")
-
 	root.AddCommand(
 		newGetCommand(&opts),
 		newDescribeCommand(&opts),
@@ -111,7 +100,6 @@ environment:
 func Execute() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	root := New(Options{})
 	if err := root.ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)

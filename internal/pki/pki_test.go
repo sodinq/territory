@@ -144,7 +144,6 @@ func TestWriteFilesUsesPrivateKeyPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat key: %v", err)
 	}
-	// Windows has no Unix permission bits; the deployment target is Linux.
 	if runtime.GOOS != "windows" {
 		if mode := info.Mode().Perm(); mode != 0o600 {
 			t.Errorf("key mode = %o, want 600", mode)

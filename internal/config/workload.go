@@ -9,9 +9,8 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
-	ctyjson "github.com/zclconf/go-cty/cty/json"
-
 	"github.com/sodinq/territory/api/v1"
+	ctyjson "github.com/zclconf/go-cty/cty/json"
 )
 
 func LoadWorkloads(path string) ([]*v1.Workload, error) {
@@ -26,16 +25,6 @@ func LoadWorkloads(path string) ([]*v1.Workload, error) {
 	return workloads, nil
 }
 
-// DecodeWorkloads reads workload blocks; one file may hold several.
-//
-//	workload "survival" {
-//	  runtime  = "paper"
-//	  replicas = 1
-//
-//	  server { version = "1.21.11", port = 25565, eula = true }
-//	}
-//
-// filename is used in diagnostics only.
 func DecodeWorkloads(filename string, src []byte) ([]*v1.Workload, error) {
 	body, err := parseHCL(filename, src)
 	if err != nil {
@@ -82,14 +71,13 @@ type workloadBlock struct {
 	Replicas             *int64            `hcl:"replicas,optional"`
 	Labels               map[string]string `hcl:"labels,optional"`
 	ShutdownGraceSeconds *int64            `hcl:"shutdown_grace_seconds,optional"`
-
-	Java       *javaBlock       `hcl:"java,block"`
-	Server     *serverBlock     `hcl:"server,block"`
-	Resources  *resourcesBlock  `hcl:"resources,block"`
-	Scheduling *schedulingBlock `hcl:"scheduling,block"`
-	Restart    *restartBlock    `hcl:"restart,block"`
-	Network    *networkBlock    `hcl:"network,block"`
-	Extensions *extensionsBlock `hcl:"extensions,block"`
+	Java                 *javaBlock        `hcl:"java,block"`
+	Server               *serverBlock      `hcl:"server,block"`
+	Resources            *resourcesBlock   `hcl:"resources,block"`
+	Scheduling           *schedulingBlock  `hcl:"scheduling,block"`
+	Restart              *restartBlock     `hcl:"restart,block"`
+	Network              *networkBlock     `hcl:"network,block"`
+	Extensions           *extensionsBlock  `hcl:"extensions,block"`
 }
 
 type javaBlock struct {
@@ -150,12 +138,10 @@ func (b *workloadBlock) toObject() (*v1.Workload, error) {
 	workload.ObjectMeta.Name = b.Name
 	workload.ObjectMeta.Labels = b.Labels
 	spec := &workload.Spec
-
 	spec.Runtime = normalizeRuntime(b.Runtime)
 	spec.RuntimeVersion = b.RuntimeVersion
 	spec.Replicas = int32Value(b.Replicas, 1)
 	spec.ShutdownGraceSeconds = int32Value(b.ShutdownGraceSeconds, 0)
-
 	if b.Java != nil {
 		spec.Java = v1.JavaSpec{
 			Version: b.Java.Version,

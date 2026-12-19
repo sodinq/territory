@@ -1,12 +1,3 @@
-# Prometheus alerting rules for a territory control plane.
-#
-# Check with:  promtool check rules examples/observability/alerts.yml
-# Load by adding to prometheus.yml:
-#   rule_files:
-#     - alerts.yml
-#
-# Every alert names its runbook entry in docs/operations.md.
-
 groups:
   - name: territory
     rules:

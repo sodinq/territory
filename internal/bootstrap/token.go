@@ -14,9 +14,6 @@ import (
 	"github.com/sodinq/territory/api/v1"
 )
 
-// Token format: "<id>.<secret>". The id names the BootstrapToken object, so a
-// joining node needs no lookup by hash; only the hash of the whole token is
-// stored, so a leaked etcd snapshot cannot join a node.
 const (
 	idLength     = 6
 	secretLength = 16
@@ -24,7 +21,6 @@ const (
 
 var encoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// New mints a token and returns its plaintext and stored form.
 func New() (plaintext, name, hash string, err error) {
 	id, err := randomString(idLength)
 	if err != nil {
@@ -38,13 +34,11 @@ func New() (plaintext, name, hash string, err error) {
 	return plaintext, id, Hash(plaintext), nil
 }
 
-// Hash is the stored representation of a token.
 func Hash(plaintext string) string {
 	sum := sha256.Sum256([]byte(plaintext))
 	return hex.EncodeToString(sum[:])
 }
 
-// Name extracts the object name from a plaintext token.
 func Name(plaintext string) (string, error) {
 	id, secret, found := strings.Cut(plaintext, ".")
 	if !found || len(id) != idLength || len(secret) != secretLength {
@@ -60,7 +54,6 @@ func Name(plaintext string) (string, error) {
 	return id, nil
 }
 
-// Validate checks a presented token against its stored object.
 func Validate(stored *v1.BootstrapToken, plaintext string, usage v1.BootstrapTokenUsage, now time.Time) error {
 	if stored == nil {
 		return errors.New("bootstrap: token not found")

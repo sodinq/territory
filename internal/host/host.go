@@ -1,13 +1,3 @@
-// Package host supervises one extension process: it launches the entrypoint
-// from an installed package directory, hands it a Unix socket through the
-// environment, checks that the process is the extension its manifest declares
-// before trusting it, and restarts it with backoff when it exits.
-//
-// The extension socket is the main channel between host and extension. For
-// controller extensions the host also serves ControllerHostService (read,
-// list, watch inside the manifest's kinds) on a second socket named by
-// TERRITORY_EXTENSION_HOST_SOCKET. The extension never sees the control plane
-// or etcd, and its environment is built from scratch rather than inherited.
 package host
 
 import (
@@ -25,10 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-
 	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
@@ -36,10 +22,11 @@ import (
 	"github.com/sodinq/territory/internal/compat"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
-// The extension's whole environment. Nothing from the host's environment is
-// inherited: a runtime cannot leak agent credentials into a game server.
 const (
 	EnvID           = "TERRITORY_EXTENSION_ID"
 	EnvVersion      = "TERRITORY_EXTENSION_VERSION"
@@ -48,7 +35,6 @@ const (
 	EnvCapabilities = "TERRITORY_EXTENSION_CAPABILITIES"
 )
 
-// Status is one transition of the supervised process, handed to OnStatus.
 type Status struct {
 	Phase        v1.ExtensionPhase
 	Reason       string
@@ -60,35 +46,18 @@ type Status struct {
 }
 
 type Options struct {
-	// PackageDir is the installed version directory: it holds extension.hcl
-	// and the entrypoint file.
 	PackageDir string
 	Manifest   *extension.Manifest
-	// SocketDir is where the extension's Unix socket is placed. Defaults to
-	// <system temp>/territory-extensions.
-	SocketDir string
-	Logger    *zap.Logger
-	OnStatus  func(Status)
-	// Command overrides how the entrypoint is executed; tests use it to run
-	// the test binary as a fake extension instead of shipping one. Empty means
-	// the package entrypoint file.
-	Command []string
-	// Env appends variables to the extension environment; tests use it. A
-	// real extension gets only the TERRITORY_EXTENSION_* contract.
-	Env []string
-	// Controller runs the extension as a controller: it serves
-	// territory.controller.v1.ControllerService instead of the runtime
-	// service, and its handshake is checked the same way.
+	SocketDir  string
+	Logger     *zap.Logger
+	OnStatus   func(Status)
+	Command    []string
+	// A real extension gets only the TERRITORY_EXTENSION_* contract.
+	Env        []string
 	Controller bool
-	// Resources lets a controller host serve ControllerHostService (read,
-	// list, watch) to the extension; nil leaves the host socket absent.
-	Resources *resource.Client
-	// RunAs names an unprivileged user to run the extension as (Linux/Unix
-	// only). Empty keeps the current user. The host creates or resolves the
-	// user, gives it the package/socket directories, launches with that
-	// credential and restricts sockets to mode 0600.
-	RunAs string
-
+	Resources  *resource.Client
+	// RunAs names an unprivileged user to run the extension as (Linux/Unix only).
+	RunAs            string
 	HandshakeTimeout time.Duration
 	StopTimeout      time.Duration
 	RestartBaseDelay time.Duration
@@ -100,20 +69,16 @@ type Host struct {
 	log        *zap.Logger
 	socket     string
 	entrypoint string
-
 	mu         sync.Mutex
 	runtime    *Runtime
 	controller controllerv1.ControllerServiceClient
 	hostServer *grpc.Server
 	info       describeInfo
 	attempt    int32
-
 	hostSocket string
 	runAs      *runAsState
 }
 
-// describeInfo is the verified identity of the running process, whichever
-// service it serves.
 type describeInfo struct {
 	name         string
 	version      string
@@ -121,7 +86,6 @@ type describeInfo struct {
 	capabilities []string
 }
 
-// New validates the package and prepares a host. It does not start anything.
 func New(opts Options) (*Host, error) {
 	if opts.Manifest == nil {
 		return nil, errors.New("host: Manifest is required")
@@ -129,9 +93,6 @@ func New(opts Options) (*Host, error) {
 	if strings.TrimSpace(opts.PackageDir) == "" {
 		return nil, fmt.Errorf("host: extension %s: PackageDir is required", opts.Manifest.ID)
 	}
-	// Both the executable path and the child's working directory must be
-	// absolute: Windows resolves a relative executable against the child's
-	// directory, not the host's.
 	if absolute, err := filepath.Abs(opts.PackageDir); err == nil {
 		opts.PackageDir = absolute
 	}
@@ -176,8 +137,6 @@ func New(opts Options) (*Host, error) {
 	if opts.RestartMaxDelay <= 0 {
 		opts.RestartMaxDelay = 15 * time.Second
 	}
-	// The socket name is derived from the extension id and kept short: a
-	// Unix socket path is limited to about a hundred bytes on most systems.
 	sum := sha256.Sum256([]byte(opts.Manifest.ID))
 	short := hex.EncodeToString(sum[:4])
 	socket := filepath.Join(opts.SocketDir, "e-"+short+".sock")
@@ -196,14 +155,10 @@ func New(opts Options) (*Host, error) {
 	return h, nil
 }
 
-// SocketPath is the Unix socket the extension is told to listen on.
 func (h *Host) SocketPath() string { return h.socket }
 
-// ManifestID is the extension's manifest id.
 func (h *Host) ManifestID() string { return h.opts.Manifest.ID }
 
-// Runtime returns the runtime client of the current process, once it has
-// passed its handshake.
 func (h *Host) Runtime() (agentruntime.Runtime, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -213,8 +168,6 @@ func (h *Host) Runtime() (agentruntime.Runtime, bool) {
 	return h.runtime, true
 }
 
-// Controller returns the controller client of the current process, once it has
-// passed its handshake.
 func (h *Host) Controller() (controllerv1.ControllerServiceClient, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -224,10 +177,6 @@ func (h *Host) Controller() (controllerv1.ControllerServiceClient, bool) {
 	return h.controller, true
 }
 
-// Run supervises the extension until ctx is cancelled: it starts the process,
-// completes the handshake, reports Running, and restarts the process with
-// backoff whenever it exits or fails to become ready. A clean stop returns
-// nil.
 func (h *Host) Run(ctx context.Context) error {
 	if err := h.startHostServer(); err != nil {
 		return err
@@ -280,7 +229,6 @@ func (h *Host) backoff(attempt int32) time.Duration {
 	return min(delay, h.opts.RestartMaxDelay)
 }
 
-// runOnce runs one process from start to exit and returns why it stopped.
 func (h *Host) runOnce(ctx context.Context) error {
 	_ = os.Remove(h.socket)
 	command := h.opts.Command
@@ -301,7 +249,6 @@ func (h *Host) runOnce(ctx context.Context) error {
 		waiter.err = cmd.Wait()
 		close(waiter.done)
 	}()
-
 	conn, info, err := h.handshake(ctx, waiter)
 	if err != nil {
 		terminateProcess(cmd)
@@ -333,7 +280,6 @@ func (h *Host) runOnce(ctx context.Context) error {
 		Version:      info.version,
 		Capabilities: slices.Clone(info.capabilities),
 	})
-
 	select {
 	case <-ctx.Done():
 		terminateProcess(cmd)
@@ -358,8 +304,6 @@ func (h *Host) runOnce(ctx context.Context) error {
 	}
 }
 
-// processWait signalises the process exit without consuming it, so the
-// handshake, the running loop and the error path can all observe it.
 type processWait struct {
 	done chan struct{}
 	err  error
@@ -389,8 +333,6 @@ func (h *Host) environment() []string {
 	return env
 }
 
-// startHostServer serves ControllerHostService on the host socket when a
-// controller host has resources to answer reads from.
 func (h *Host) startHostServer() error {
 	if h.hostSocket == "" {
 		return nil
@@ -435,10 +377,6 @@ func (h *Host) stopHostServer() {
 	_ = os.Remove(h.hostSocket)
 }
 
-// handshake waits for the extension to serve its socket and calls Describe,
-// refusing a process that is not the extension the manifest declares. When
-// the Host is in Controller mode the controller service is asked instead of
-// the runtime service.
 func (h *Host) handshake(ctx context.Context, waiter *processWait) (*grpc.ClientConn, describeInfo, error) {
 	deadline := time.Now().Add(h.opts.HandshakeTimeout)
 	conn, err := grpc.NewClient("passthrough:///territory-extension",
@@ -529,9 +467,6 @@ func (h *Host) describe(ctx context.Context, runtimeClient runtimev1.RuntimeServ
 	}, nil
 }
 
-// verify compares what the process says it is with what the manifest says it
-// must be. A capability the binary reports but the manifest does not declare
-// would be a grant the operator never reviewed, so it is refused.
 func (h *Host) verify(describe describeInfo) error {
 	manifest := h.opts.Manifest
 	if describe.name != manifest.ID {

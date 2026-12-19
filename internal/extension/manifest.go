@@ -1,5 +1,3 @@
-// Package extension parses and validates extension.hcl: identity, platform,
-// capabilities it provides, capabilities it needs.
 package extension
 
 import (
@@ -9,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
-
 	"github.com/sodinq/territory/api/v1"
 )
 

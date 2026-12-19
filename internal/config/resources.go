@@ -11,30 +11,20 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/sodinq/territory/api/v1"
 	"github.com/zclconf/go-cty/cty"
 	"github.com/zclconf/go-cty/cty/function"
 	"github.com/zclconf/go-cty/cty/function/stdlib"
 	ctyjson "github.com/zclconf/go-cty/cty/json"
-
-	"github.com/sodinq/territory/api/v1"
 )
 
-// Resource is one manifest block from an HCL file. Built-in manifests
-// (workload, resourcedefinition) are decoded into their API objects; any
-// other block is a kind the cluster defines, keyed by its block type, whose
-// spec is the block's attributes.
 type Resource struct {
-	// BlockType is the HCL block type as written.
-	BlockType string
-	// APIVersion and Kind are the object's type; empty for a block whose
-	// kind must be resolved against the cluster's discovery.
+	BlockType  string
 	APIVersion string
 	Kind       string
 	Name       string
-	// Document is the complete JSON object when Kind is set.
-	Document json.RawMessage
-	// Spec is the JSON spec when Kind is empty.
-	Spec json.RawMessage
+	Document   json.RawMessage
+	Spec       json.RawMessage
 }
 
 func LoadResources(path string) ([]Resource, error) {
@@ -45,9 +35,6 @@ func LoadResources(path string) ([]Resource, error) {
 	return DecodeResources(path, src)
 }
 
-// DecodeResources reads every block of an HCL manifest file. File-level
-// `jsonencode` is available to expressions so a schema can be written as HCL
-// or as a JSON string.
 func DecodeResources(filename string, src []byte) ([]Resource, error) {
 	body, err := parseHCL(filename, src)
 	if err != nil {
@@ -234,8 +221,6 @@ func stringListValue(value cty.Value) ([]string, error) {
 	return out, nil
 }
 
-// schemaValue accepts the schema as an HCL object or as a string holding
-// JSON, whichever is easier to read for the schema at hand.
 func schemaValue(value cty.Value) (json.RawMessage, error) {
 	if value.IsNull() {
 		return nil, nil
@@ -254,8 +239,6 @@ func schemaValue(value cty.Value) (json.RawMessage, error) {
 	return json.RawMessage(raw), nil
 }
 
-// objectFromBody turns a block body into a JSON object: attributes become
-// fields, nested blocks become arrays of objects under the block's type.
 func objectFromBody(filename string, body *hclsyntax.Body, eval *hcl.EvalContext) (json.RawMessage, error) {
 	fields := map[string]json.RawMessage{}
 	for _, attrName := range slices.Sorted(maps.Keys(body.Attributes)) {

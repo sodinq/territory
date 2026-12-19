@@ -14,17 +14,11 @@ import (
 	"github.com/sodinq/territory/internal/extension"
 )
 
-// Installed is one extension package found on disk.
 type Installed struct {
 	Dir      string
 	Manifest *extension.Manifest
 }
 
-// Discover finds installed packages under dir, laid out as
-// <dir>/<id>/<version>/extension.hcl. A missing directory yields no packages.
-// A package whose manifest does not parse or whose name/version does not match
-// its directory is an error: a node that silently skips a broken extension is
-// worse than one that says so.
 func Discover(dir string) ([]Installed, error) {
 	ids, err := os.ReadDir(dir)
 	if err != nil {
@@ -70,8 +64,6 @@ func Discover(dir string) ([]Installed, error) {
 	return found, nil
 }
 
-// Latest keeps the highest version of each extension id. Versions compare
-// numerically on dot-separated parts, so 0.10.0 beats 0.9.0.
 func Latest(installed []Installed) []Installed {
 	best := make(map[string]Installed, len(installed))
 	for _, pkg := range installed {

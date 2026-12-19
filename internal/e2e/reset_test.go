@@ -61,14 +61,12 @@ func TestResetNodeThroughTrctl(t *testing.T) {
 	resources, server := resetFixture(t)
 	ctx := t.Context()
 	dir := t.TempDir()
-
 	createResetNode(t, resources, "node-01")
 	createResetNode(t, resources, "node-02")
 	createResetAllocation(t, resources, "alpha-0", "node-01", v1.AllocationPhaseRunning)
 	createResetAllocation(t, resources, "alpha-2", "node-01", v1.AllocationPhasePreparing)
 	createResetAllocation(t, resources, "alpha-1", "node-01", v1.AllocationPhaseSucceeded)
 	createResetAllocation(t, resources, "beta-0", "node-02", v1.AllocationPhaseRunning)
-
 	// Active allocations block a reset without --force, and stay put.
 	_, err := runCLI(t, server, dir, "reset", "node", "node-01")
 	if err == nil {
@@ -85,9 +83,6 @@ func TestResetNodeThroughTrctl(t *testing.T) {
 	if _, err := resources.Get(ctx, v1.KindAllocation, "alpha-0"); err != nil {
 		t.Errorf("allocation disappeared on a refused reset: %v", err)
 	}
-
-	// --force deletes the node's allocations, the node and its lease; other
-	// nodes are untouched.
 	out, err := runCLI(t, server, dir, "reset", "node", "node-01", "--force")
 	if err != nil {
 		t.Fatalf("reset --force: %v\n%s", err, out)
@@ -115,7 +110,6 @@ func TestResetNodeThroughTrctl(t *testing.T) {
 	if _, err := resources.Get(ctx, v1.KindAllocation, "beta-0"); err != nil {
 		t.Errorf("beta-0 on node-02 was touched: %v", err)
 	}
-
 	// A node with only finished allocations resets without --force.
 	createResetNode(t, resources, "node-03")
 	createResetAllocation(t, resources, "done-0", "node-03", v1.AllocationPhaseFailed)
@@ -126,8 +120,6 @@ func TestResetNodeThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, `reset node "node-03": deleted 1 allocation(s)`) {
 		t.Errorf("reset output = %q", out)
 	}
-
-	// Resetting a node that is not registered is a clear error.
 	_, err = runCLI(t, server, dir, "reset", "node", "ghost")
 	if err == nil || !strings.Contains(err.Error(), `node "ghost" not found`) {
 		t.Errorf("reset of an unknown node error = %v", err)

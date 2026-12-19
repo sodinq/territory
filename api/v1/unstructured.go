@@ -6,10 +6,6 @@ import (
 	"fmt"
 )
 
-// Unstructured is the object of a kind defined at runtime by a
-// ResourceDefinition. The envelope is the API's; the spec is whatever the
-// definition's schema allows, kept as the bytes the user sent so unknown
-// fields survive a round trip.
 type Unstructured struct {
 	TypeMeta   `json:",inline"`
 	ObjectMeta `json:"metadata"`

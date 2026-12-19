@@ -5,9 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/internal/backup"
+	"github.com/spf13/cobra"
 )
 
 func newBackupCommand(opts *Options) *cobra.Command {
@@ -37,8 +36,6 @@ extensions after restoring onto a new control plane.`,
 			if err != nil {
 				return fmt.Errorf("server sent an unreadable backup: %w", err)
 			}
-			// Write next to the target and rename, so an interrupted backup
-			// never leaves a half-written file under the final name.
 			temporary := file + ".tmp"
 			if err := os.WriteFile(temporary, document, 0o600); err != nil {
 				return fmt.Errorf("write backup: %w", err)

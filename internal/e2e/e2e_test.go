@@ -1,5 +1,3 @@
-// Package e2e drives the whole control loop: API server, controllers,
-// scheduler, agent session over mTLS and a supervised child process.
 package e2e
 
 import (
@@ -14,10 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/agent"
@@ -28,13 +22,14 @@ import (
 	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/session"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
 
-// helperModeEnv tells the test binary to act as a Minecraft server.
 const helperModeEnv = "TERRITORY_E2E_HELPER"
 
-// TestHelperServer is the child process: it prints one line, then lingers
-// until it is stopped.
+// TestHelperServer is the child process: it prints one line, then lingers until it is stopped.
 func TestHelperServer(t *testing.T) {
 	if os.Getenv(helperModeEnv) == "" {
 		return
@@ -45,7 +40,6 @@ func TestHelperServer(t *testing.T) {
 	}
 }
 
-// fakeRuntime launches the test binary as the server process.
 type fakeRuntime struct{}
 
 func (fakeRuntime) Name() string    { return "test.runtime" }
@@ -68,17 +62,13 @@ type cluster struct {
 	logs      *session.LogStore
 }
 
-// startCluster brings up the control plane in-process: controllers, scheduler
-// and the agent gRPC service over TLS.
 func startCluster(t *testing.T) *cluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
 	resources := resource.NewClient(store)
-
 	ca, err := pki.NewCA("e2e")
 	if err != nil {
 		t.Fatalf("NewCA: %v", err)
@@ -87,7 +77,6 @@ func startCluster(t *testing.T) *cluster {
 	if err := ca.SaveFiles(pkiDir); err != nil {
 		t.Fatalf("SaveFiles: %v", err)
 	}
-
 	placement := scheduler.New(scheduler.Options{Resources: resources})
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: zap.NewNop()})
 	if err != nil {
@@ -101,7 +90,6 @@ func startCluster(t *testing.T) *cluster {
 		t.Fatalf("Register: %v", err)
 	}
 	go func() { _ = manager.Run(ctx) }()
-
 	service, err := session.New(session.Options{
 		Resources:         resources,
 		Logger:            zap.NewNop(),
@@ -136,8 +124,6 @@ func startCluster(t *testing.T) *cluster {
 	}
 	go func() { _ = grpcServer.Serve(listener) }()
 	t.Cleanup(grpcServer.Stop)
-
-	// The node identity is what `trctl join` would issue.
 	nodeCert, err := ca.Issue(pki.IssueOptions{
 		CommonName:    "system:node:node-01",
 		Organizations: []string{"system:nodes"},
@@ -152,7 +138,6 @@ func startCluster(t *testing.T) *cluster {
 	if err := os.WriteFile(filepath.Join(pkiDir, "agent.key"), nodeCert.KeyPEM, 0o600); err != nil {
 		t.Fatalf("write agent key: %v", err)
 	}
-
 	registry := runtime.NewRegistry()
 	if err := registry.Register(fakeRuntime{}); err != nil {
 		t.Fatalf("Register runtime: %v", err)
@@ -174,11 +159,9 @@ func startCluster(t *testing.T) *cluster {
 		t.Fatalf("agent.New: %v", err)
 	}
 	go func() { _ = nodeAgent.Run(ctx) }()
-
 	return &cluster{resources: resources, logs: service.Logs()}
 }
 
-// workload builds a one-replica workload on the fake runtime.
 func (c *cluster) workload(t *testing.T) *v1.Workload {
 	t.Helper()
 	workload := &v1.Workload{}
@@ -228,7 +211,6 @@ func (c *cluster) workloadStatus(t *testing.T) v1.WorkloadStatus {
 func TestApplyRunRestartDelete(t *testing.T) {
 	c := startCluster(t)
 	c.workload(t)
-
 	waitFor(t, "the node to register", func() bool {
 		snapshot, err := c.resources.Get(t.Context(), v1.KindNode, "node-01")
 		return err == nil && snapshot.Object.(*v1.Node).Status.Phase == v1.NodePhaseReady
@@ -241,7 +223,6 @@ func TestApplyRunRestartDelete(t *testing.T) {
 		status := c.workloadStatus(t)
 		return status.Phase == v1.WorkloadPhaseRunning && status.ReadyReplicas == 1
 	})
-
 	first := c.allocation(t, "survival-0")
 	if first.Status.RestartCount != 0 {
 		t.Fatalf("restart count before any crash = %d", first.Status.RestartCount)
@@ -250,7 +231,6 @@ func TestApplyRunRestartDelete(t *testing.T) {
 	waitFor(t, "the server output to reach the control plane", func() bool {
 		return strings.Contains(string(c.logs.Tail("survival-0", 50)), "helper server started")
 	})
-
 	// Kill the server the way a crash would; the supervisor must bring it back.
 	process, err := os.FindProcess(int(first.Status.PID))
 	if err != nil {
@@ -267,8 +247,6 @@ func TestApplyRunRestartDelete(t *testing.T) {
 	})
 	t.Logf("restarted: restartCount=%d pid=%d", c.allocation(t, "survival-0").Status.RestartCount, c.allocation(t, "survival-0").Status.PID)
 	restarted := c.allocation(t, "survival-0").Status.PID
-
-	// Delete the workload: the finalizer removes the allocation and stops the process.
 	if err := c.resources.Delete(t.Context(), v1.KindWorkload, "survival", 0); err != nil {
 		t.Fatalf("delete workload: %v", err)
 	}

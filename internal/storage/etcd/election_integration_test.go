@@ -25,7 +25,6 @@ func TestIntegrationElectionHandsLeadershipOver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewElector B: %v", err)
 	}
-
 	type lead struct {
 		release func()
 		lost    <-chan struct{}
@@ -46,7 +45,6 @@ func TestIntegrationElectionHandsLeadershipOver(t *testing.T) {
 	}
 	go campaign(electorA, leadA)
 	go campaign(electorB, leadB)
-
 	var first lead
 	var otherCh chan lead
 	select {
@@ -59,7 +57,6 @@ func TestIntegrationElectionHandsLeadershipOver(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("nobody became leader")
 	}
-
 	// Only one replica leads at a time.
 	select {
 	case <-otherCh:
@@ -68,8 +65,6 @@ func TestIntegrationElectionHandsLeadershipOver(t *testing.T) {
 		t.Fatalf("Acquire (follower): %v", err)
 	case <-time.After(400 * time.Millisecond):
 	}
-
-	// Resigning hands leadership to the waiting replica.
 	first.release()
 	var second lead
 	select {
@@ -83,8 +78,6 @@ func TestIntegrationElectionHandsLeadershipOver(t *testing.T) {
 		t.Error("new leader has no lost channel")
 	}
 	second.release()
-
-	// A cancelled campaign context does not leave a leader behind.
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, _, err := electorA.Acquire(cancelled); !errors.Is(err, context.Canceled) {

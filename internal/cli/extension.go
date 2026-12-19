@@ -9,10 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/internal/client"
 	"github.com/sodinq/territory/internal/extension"
+	"github.com/spf13/cobra"
 )
 
 func newExtensionCommand(opts *Options) *cobra.Command {
@@ -60,7 +59,6 @@ older version can be installed again to roll back.`,
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
-
 			current, err := api.Get(ctx, "extensions", id)
 			installed := err == nil
 			switch {
@@ -82,7 +80,6 @@ older version can be installed again to roll back.`,
 			default:
 				return err
 			}
-
 			_, status, err := api.InstallExtension(ctx, id, manifestSrc, files)
 			if err != nil {
 				return err
@@ -162,9 +159,7 @@ func newExtensionUninstallCommand(opts *Options) *cobra.Command {
 	}
 }
 
-// readPackage collects a local package directory into the parts an install
-// upload carries: the manifest bytes and every other file. It checks what the
-// server would refuse anyway, so a typo does not travel.
+// It checks what the server would refuse anyway, so a typo does not travel.
 func readPackage(dir, id string) (*extension.Manifest, []byte, []client.PackageFile, error) {
 	manifestSrc, err := os.ReadFile(filepath.Join(dir, extension.ManifestFileName))
 	if err != nil {

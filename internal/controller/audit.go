@@ -5,16 +5,12 @@ import (
 	"errors"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// AuditPruner deletes AuditRecords older than the cluster's retention window.
-// It runs on each new audit record so the trail stays bounded without a
-// separate timer; Retention <= 0 disables pruning.
 type AuditPruner struct {
 	Resources *resource.Client
 	Retention time.Duration

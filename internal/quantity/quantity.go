@@ -1,6 +1,3 @@
-// Package quantity parses the short resource quantities used in manifests
-// ("4", "1500m", "8Gi") into integers, at the edge where a bad value can still
-// be reported against a field path.
 package quantity
 
 import (

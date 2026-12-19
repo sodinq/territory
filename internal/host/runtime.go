@@ -14,9 +14,6 @@ import (
 	"github.com/sodinq/territory/internal/extension"
 )
 
-// Runtime adapts a running extension's gRPC service to the agent's runtime
-// contract, so the supervisor launches extension-provided runtimes the same
-// way it launches the compiled-in ones.
 type Runtime struct {
 	manifest *extension.Manifest
 	describe *runtimev1.DescribeResponse
@@ -41,10 +38,6 @@ func (r *Runtime) grants(capability string) bool {
 	return extension.Grants(r.manifest.Requires, capability)
 }
 
-// Prepare hands the extension the replica's directories and checks that what
-// comes back stays inside them. An extension only ever sees the directories it
-// was granted: without filesystem.artifact-cache the node-wide caches are not
-// even named.
 func (r *Runtime) Prepare(ctx context.Context, req agentruntime.PrepareRequest) (*agentruntime.LaunchSpec, error) {
 	if req.Allocation == nil {
 		return nil, fmt.Errorf("runtime %s: prepare called without an allocation", r.Name())
@@ -141,8 +134,6 @@ func (r *Runtime) Cleanup(ctx context.Context, req agentruntime.CleanupRequest) 
 	return nil
 }
 
-// checkInside refuses a path the extension made up: everything it returns must
-// be absolute and lie under one of the directories the host handed over.
 func checkInside(what, path string, roots []string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("%s %q must be an absolute path", what, path)

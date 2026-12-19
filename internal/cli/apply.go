@@ -57,8 +57,6 @@ func applyFile(ctx context.Context, api *client.Client, out io.Writer, filename 
 	}
 }
 
-// dynamicDocument wraps a block for a kind the cluster defines into the
-// object the API takes: block attributes are the spec.
 func dynamicDocument(ctx context.Context, api *client.Client, resource config.Resource) (json.RawMessage, error) {
 	kind, err := resolveKind(ctx, api, resource.BlockType)
 	if err != nil {
@@ -88,16 +86,12 @@ func applyDocument(ctx context.Context, api *client.Client, out io.Writer, docum
 	if header.APIVersion != "" && header.APIVersion != kind.GroupVersion() {
 		return fmt.Errorf("apiVersion %q is not served for %s (want %s)", header.APIVersion, kind.Kind, kind.GroupVersion())
 	}
-
 	existing, err := api.Get(ctx, kind.Plural, header.Metadata.Name)
 	verb := "created"
 	switch {
 	case err == nil:
 		verb = "configured"
 		if header.Metadata.ResourceVersion == 0 {
-			// Adopt the stored revision so the update is an explicit
-			// take-over, and still fails if the object changes between this
-			// read and the write.
 			existingMeta, err := decodeMeta(existing)
 			if err != nil {
 				return err

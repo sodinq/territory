@@ -74,7 +74,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 	v2 := writePackage(t, filepath.Join(dir, "v2"), extensionManifestHCL("minecraft.test", "0.2.0", "test-ext"), map[string]string{
 		"test-ext": "#!/bin/sh\necho v2\n",
 	})
-
 	out, err := runCLI(t, server, dir, "extension", "install", "minecraft.test", "--source", v1)
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
@@ -85,7 +84,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 	if _, err := os.Stat(store.VersionDir("minecraft.test", "0.1.0")); err != nil {
 		t.Errorf("package not installed on the control plane: %v", err)
 	}
-
 	out, err = runCLI(t, server, dir, "extension", "list")
 	if err != nil {
 		t.Fatalf("list: %v\n%s", err, out)
@@ -95,8 +93,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 			t.Errorf("list output lacks %q:\n%s", want, out)
 		}
 	}
-
-	// Re-installing the same version is accepted and changes nothing.
 	out, err = runCLI(t, server, dir, "extension", "install", "minecraft.test", "--source", v1)
 	if err != nil {
 		t.Fatalf("re-install: %v\n%s", err, out)
@@ -104,7 +100,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "extension/minecraft.test configured (0.1.0)") {
 		t.Errorf("re-install output = %q", out)
 	}
-
 	out, err = runCLI(t, server, dir, "extension", "upgrade", "minecraft.test", "--source", v2)
 	if err != nil {
 		t.Fatalf("upgrade: %v\n%s", err, out)
@@ -121,14 +116,10 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 			t.Errorf("extension json lacks %s:\n%s", want, out)
 		}
 	}
-
-	// Upgrading to the version already installed is refused as a usage error.
 	_, err = runCLI(t, server, dir, "extension", "upgrade", "minecraft.test", "--source", v2)
 	if err == nil || !strings.Contains(err.Error(), "already at version 0.2.0") {
 		t.Errorf("upgrade to same version error = %v", err)
 	}
-
-	// Uninstall is refused while a workload uses the extension.
 	workload := writeManifest(t, dir, "workload.json", `{
   "apiVersion": "io.github.sodinq.territory/v1",
   "kind": "Workload",
@@ -149,7 +140,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 	if out, err := runCLI(t, server, dir, "delete", "workload", "survival"); err != nil {
 		t.Fatalf("delete workload: %v\n%s", err, out)
 	}
-
 	out, err = runCLI(t, server, dir, "extension", "uninstall", "minecraft.test")
 	if err != nil {
 		t.Fatalf("uninstall: %v\n%s", err, out)
@@ -173,7 +163,6 @@ func TestExtensionLifecycleThroughTrctl(t *testing.T) {
 func TestExtensionInstallRejectsBadPackages(t *testing.T) {
 	server, _ := extensionControlPlane(t)
 	dir := t.TempDir()
-
 	missingManifest := filepath.Join(dir, "no-manifest")
 	if err := os.MkdirAll(missingManifest, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -190,7 +179,6 @@ func TestExtensionInstallRejectsBadPackages(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(withSubdir, "schemas"), 0o755); err != nil {
 		t.Fatalf("mkdir subdir: %v", err)
 	}
-
 	tests := []struct {
 		name   string
 		id     string

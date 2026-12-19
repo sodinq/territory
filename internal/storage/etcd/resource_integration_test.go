@@ -16,7 +16,6 @@ func TestIntegrationWatchRelistsAfterCompaction(t *testing.T) {
 	ctx := t.Context()
 	resources := resource.NewClient(store)
 	name := fmt.Sprintf("compact-resume-%d", time.Now().UnixNano())
-
 	workload := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	workload.ObjectMeta.Name = name
 	workload.Spec.Runtime = "minecraft.paper"
@@ -45,9 +44,6 @@ func TestIntegrationWatchRelistsAfterCompaction(t *testing.T) {
 	if err := store.Compact(ctx, latest); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
-
-	// A watcher resumed from the compacted history closes instead of hanging;
-	// the documented recovery is to re-list and watch from the newest revision.
 	events, stop, err := resources.Watch(ctx, v1.KindWorkload, resource.WatchOptions{AfterRevision: oldRevision})
 	if err != nil {
 		t.Fatalf("Watch from old revision: %v", err)
@@ -66,7 +62,6 @@ func TestIntegrationWatchRelistsAfterCompaction(t *testing.T) {
 		}
 	}
 	stop()
-
 	snapshots, err := resources.List(ctx, v1.KindWorkload, resource.ListOptions{})
 	if err != nil {
 		t.Fatalf("re-list: %v", err)

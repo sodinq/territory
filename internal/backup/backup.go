@@ -1,8 +1,3 @@
-// Package backup defines the portable backup document: every record under
-// /territory as JSON, with a format version so a restore can refuse what it
-// does not understand. Extension package directories live on disk and are not
-// part of a backup; re-install extensions after restoring onto a new control
-// plane.
 package backup
 
 import (
@@ -14,7 +9,6 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// FormatVersion is the document version this build writes and accepts.
 const FormatVersion = 1
 
 type Document struct {
@@ -25,14 +19,10 @@ type Document struct {
 }
 
 type Record struct {
-	Key string `json:"key"`
-	// Data is the stored JSON document, embedded as JSON rather than base64 so
-	// the backup stays readable.
+	Key  string          `json:"key"`
 	Data json.RawMessage `json:"data"`
 }
 
-// New builds a document from store records, refusing a record whose data is
-// not JSON (restore could never write it back through this format).
 func New(records []storage.Record, now time.Time) (*Document, error) {
 	document := &Document{
 		FormatVersion: FormatVersion,
@@ -52,7 +42,6 @@ func New(records []storage.Record, now time.Time) (*Document, error) {
 	return document, nil
 }
 
-// Parse decodes and validates a backup document.
 func Parse(data []byte) (*Document, error) {
 	var document Document
 	if err := json.Unmarshal(data, &document); err != nil {
@@ -64,7 +53,6 @@ func Parse(data []byte) (*Document, error) {
 	return &document, nil
 }
 
-// Marshal encodes the document indented, so an operator can read a backup.
 func (d *Document) Marshal() ([]byte, error) {
 	payload, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
@@ -73,7 +61,6 @@ func (d *Document) Marshal() ([]byte, error) {
 	return append(payload, '\n'), nil
 }
 
-// Validate checks the document a restore is about to apply.
 func (d *Document) Validate() error {
 	if d.FormatVersion != FormatVersion {
 		return fmt.Errorf("backup: format version %d is not supported by this build (want %d)", d.FormatVersion, FormatVersion)

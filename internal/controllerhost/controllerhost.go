@@ -1,6 +1,3 @@
-// Package controllerhost serves a reconcile function as a controller
-// extension: it is the extension side of territory.controller.v1, the mirror
-// image of the control plane's controller loop.
 package controllerhost
 
 import (
@@ -13,66 +10,53 @@ import (
 	"slices"
 	"time"
 
+	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
+	"github.com/sodinq/territory/internal/extension"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-
-	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
-	"github.com/sodinq/territory/internal/extension"
 )
 
-// EnvSocket is the socket variable the host sets; kept in step with
-// host.EnvSocket without importing the host package.
 const EnvSocket = "TERRITORY_EXTENSION_SOCKET"
 
-// The write operations a reconciler may answer with.
 const (
 	OperationApply        = "APPLY"
 	OperationUpdateStatus = "UPDATE_STATUS"
 	OperationDelete       = "DELETE"
 )
 
-// Object is one change the extension is asked to reconcile.
 type Object struct {
 	Kind       string
 	Name       string
 	Generation int64
-	// Raw is the complete object as JSON; nil when Deleted is true.
-	Raw     json.RawMessage
-	Deleted bool
+	Raw        json.RawMessage
+	Deleted    bool
 }
 
-// Write is one change the extension wants the host to perform.
 type Write struct {
 	Operation string
 	Object    json.RawMessage
 }
 
-// Result is the reconciler's answer.
 type Result struct {
 	Writes  []Write
 	Message string
 	Requeue bool
 }
 
-// Reconciler answers one object change.
 type Reconciler func(ctx context.Context, object Object) (Result, error)
 
 type Options struct {
-	// Socket is the Unix socket to listen on. Empty uses $TERRITORY_EXTENSION_SOCKET.
 	Socket string
 }
 
-// Identity is what Describe reports to the host; it must match the installed
-// manifest.
+// Identity is what Describe reports to the host; it must match the installed manifest.
 type Identity struct {
 	Name         string
 	Version      string
 	Capabilities []string
 }
 
-// Serve listens on the extension socket and answers ControllerService until
-// ctx is cancelled, then removes the socket.
 func Serve(ctx context.Context, identity Identity, reconcile Reconciler, opts Options) error {
 	if reconcile == nil {
 		return errors.New("controllerhost: a reconciler is required")
@@ -99,7 +83,6 @@ func Serve(ctx context.Context, identity Identity, reconcile Reconciler, opts Op
 	})
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.Serve(listener) }()
-
 	select {
 	case <-ctx.Done():
 		stopped := make(chan struct{})

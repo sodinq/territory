@@ -12,7 +12,6 @@ workload "survival" {
   server {
     version = "1.21.11"
     port    = 25565
-    # Starting a server requires accepting the Minecraft EULA.
     eula    = true
     motd    = "territory survival"
 
@@ -23,7 +22,6 @@ workload "survival" {
     }
   }
 
-  # What one replica asks of its node.
   resources {
     cpu    = "4"
     memory = "8Gi"
@@ -37,7 +35,7 @@ workload "survival" {
 
   restart {
     policy              = "Always"
-    max_attempts        = 0 # 0 = retry forever
+    max_attempts        = 0 
     backoff_seconds     = 5
     max_backoff_seconds = 300
   }

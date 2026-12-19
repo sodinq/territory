@@ -11,13 +11,11 @@ import (
 func TestListPagination(t *testing.T) {
 	server, client := testServer(t)
 	handler := server.Handler()
-
 	for _, name := range []string{"a", "b", "c", "d", "e"} {
 		if _, err := client.Create(t.Context(), workloadFor(name)); err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}
 	}
-
 	var collected []string
 	path := apiPrefix + "/workloads?limit=2"
 	pages := 0
@@ -84,7 +82,6 @@ func TestListPaginationSkipsDeletedItems(t *testing.T) {
 			t.Fatalf("create %s: %v", name, err)
 		}
 	}
-
 	first := do(t, handler, http.MethodGet, apiPrefix+"/workloads?limit=1", nil)
 	var response struct {
 		Metadata struct {
@@ -97,9 +94,6 @@ func TestListPaginationSkipsDeletedItems(t *testing.T) {
 	if response.Metadata.Continue == "" {
 		t.Fatal("no continue token")
 	}
-
-	// The item the token points at is deleted before the next page: resuming
-	// must not choke, and the remaining rows still come back in order.
 	if err := client.Delete(t.Context(), v1.KindWorkload, "b", 0); err != nil {
 		t.Fatalf("delete b: %v", err)
 	}
@@ -113,7 +107,6 @@ func TestListPaginationSkipsDeletedItems(t *testing.T) {
 	}
 }
 
-// workloadFor builds a minimal valid workload for list tests.
 func workloadFor(name string) *v1.Workload {
 	workload := &v1.Workload{}
 	workload.TypeMeta = v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}

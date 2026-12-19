@@ -1,6 +1,3 @@
-// Package proxygroup is the example controller extension's logic: a
-// ProxyGroup becomes one Workload per member server plus a Velocity proxy
-// Workload in front of them, and deleting the group removes all of them.
 package proxygroup
 
 import (
@@ -14,28 +11,18 @@ import (
 )
 
 const (
-	// ServerVersion is the Paper version member servers run.
-	ServerVersion = "1.21.11"
-	// VelocityVersion is the Velocity version the proxy runs.
-	VelocityVersion = "4.4.1"
-	// DefaultProxyPort is where the proxy listens unless the group names a
-	// port; member servers take the following ports in member order.
-	DefaultProxyPort = 25565
-	// VelocityExtension is both the proxy runtime id and the extension config
-	// key the backend list travels in.
-	VelocityExtension = "minecraft.velocity"
-	// VelocityExtensionVersion matches the example extension manifest.
+	ServerVersion            = "1.21.11"
+	VelocityVersion          = "4.4.1"
+	DefaultProxyPort         = 25565
+	VelocityExtension        = "minecraft.velocity"
 	VelocityExtensionVersion = "0.1.0"
-
-	proxyPrefix = "proxy-"
+	proxyPrefix              = "proxy-"
 )
 
-// ProxyWorkloadName is the Workload that runs the Velocity proxy.
 func ProxyWorkloadName(groupName string) string {
 	return proxyPrefix + groupName
 }
 
-// MemberWorkloadName is the Workload that runs one member server.
 func MemberWorkloadName(groupName, member string) string {
 	return groupName + "-" + member
 }
@@ -45,13 +32,6 @@ type groupSpec struct {
 	Port    int32    `json:"port"`
 }
 
-// Reconcile handles one ProxyGroup change: members become member server
-// Workloads (ports base+1…), the proxy becomes a Velocity Workload listening
-// on the base port with the members as its backends, and a deleted group
-// removes all of them.
-//
-// Backend addresses use 127.0.0.1 because the proxy reaches its members on
-// the same host in this example; cross-node addressing is not part of 0.3.
 func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.Result, error) {
 	if object.Kind != "ProxyGroup" {
 		return controllerhost.Result{Message: "ignored " + object.Kind}, nil
@@ -62,7 +42,6 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 	if object.Deleted {
 		return deleteGroup(object), nil
 	}
-
 	var group struct {
 		Spec groupSpec `json:"spec"`
 	}
@@ -100,7 +79,6 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 			Message: fmt.Sprintf("ProxyGroup %s: port %d leaves no room for %d member ports", object.Name, port, len(members)),
 		}, nil
 	}
-
 	writes := make([]controllerhost.Write, 0, len(members)+1)
 	backends := make(map[string]any, len(members))
 	try := make([]any, 0, len(members))
@@ -124,7 +102,6 @@ func Reconcile(_ context.Context, object controllerhost.Object) (controllerhost.
 		backends[member] = fmt.Sprintf("127.0.0.1:%d", memberPort)
 		try = append(try, member)
 	}
-
 	proxy := buildWorkload(ProxyWorkloadName(object.Name), object.Name)
 	proxy.Spec.Runtime = VelocityExtension
 	proxy.Spec.Replicas = 1
@@ -171,8 +148,7 @@ func deleteGroup(object controllerhost.Object) controllerhost.Result {
 	var group struct {
 		Spec groupSpec `json:"spec"`
 	}
-	// Deletions carry the last observed object, so the member workloads can be
-	// named. Without it only the proxy is removed.
+	// Deletions carry the last observed object, so the member workloads can be named.
 	if len(object.Raw) > 0 && json.Unmarshal(object.Raw, &group) == nil {
 		for _, raw := range group.Spec.Members {
 			member := strings.TrimSpace(raw)

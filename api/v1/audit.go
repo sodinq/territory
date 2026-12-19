@@ -1,8 +1,5 @@
 package v1
 
-// AuditRecord is one append-only record of a mutating operation: an API
-// request or an agent-driven allocation change. Records live under
-// /territory/audit/ and are pruned by retention; nothing reconciles from them.
 type AuditRecord struct {
 	TypeMeta   `json:",inline"`
 	ObjectMeta `json:"metadata"`

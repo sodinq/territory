@@ -17,7 +17,6 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// joinRequest is what a node sends to redeem a bootstrap token.
 type joinRequest struct {
 	Token    string            `json:"token"`
 	NodeName string            `json:"nodeName"`
@@ -26,7 +25,6 @@ type joinRequest struct {
 	Zone     string            `json:"zone,omitempty"`
 }
 
-// joinResponse is the credential a node keeps.
 type joinResponse struct {
 	NodeName    string `json:"nodeName"`
 	CACert      string `json:"caCert"`
@@ -34,10 +32,6 @@ type joinResponse struct {
 	Key         string `json:"key"`
 }
 
-// handleJoin exchanges a bootstrap token for a client certificate, and
-// registers or refreshes the Node. The token is the only authentication: the
-// caller has no certificate yet, which is why this one endpoint is exempt from
-// mTLS and authorisation.
 func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	if s.opts.PKI == nil {
 		writeError(w, newError(http.StatusServiceUnavailable, "JoinDisabled", "this control plane has no cluster CA; run `trctl init` first", nil))
@@ -57,7 +51,6 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, ErrInvalid("nodeName: "+err.Error()))
 		return
 	}
-
 	ctx := r.Context()
 	tokenName, err := bootstrap.Name(request.Token)
 	if err != nil {
@@ -83,7 +76,6 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("token %q is bound to node %q", tokenName, token.Spec.NodeName), nil))
 		return
 	}
-
 	organizations := []string{"system:nodes"}
 	if token.Spec.Role != "" {
 		if err := v1.ValidateRoleName(token.Spec.Role); err != nil {
@@ -102,13 +94,11 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		}
 		organizations = append(organizations, v1.RoleGroup(token.Spec.Role))
 	}
-
 	node, err := s.registerNode(ctx, request, token)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-
 	certificate, err := s.opts.PKI.Issue(pki.IssueOptions{
 		CommonName:    "system:node:" + request.NodeName,
 		Organizations: organizations,
@@ -118,7 +108,6 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusInternalServerError, reasonInternal, "issue node certificate", err))
 		return
 	}
-
 	token.Status.Uses++
 	token.Status.UsedBy = request.NodeName
 	if token.Status.UsedAt == nil {
@@ -128,7 +117,6 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-
 	writeJSON(w, http.StatusCreated, joinResponse{
 		NodeName:    node.Name,
 		CACert:      string(s.opts.PKI.CertPEM()),
@@ -137,7 +125,6 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// registerNode creates or updates the Node a token redeems.
 func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v1.BootstrapToken) (*v1.Node, error) {
 	labels := map[string]string{}
 	maps.Copy(labels, token.Spec.NodeLabels)
@@ -145,7 +132,6 @@ func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v
 	if len(labels) == 0 {
 		labels = nil
 	}
-
 	existing, err := s.opts.Resources.Get(ctx, v1.KindNode, request.NodeName)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return nil, err
@@ -162,7 +148,6 @@ func (s *Server) registerNode(ctx context.Context, request joinRequest, token *v
 		}
 		return node, nil
 	}
-
 	node := existing.Object.(*v1.Node)
 	node.ObjectMeta.Labels = labels
 	node.Spec.Region = firstNonEmpty(request.Region, token.Spec.NodeRegion)

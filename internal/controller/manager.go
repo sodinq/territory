@@ -1,7 +1,4 @@
-// Package controller reconciles observed state towards desired state.
-//
-// Reconcilers are level-triggered: read current state, compute the difference,
-// write only that. That is what lets any component restart at any moment.
+// Reconcilers are level-triggered: read current state, compute the difference, write only that.
 package controller
 
 import (
@@ -11,11 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 const (
@@ -57,10 +53,9 @@ type Manager struct {
 	retryDelay  time.Duration
 	metrics     *metrics.Set
 	reconcilers []Reconciler
-
-	mu      sync.Mutex
-	queues  map[string]chan reconcileItem
-	retries map[string]*backoffState
+	mu          sync.Mutex
+	queues      map[string]chan reconcileItem
+	retries     map[string]*backoffState
 }
 
 type reconcileItem struct {
@@ -133,7 +128,6 @@ func (m *Manager) Run(ctx context.Context) error {
 	if len(reconcilers) == 0 {
 		return errors.New("controller: no reconcilers registered")
 	}
-
 	var wg sync.WaitGroup
 	for _, reconciler := range reconcilers {
 		wg.Go(func() {
@@ -141,7 +135,6 @@ func (m *Manager) Run(ctx context.Context) error {
 		})
 	}
 	m.log.Info("controllers running", zap.Int("count", len(reconcilers)))
-
 	<-ctx.Done()
 	wg.Wait()
 	return nil
@@ -150,7 +143,6 @@ func (m *Manager) Run(ctx context.Context) error {
 func (m *Manager) runReconciler(ctx context.Context, reconciler Reconciler) error {
 	name := reconciler.Name()
 	queue := m.queues[name]
-
 	var wg sync.WaitGroup
 	for _, watch := range reconciler.Watches() {
 		events, stop, err := m.client.Watch(ctx, watch.Kind, resource.WatchOptions{Section: watch.Section})
@@ -162,19 +154,16 @@ func (m *Manager) runReconciler(ctx context.Context, reconciler Reconciler) erro
 			m.pump(ctx, queue, watch, events)
 		})
 	}
-
 	for _, watch := range reconciler.Watches() {
 		wg.Go(func() {
 			m.resyncLoop(ctx, queue, watch)
 		})
 	}
-
 	for range m.workers {
 		wg.Go(func() {
 			m.worker(ctx, reconciler, queue)
 		})
 	}
-
 	<-ctx.Done()
 	wg.Wait()
 	return nil
@@ -250,7 +239,6 @@ func (m *Manager) worker(ctx context.Context, reconciler Reconciler, queue chan 
 	}
 }
 
-// observeReconcile records one reconcile run.
 func (m *Manager) observeReconcile(name string, duration time.Duration, err error) {
 	if m.metrics == nil {
 		return
@@ -296,7 +284,6 @@ func (m *Manager) scheduleRetry(ctx context.Context, queue chan<- reconcileItem,
 	delay := state.delay
 	item.attempts++
 	m.mu.Unlock()
-
 	m.log.Warn("reconcile failed",
 		zap.String("reconciler", reconciler),
 		zap.String("request", item.request.String()),

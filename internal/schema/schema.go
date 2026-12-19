@@ -1,5 +1,3 @@
-// Package schema validates the spec of a kind defined at runtime against the
-// JSON Schema carried by its ResourceDefinition (draft 2020-12).
 package schema
 
 import (
@@ -20,8 +18,6 @@ type Validator struct {
 	compiled *jsonschema.Schema
 }
 
-// Compile turns a ResourceDefinition's schema document into a validator, or
-// reports why the document is not a usable JSON Schema.
 func Compile(document []byte) (*Validator, error) {
 	decoded, err := jsonschema.UnmarshalJSON(bytes.NewReader(document))
 	if err != nil {
@@ -38,7 +34,6 @@ func Compile(document []byte) (*Validator, error) {
 	return &Validator{compiled: compiled}, nil
 }
 
-// Validate checks one object's spec, reporting failing fields as spec paths.
 func (v *Validator) Validate(spec []byte) error {
 	if len(bytes.TrimSpace(spec)) == 0 {
 		spec = []byte("null")
@@ -53,8 +48,6 @@ func (v *Validator) Validate(spec []byte) error {
 	return nil
 }
 
-// describe flattens the validation tree into one line of "spec.x: what is
-// wrong" messages: a user fixing a manifest needs the field, not the tree.
 func describe(err error) error {
 	var validation *jsonschema.ValidationError
 	if !errors.As(err, &validation) {

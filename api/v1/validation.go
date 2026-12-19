@@ -2,6 +2,7 @@ package v1
 
 import (
 	"fmt"
+	"net"
 	"path"
 	"regexp"
 	"slices"
@@ -92,6 +93,21 @@ func (n *Node) Validate() error {
 	if n.Spec.Capacity.CPUMillicores < 0 || n.Spec.Capacity.MemoryBytes < 0 || n.Spec.Capacity.DiskBytes < 0 {
 		return fmt.Errorf("spec.capacity values must not be negative")
 	}
+	if n.Spec.Address != "" {
+		if err := ValidateHostAddress(n.Spec.Address); err != nil {
+			return fmt.Errorf("spec.address: %w", err)
+		}
+	}
+	return nil
+}
+
+func ValidateHostAddress(address string) error {
+	if net.ParseIP(address) != nil {
+		return nil
+	}
+	if err := ValidateName(address); err != nil {
+		return fmt.Errorf("address %q must be an IP address or DNS name without a port or scheme", address)
+	}
 	return nil
 }
 
@@ -141,9 +157,6 @@ var roleVerbs = []string{"get", "list", "watch", "create", "update", "delete", "
 
 var roleMutatingVerbs = []string{"create", "update", "delete", "*"}
 
-// ValidateRoleName checks a role name used in a Role object or on a
-// BootstrapToken. Role names become certificate organizations, so they must
-// be DNS labels and can never name the cluster-admin group.
 func ValidateRoleName(name string) error {
 	if err := ValidateName(name); err != nil {
 		return err

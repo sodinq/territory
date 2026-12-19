@@ -4,21 +4,6 @@
 // 	protoc        (unknown)
 // source: territory/runtime/v1/runtime.proto
 
-// Package territory.runtime.v1 is the contract between the territory agent
-// and an out-of-process runtime extension (Paper, Forge, Fabric...).
-//
-// 0.1 ships runtimes compiled into the agent (internal/agent/runtime), and
-// this file is the agreement those implementations are written against: a
-// runtime that satisfies internal/agent/runtime.Runtime can be moved behind
-// this service without changing its logic. The message shapes below are
-// deliberately the same fields, so the generated Go types map 1:1 onto the
-// existing request/response structs.
-//
-// Security: the extension process is unprivileged and reachable only over a
-// Unix socket in a per-extension directory. It never receives etcd
-// credentials, never talks to the control plane, and may only touch the
-// paths the host passes it in a request.
-
 package runtimev1
 
 import (
@@ -73,17 +58,12 @@ func (*DescribeRequest) Descriptor() ([]byte, []int) {
 	return file_territory_runtime_v1_runtime_proto_rawDescGZIP(), []int{0}
 }
 
-// DescribeResponse identifies the running extension binary.
 type DescribeResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// name is the runtime ID, e.g. "minecraft.paper".
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// version is the extension implementation version.
-	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	// capabilities are the capability IDs it provides.
-	Capabilities []string `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	// host_api_version is the protocol version it was built against.
-	HostApiVersion string `protobuf:"bytes,4,opt,name=host_api_version,json=hostApiVersion,proto3" json:"host_api_version,omitempty"`
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Version        string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Capabilities   []string               `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	HostApiVersion string                 `protobuf:"bytes,4,opt,name=host_api_version,json=hostApiVersion,proto3" json:"host_api_version,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -146,21 +126,15 @@ func (x *DescribeResponse) GetHostApiVersion() string {
 	return ""
 }
 
-// PrepareRequest is everything a runtime needs to start a replica.
 type PrepareRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// allocation_json is the Allocation object as JSON.
-	AllocationJson []byte `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
-	// work_dir is the replica's private data directory, absolute.
-	WorkDir string `protobuf:"bytes,2,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	// artifact_dir is the node-wide download cache, absolute.
-	ArtifactDir string `protobuf:"bytes,3,opt,name=artifact_dir,json=artifactDir,proto3" json:"artifact_dir,omitempty"`
-	// runtime_dir is where versioned runtimes are installed, absolute.
-	RuntimeDir string `protobuf:"bytes,4,opt,name=runtime_dir,json=runtimeDir,proto3" json:"runtime_dir,omitempty"`
-	// node_labels let runtimes pick a download mirror by region.
-	NodeLabels    map[string]string `protobuf:"bytes,5,rep,name=node_labels,json=nodeLabels,proto3" json:"node_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AllocationJson []byte                 `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
+	WorkDir        string                 `protobuf:"bytes,2,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
+	ArtifactDir    string                 `protobuf:"bytes,3,opt,name=artifact_dir,json=artifactDir,proto3" json:"artifact_dir,omitempty"`
+	RuntimeDir     string                 `protobuf:"bytes,4,opt,name=runtime_dir,json=runtimeDir,proto3" json:"runtime_dir,omitempty"`
+	NodeLabels     map[string]string      `protobuf:"bytes,5,rep,name=node_labels,json=nodeLabels,proto3" json:"node_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PrepareRequest) Reset() {
@@ -228,7 +202,6 @@ func (x *PrepareRequest) GetNodeLabels() map[string]string {
 	return nil
 }
 
-// PrepareResponse is how a prepared replica should be launched.
 type PrepareResponse struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Command            []string               `protobuf:"bytes,1,rep,name=command,proto3" json:"command,omitempty"`
@@ -237,11 +210,9 @@ type PrepareResponse struct {
 	ReadyTimeoutMillis int64                  `protobuf:"varint,4,opt,name=ready_timeout_millis,json=readyTimeoutMillis,proto3" json:"ready_timeout_millis,omitempty"`
 	StopTimeoutMillis  int64                  `protobuf:"varint,5,opt,name=stop_timeout_millis,json=stopTimeoutMillis,proto3" json:"stop_timeout_millis,omitempty"`
 	Artifacts          []*Artifact            `protobuf:"bytes,6,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
-	// ready_address, when set (host:port), is dialled until it accepts: the
-	// replica counts as serving once the port is open, not once it forked.
-	ReadyAddress  string `protobuf:"bytes,7,opt,name=ready_address,json=readyAddress,proto3" json:"ready_address,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ReadyAddress       string                 `protobuf:"bytes,7,opt,name=ready_address,json=readyAddress,proto3" json:"ready_address,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *PrepareResponse) Reset() {
@@ -323,7 +294,6 @@ func (x *PrepareResponse) GetReadyAddress() string {
 	return ""
 }
 
-// Artifact is one file a runtime produced or downloaded.
 type Artifact struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
@@ -384,7 +354,6 @@ func (x *Artifact) GetSizeBytes() int64 {
 	return 0
 }
 
-// StopRequest asks a runtime to shut a replica down.
 type StopRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	AllocationJson []byte                 `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
@@ -453,8 +422,6 @@ func (x *StopRequest) GetGraceful() bool {
 	return false
 }
 
-// StopResponse is empty today; it exists so the call can report partial
-// shutdown (for example a plugin that failed to save) later.
 type StopResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
@@ -499,7 +466,6 @@ func (x *StopResponse) GetMessage() string {
 	return ""
 }
 
-// CleanupRequest asks a runtime to release a replica's resources.
 type CleanupRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	AllocationJson []byte                 `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
@@ -560,7 +526,6 @@ func (x *CleanupRequest) GetPurgeData() bool {
 	return false
 }
 
-// CleanupResponse is empty today.
 type CleanupResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Message       string                 `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`

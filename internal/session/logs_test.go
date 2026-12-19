@@ -13,7 +13,6 @@ func TestLogStoreTail(t *testing.T) {
 	store := newLogStore()
 	store.Append("survival-0", []byte("line one\nline two\n"))
 	store.Append("survival-0", []byte("line three\n"))
-
 	if got := string(store.Tail("survival-0", 2)); got != "line two\nline three\n" {
 		t.Errorf("tail 2 = %q, want the last two lines", got)
 	}
@@ -44,7 +43,6 @@ func TestLogStoreFollowReceivesChunks(t *testing.T) {
 	store := newLogStore()
 	chunks, stop := store.Follow("survival-0")
 	defer stop()
-
 	store.Append("survival-0", []byte("first\n"))
 	select {
 	case got := <-chunks:
@@ -54,7 +52,6 @@ func TestLogStoreFollowReceivesChunks(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no chunk delivered to the follower")
 	}
-
 	stop()
 	if _, open := <-chunks; open {
 		t.Error("follower channel still open after stop")
@@ -65,12 +62,9 @@ func TestLogStoreDropsSlowFollower(t *testing.T) {
 	store := newLogStore()
 	chunks, stop := store.Follow("survival-0")
 	defer stop()
-
 	for range followerBuffer + 10 {
 		store.Append("survival-0", []byte("x\n"))
 	}
-	// The channel is closed once the follower falls too far behind; draining
-	// must terminate instead of blocking.
 	deadline := time.After(time.Second)
 drain:
 	for {
@@ -85,7 +79,6 @@ drain:
 	}
 }
 
-// The service owns the log buffer the HTTP endpoint reads.
 func TestServiceOwnsLogStore(t *testing.T) {
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })

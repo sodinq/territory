@@ -16,7 +16,6 @@ func TestMemStoreDumpPutRawDeleteAll(t *testing.T) {
 	if _, err := store.Put(ctx, Ref{Kind: "Node", Name: "node-01", Section: SectionLease}, []byte(`{"holder":"node-01"}`), PutOptions{}); err != nil {
 		t.Fatalf("put lease: %v", err)
 	}
-
 	records, err := store.Dump(ctx)
 	if err != nil {
 		t.Fatalf("Dump: %v", err)
@@ -27,8 +26,6 @@ func TestMemStoreDumpPutRawDeleteAll(t *testing.T) {
 	if records[0].Key != "/territory/nodes/node-01/lease" || records[1].Key != "/territory/workloads/survival" {
 		t.Errorf("dump order = %q, %q", records[0].Key, records[1].Key)
 	}
-
-	// Watchers see the wipe and the restored writes.
 	watcher, err := store.Watch(ctx, ListRef{Kind: "Workload", Section: SectionObject}, 0)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
@@ -47,7 +44,6 @@ func TestMemStoreDumpPutRawDeleteAll(t *testing.T) {
 	expectEvent(t, watcher, func(ev Event) bool {
 		return ev.Type == EventDeleted && ev.Record.Key == "/territory/workloads/survival" && strings.Contains(string(ev.PrevData), "Workload")
 	})
-
 	if err := store.PutRaw(ctx, "/territory/workloads/restored", []byte(`{"kind":"Workload"}`)); err != nil {
 		t.Fatalf("PutRaw: %v", err)
 	}
@@ -60,7 +56,6 @@ func TestMemStoreDumpPutRawDeleteAll(t *testing.T) {
 	expectEvent(t, watcher, func(ev Event) bool {
 		return ev.Type == EventModified && ev.Record.Key == "/territory/workloads/restored"
 	})
-
 	if err := store.PutRaw(ctx, "/outside/key", []byte(`{}`)); err == nil || !strings.Contains(err.Error(), "outside /territory") {
 		t.Errorf("PutRaw outside root error = %v", err)
 	}

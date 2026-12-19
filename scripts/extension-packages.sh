@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Build the extension packages from the example manifests:
-#
-#   dist/extensions/<id>/<version>/extension.hcl
-#   dist/extensions/<id>/<version>/<entrypoint>
-#
-# Each directory is what `trctl extension install <id> --source <dir>` uploads.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,8 +11,6 @@ trap 'rm -rf "$tmp"' EXIT
 go build -o "$tmp/territory-runtime" ./cmd/territory-runtime
 go build -o "$tmp/territory-extension-proxygroup" ./cmd/territory-extension-proxygroup
 
-# Windows executables need their .exe suffix; the manifest entrypoint stays
-# platform-neutral and the host resolves <entrypoint>.exe on Windows.
 suffix=""
 case "$(uname -s 2>/dev/null || echo unknown)" in
   MINGW*|MSYS*|CYGWIN*) suffix=".exe" ;;

@@ -17,14 +17,9 @@ import (
 )
 
 const (
-	// CAValidity is how long a cluster CA lives. Leaf certificates are
-	// renewable; the CA is not, so it outlives everything it signs.
-	CAValidity = 10 * 365 * 24 * time.Hour
-	// ServerValidity is the lifetime of an API server certificate.
+	// Leaf certificates are renewable; the CA is not, so it outlives everything it signs.
+	CAValidity     = 10 * 365 * 24 * time.Hour
 	ServerValidity = 365 * 24 * time.Hour
-	// ClientValidity is the lifetime of a client certificate (admin, agent).
-	// Short enough that a leaked certificate expires, long enough that
-	// rotation is a scheduled task rather than an emergency.
 	ClientValidity = 90 * 24 * time.Hour
 )
 
@@ -35,7 +30,6 @@ type CA struct {
 	keyPEM  []byte
 }
 
-// NewCA generates a self-signed cluster certificate authority.
 func NewCA(commonName string) (*CA, error) {
 	if commonName == "" {
 		return nil, errors.New("pki: CA common name is required")
@@ -79,7 +73,6 @@ func NewCA(commonName string) (*CA, error) {
 	}, nil
 }
 
-// LoadCA reads an existing CA from PEM.
 func LoadCA(certPEM, keyPEM []byte) (*CA, error) {
 	certBlock, _ := pem.Decode(certPEM)
 	if certBlock == nil || certBlock.Type != "CERTIFICATE" {
@@ -103,7 +96,6 @@ func LoadCA(certPEM, keyPEM []byte) (*CA, error) {
 	return &CA{cert: cert, key: key, certPEM: certPEM, keyPEM: keyPEM}, nil
 }
 
-// LoadCAFromDir reads ca.crt and ca.key from dir.
 func LoadCAFromDir(dir string) (*CA, error) {
 	certPEM, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
 	if err != nil {
@@ -116,7 +108,6 @@ func LoadCAFromDir(dir string) (*CA, error) {
 	return LoadCA(certPEM, keyPEM)
 }
 
-// SaveFiles writes ca.crt (0644) and ca.key (0600) into dir.
 func (c *CA) SaveFiles(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("pki: create %s: %w", dir, err)
@@ -130,7 +121,6 @@ func (c *CA) SaveFiles(dir string) error {
 	return nil
 }
 
-// CertPEM is the CA certificate, for handing to clients and agents.
 func (c *CA) CertPEM() []byte { return c.certPEM }
 
 type IssueOptions struct {
@@ -138,9 +128,8 @@ type IssueOptions struct {
 	Organizations []string
 	DNSNames      []string
 	IPAddresses   []net.IP
-	// Usage is server or client; it is enforced by Verify.
-	Usage    x509.ExtKeyUsage
-	Validity time.Duration
+	Usage         x509.ExtKeyUsage
+	Validity      time.Duration
 }
 
 type Certificate struct {
@@ -149,8 +138,6 @@ type Certificate struct {
 	Leaf    *x509.Certificate
 }
 
-// Issue signs a leaf certificate. Only clientAuth and serverAuth leaves are
-// issued: a serving certificate must not be usable as an identity.
 func (c *CA) Issue(opts IssueOptions) (*Certificate, error) {
 	if opts.CommonName == "" {
 		return nil, errors.New("pki: certificate common name is required")
@@ -205,7 +192,6 @@ func (c *CA) Issue(opts IssueOptions) (*Certificate, error) {
 	}, nil
 }
 
-// WriteFiles writes the certificate (0644) and key (0600).
 func (c *Certificate) WriteFiles(certPath, keyPath string) error {
 	if err := os.WriteFile(certPath, c.CertPEM, 0o644); err != nil {
 		return fmt.Errorf("pki: write %s: %w", certPath, err)
@@ -221,8 +207,6 @@ type Identity struct {
 	Groups     []string
 }
 
-// Verify checks a leaf certificate against the CA and the expected usage, and
-// returns the identity it carries.
 func (c *CA) Verify(certPEM []byte, usage x509.ExtKeyUsage, now time.Time) (*Identity, error) {
 	block, _ := pem.Decode(certPEM)
 	if block == nil || block.Type != "CERTIFICATE" {
@@ -247,7 +231,6 @@ func (c *CA) Verify(certPEM []byte, usage x509.ExtKeyUsage, now time.Time) (*Ide
 	return &Identity{CommonName: leaf.Subject.CommonName, Groups: leaf.Subject.Organization}, nil
 }
 
-// ClientFromCertificate builds the TLS client pool that trusts this CA.
 func (c *CA) Pool() *x509.CertPool {
 	pool := x509.NewCertPool()
 	pool.AddCert(c.cert)

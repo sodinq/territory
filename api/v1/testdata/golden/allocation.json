@@ -72,6 +72,7 @@
         "status": "True",
         "lastTransitionTime": "2026-12-18T10:00:00Z"
       }
-    ]
+    ],
+    "endpoint": "10.0.0.12:25565"
   }
 }

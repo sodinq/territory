@@ -5,7 +5,7 @@ Working notes for coding agents in this repository.
 ## Communication Preferences
 
 - Dry, concise, low-key humor. No flattery, no forced memes. Skip preambles and postambles.
-- Comments explain "why", not "what". Do not add comments when the code itself is easily understood.
+- Comments only when the code is not clear; keep each comment to 15 words or fewer.
 - Error messages: actionable and specific. No vague "something went wrong" output.
 
 ## Contributor Guidelines
@@ -68,8 +68,8 @@ The current set is deliberate: etcd client, cobra, HCL, prometheus client.
   `BootstrapToken`, `ResourceDefinition`; plurals are the URL and etcd path
   segment.
 - `io.github.sodinq.territory/` is reserved for labels and finalizers.
-- `TODO(T10): ...` comments carry a task ID from the release plan. When you
-  finish a task, update the plan in the same change.
+- TODO comments carry a task ID from the release plan and stay within 15 words.
+  Update the plan when you finish a task.
 - Sentinels live next to their package and callers use `errors.Is`. The API
   server maps them to HTTP codes in one place (`internal/api/response.go`);
   do not invent status codes in handlers.

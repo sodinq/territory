@@ -16,15 +16,12 @@ var Anonymous = UserInfo{Name: "system:anonymous"}
 type Verb string
 
 const (
-	VerbGet    Verb = "get"
-	VerbList   Verb = "list"
-	VerbWatch  Verb = "watch"
-	VerbCreate Verb = "create"
-	VerbUpdate Verb = "update"
-	VerbDelete Verb = "delete"
-	// Backup and restore sit outside the read/write set: only cluster-admin
-	// holds them, so operators and viewers cannot export or replace cluster
-	// state.
+	VerbGet     Verb = "get"
+	VerbList    Verb = "list"
+	VerbWatch   Verb = "watch"
+	VerbCreate  Verb = "create"
+	VerbUpdate  Verb = "update"
+	VerbDelete  Verb = "delete"
 	VerbBackup  Verb = "backup"
 	VerbRestore Verb = "restore"
 )
@@ -41,8 +38,7 @@ type Authorizer interface {
 	Authorize(ctx context.Context, attrs Attributes) error
 }
 
-// AllowAll authorises every request. It is the dev-mode default and must
-// never be used on a reachable address.
+// It is the dev-mode default and must never be used on a reachable address.
 type AllowAll struct{}
 
 func (AllowAll) Authorize(context.Context, Attributes) error { return nil }

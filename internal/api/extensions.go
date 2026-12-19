@@ -11,20 +11,15 @@ import (
 	"slices"
 	"strings"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 const maxManifestBytes = 64 << 10
 
-// handleExtensionPackage installs one package version: a multipart upload
-// with a manifest part (extension.hcl) and one part per package file. The
-// Extension object is created on the first install and updated on upgrade;
-// previous version directories stay on disk.
 func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := v1.ValidateName(name); err != nil {
@@ -49,7 +44,6 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: verb, Kind: v1.KindExtension, Name: name}) {
 		return
 	}
-
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" || params["boundary"] == "" {
 		writeError(w, ErrInvalid("extension packages are uploaded as multipart/form-data: a manifest part, then one part per file"))
@@ -57,7 +51,6 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, extension.MaxPackageBytes)
 	reader := multipart.NewReader(r.Body, params["boundary"])
-
 	var (
 		manifestSrc []byte
 		manifest    *extension.Manifest
@@ -68,7 +61,6 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 			staging.Abort()
 		}
 	}()
-
 	for {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -129,7 +121,6 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	staging = nil
-
 	object, err := s.recordInstalledExtension(r.Context(), existing, manifest, installed)
 	if err != nil {
 		writeError(w, err)
@@ -142,9 +133,6 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, code, object)
 }
 
-// handleExtensionPackageDownload streams one installed version back in the
-// same multipart layout the upload uses, so a node installs exactly the bytes
-// the operator uploaded.
 func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if err := v1.ValidateName(name); err != nil {
@@ -234,7 +222,6 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 		},
 	}
 	object.ObjectMeta.Name = manifest.ID
-
 	var err error
 	if existing == nil {
 		var snap *resource.Snapshot
@@ -270,8 +257,6 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 	return object, nil
 }
 
-// refuseExtensionDelete blocks uninstalling an extension that workloads or
-// resource definitions still depend on.
 func (s *Server) refuseExtensionDelete(ctx context.Context, name string) error {
 	var users []string
 	workloads, err := s.opts.Resources.List(ctx, v1.KindWorkload, resource.ListOptions{})

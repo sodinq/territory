@@ -168,7 +168,6 @@ func TestAddDefinitionRejectsCollisions(t *testing.T) {
 			}
 		})
 	}
-
 	r := New()
 	if err := r.AddDefinition(definition(nil)); err != nil {
 		t.Fatalf("AddDefinition: %v", err)

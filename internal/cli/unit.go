@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// unitFile renders a systemd service unit for one territory component.
 func unitFile(description, execStart string) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")

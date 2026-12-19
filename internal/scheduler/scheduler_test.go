@@ -32,7 +32,6 @@ func TestPlanSkipsNotReadyAndCordonedNodes(t *testing.T) {
 	cordoned := readyNode("cordoned", 4000, 8, nil)
 	cordoned.Node.Spec.Unschedulable = true
 	healthy := readyNode("healthy", 4000, 8, nil)
-
 	result, err := scheduler.Plan(&Frame{
 		Workload: workload(1, "1", "1Gi"),
 		Nodes:    []NodeInfo{notReady, cordoned, healthy},
@@ -54,7 +53,6 @@ func TestPlanHonoursNodeSelector(t *testing.T) {
 	eu := readyNode("eu-1", 8000, 16, map[string]string{"region": "eu"})
 	wl := workload(1, "1", "1Gi")
 	wl.Spec.Scheduling.NodeSelector = map[string]string{"region": "cn"}
-
 	result, err := scheduler.Plan(&Frame{Workload: wl, Nodes: []NodeInfo{eu, cn}})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -67,7 +65,6 @@ func TestPlanHonoursNodeSelector(t *testing.T) {
 func TestPlanRespectsCapacity(t *testing.T) {
 	scheduler := New(Options{})
 	small := readyNode("small", 2000, 4, nil)
-
 	result, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "1Gi"), Nodes: []NodeInfo{small}})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -83,7 +80,6 @@ func TestPlanSpreadsReplicasAcrossNodes(t *testing.T) {
 		readyNode("node-a", 8000, 16, nil),
 		readyNode("node-b", 8000, 16, nil),
 	}
-
 	result, err := scheduler.Plan(&Frame{Workload: workload(2, "2", "2Gi"), Nodes: nodes})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -105,7 +101,6 @@ func TestPlanIsDeterministic(t *testing.T) {
 		readyNode("node-a", 8000, 16, nil),
 	}
 	frame := &Frame{Workload: workload(1, "1", "1Gi"), Nodes: nodes}
-
 	first, err := scheduler.Plan(frame)
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
@@ -126,7 +121,6 @@ func TestPlanKeepsExistingOrdinals(t *testing.T) {
 	scheduler := New(Options{})
 	node := readyNode("node-a", 8000, 16, nil)
 	existing := &v1.Allocation{Spec: v1.AllocationSpec{Ordinal: 0, WorkloadName: "survival"}}
-
 	result, err := scheduler.Plan(&Frame{
 		Workload:            workload(2, "1", "1Gi"),
 		Nodes:               []NodeInfo{node},
@@ -149,7 +143,6 @@ func TestNewAllocationCopiesWorkloadSpec(t *testing.T) {
 	wl.ObjectMeta.Generation = 3
 	wl.Spec.Server = v1.ServerSpec{Version: "1.21.11", Port: 25565, EULA: true}
 	node := readyNode("node-a", 8000, 16, nil)
-
 	allocation := NewAllocation(wl, Decision{Ordinal: 1, Node: node.Node})
 	if allocation.ObjectMeta.Name != "survival-1" {
 		t.Errorf("name = %q, want survival-1", allocation.ObjectMeta.Name)

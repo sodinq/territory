@@ -10,7 +10,6 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// GetLease reads a node's heartbeat document.
 func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1.Lease, int64, error) {
 	node, err := c.nodeKind()
 	if err != nil {
@@ -27,8 +26,6 @@ func (c *Client) GetLease(ctx context.Context, nodeName string) (*v1.Lease, int6
 	return lease, record.Revision, nil
 }
 
-// PutLease writes a node's heartbeat. It touches only the lease document, so a
-// renewal never contends with the controller writing the node's status.
 func (c *Client) PutLease(ctx context.Context, nodeName string, lease *v1.Lease) (int64, error) {
 	node, err := c.nodeKind()
 	if err != nil {

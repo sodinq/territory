@@ -58,15 +58,11 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 	server, resources := testServer(t)
 	t.Cleanup(server.Audit().Close)
 	handler := server.Handler()
-
 	serve := func(req *http.Request) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec
 	}
-	// Seed one object directly (no HTTP) so the backup document is valid and
-	// carries no audit records; restore then runs before the mutation batch
-	// so its force replace cannot erase audited requests.
 	seed := &v1.Workload{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorkload}}
 	seed.ObjectMeta.Name = "seed"
 	seed.Spec.Runtime = "minecraft.paper"
@@ -133,8 +129,6 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 	}
 	deniedReq := certRequest(http.MethodDelete, apiPrefix+"/nodes/node-01", nil, "viewer", GroupViewer)
 	_ = serve(deniedReq)
-	// The AllowAll test server accepts that delete (404 NotFound); make a
-	// real failure with an invalid body and check the failure outcome.
 	badBody := []byte(`{"metadata":{"name":"BAD NAME"},"spec":{}}`)
 	_ = serve(certRequest(http.MethodPost, apiPrefix+"/workloads", badBody, "ops", GroupOperator))
 	failed := waitAuditCount(t, resources, 7)
@@ -147,8 +141,6 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 	if !foundFailure {
 		t.Errorf("no failure audit record for a 404 delete")
 	}
-
-	// GETs are not audited and do not change the record count.
 	before := len(failed)
 	if rec := serve(certRequest(http.MethodGet, apiPrefix+"/workloads", nil, "ops", GroupOperator)); rec.Code != http.StatusOK {
 		t.Fatalf("list = %d", rec.Code)
@@ -176,7 +168,6 @@ func TestAuditQueryFiltersAndAppendOnly(t *testing.T) {
 	server, resources := testServer(t)
 	t.Cleanup(server.Audit().Close)
 	handler := server.Handler()
-
 	for _, name := range []string{"one", "two"} {
 		if rec := do(t, handler, http.MethodPost, apiPrefix+"/workloads", workloadBody(t, name)); rec.Code != http.StatusCreated {
 			t.Fatalf("create %s = %d: %s", name, rec.Code, rec.Body.String())
@@ -186,7 +177,6 @@ func TestAuditQueryFiltersAndAppendOnly(t *testing.T) {
 		t.Fatalf("create node = %d: %s", rec.Code, rec.Body.String())
 	}
 	waitAuditCount(t, resources, 3)
-
 	rec := do(t, handler, http.MethodGet, apiPrefix+"/audit?kind=Workload", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("audit query = %d: %s", rec.Code, rec.Body.String())
@@ -205,7 +195,6 @@ func TestAuditQueryFiltersAndAppendOnly(t *testing.T) {
 			t.Errorf("filter leaked %s", item.Spec.Kind)
 		}
 	}
-
 	rec = do(t, handler, http.MethodGet, apiPrefix+"/audit?since=1h", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("audit since=1h = %d", rec.Code)
@@ -224,7 +213,6 @@ func TestAuditQueryFiltersAndAppendOnly(t *testing.T) {
 	if len(list.Items) != 1 || list.Items[0].Spec.Kind != v1.KindNode {
 		t.Fatalf("user/kind filter returned %d records", len(list.Items))
 	}
-
 	for _, test := range []struct {
 		method string
 		path   string
@@ -256,7 +244,6 @@ func TestAuditQueryIsAdminOnly(t *testing.T) {
 	}
 	t.Cleanup(server.Audit().Close)
 	handler := server.Handler()
-
 	operator := httptest.NewRecorder()
 	handler.ServeHTTP(operator, certRequest(http.MethodGet, apiPrefix+"/audit", nil, "ops", GroupOperator))
 	if operator.Code != http.StatusForbidden {
@@ -274,8 +261,6 @@ func TestAuditQueryIsAdminOnly(t *testing.T) {
 }
 
 func TestConfigRateLimitAndAuditValidation(t *testing.T) {
-	// Covered through config package; here ensure rate limiter works with
-	// a controllable clock.
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	limiter := newRateLimiter(&RateLimit{RequestsPerSecond: 1, Burst: 1}, func() time.Time { return now })
 	if ok, _ := limiter.allow(limiter.api, "user", 1, 1); !ok {

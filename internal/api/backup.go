@@ -6,16 +6,14 @@ import (
 	"net/http"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/internal/backup"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 const maxBackupBytes = 64 << 20
 
-// handleBackup exports every record under /territory as a portable JSON
-// document. Only cluster-admin holds the backup verb.
+// Only cluster-admin holds the backup verb.
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbBackup, Kind: "Backup", Name: "cluster"}) {
 		return
@@ -38,10 +36,6 @@ func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, document)
 }
 
-// handleRestore replaces the cluster's records with a backup document. It
-// refuses a non-empty cluster unless ?force=true, in which case existing
-// records are deleted first. Records are written in order; a failure part way
-// leaves a partial restore, so take a fresh backup before forcing one.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbRestore, Kind: "Backup", Name: "cluster"}) {
 		return
@@ -86,8 +80,6 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Restored ResourceDefinitions must be served right away on this replica;
-	// the watcher keeps other replicas in step.
 	if err := s.syncDefinitions(r.Context()); err != nil {
 		s.log.Warn("sync definitions after restore", zap.Error(err))
 	}

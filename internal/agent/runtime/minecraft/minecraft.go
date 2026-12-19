@@ -1,6 +1,4 @@
-// Package minecraft holds what every Minecraft server runtime shares: the
-// files in a server's working directory, the JVM command line, the child
-// environment. Paper and Vanilla differ only in where server.jar comes from.
+// Paper and Vanilla differ only in where server.jar comes from.
 package minecraft
 
 import (
@@ -24,8 +22,7 @@ const (
 	DefaultPort    = 25565
 )
 
-// ValidateSpec checks an allocation's server-relevant fields before anything
-// touches the disk.
+// ValidateSpec checks an allocation's server-relevant fields before anything touches the disk.
 func ValidateSpec(spec v1.AllocationSpec, runtimeName string) error {
 	if spec.Runtime != runtimeName {
 		return fmt.Errorf("allocation asks for runtime %q, this is %q", spec.Runtime, runtimeName)
@@ -47,9 +44,6 @@ func ValidateSpec(spec v1.AllocationSpec, runtimeName string) error {
 	return nil
 }
 
-// Materialise writes what a Minecraft server needs to boot in its working
-// directory: logs/, eula.txt and server.properties (user keys win, existing
-// world data is never touched).
 func Materialise(workDir string, spec v1.AllocationSpec, port int32) error {
 	if err := os.MkdirAll(filepath.Join(workDir, LogsDir), 0o750); err != nil {
 		return fmt.Errorf("create log directory: %w", err)
@@ -72,15 +66,12 @@ func writeEULA(workDir string) error {
 	return nil
 }
 
-// writeProperties merges the generated keys with the user's, user values
-// winning, and leaves an existing file alone if nothing changed.
 func writeProperties(workDir string, spec v1.AllocationSpec, port int32) error {
 	path := filepath.Join(workDir, PropertiesFile)
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", PropertiesFile, err)
 	}
-
 	generated := map[string]string{
 		"server-port": strconv.Itoa(int(port)),
 		"level-name":  WorldName(spec),
@@ -90,7 +81,6 @@ func writeProperties(workDir string, spec v1.AllocationSpec, port int32) error {
 	}
 	merged := ParseProperties(string(existing))
 	maps.Copy(merged, spec.Server.Properties)
-	// Generated keys fill gaps; explicit properties above already won.
 	for key, value := range generated {
 		if _, set := merged[key]; !set {
 			merged[key] = value
@@ -123,8 +113,6 @@ func EffectivePort(spec v1.AllocationSpec) int32 {
 	return DefaultPort
 }
 
-// ParseProperties reads the key=value lines Minecraft writes, ignoring
-// comments and blank lines.
 func ParseProperties(content string) map[string]string {
 	out := map[string]string{}
 	for line := range strings.SplitSeq(content, "\n") {
@@ -156,7 +144,6 @@ func RenderProperties(properties map[string]string) string {
 	return builder.String()
 }
 
-// HeapBytes parses spec.java.memory, returning 0 when it is unset.
 func HeapBytes(spec v1.AllocationSpec) int64 {
 	if spec.Java.Memory == "" {
 		return 0
@@ -168,8 +155,6 @@ func HeapBytes(spec v1.AllocationSpec) int64 {
 	return bytes
 }
 
-// Command assembles the JVM argv for a replica. The heap is passed in bytes:
-// the JVM accepts -Xmx2G but not the manifest's -Xmx2Gi.
 func Command(javaPath, jarPath string, spec v1.AllocationSpec) []string {
 	args := []string{javaPath}
 	if heap := HeapBytes(spec); heap > 0 {
@@ -181,8 +166,7 @@ func Command(javaPath, jarPath string, spec v1.AllocationSpec) []string {
 	return args
 }
 
-// Env is the complete child environment; the agent's own credentials are never
-// inherited.
+// Env is the complete child environment; the agent's own credentials are never inherited.
 func Env(spec v1.AllocationSpec, allocationName string) []string {
 	port := EffectivePort(spec)
 	return []string{

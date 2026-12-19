@@ -4,19 +4,7 @@
 // 	protoc        (unknown)
 // source: territory/agent/v1/agent.proto
 
-// Package territory.agent.v1 is the wire protocol between a territory node
-// agent and the control plane.
-//
-// Design:
-//
-//   - The agent dials out and keeps one long-lived bidirectional stream open.
-//     The control plane never dials a node.
-//   - Registration is a unary call that must happen before the stream, so a
-//     node can be rejected before it consumes any stream capacity.
-//   - Everything on the stream is idempotent and ordered per allocation:
-//     the control plane re-sends desired state after a reconnect, and the
-//     agent re-sends observed state. Neither side assumes the other saw a
-//     particular message.
+// The control plane never dials a node.
 
 package agentv1
 
@@ -35,33 +23,22 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// RegisterRequest is the agent's self-description.
 type RegisterRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// node_name is the node's identity, a DNS-1123 subdomain. It must match
-	// the CN of the presented client certificate.
-	NodeName string `protobuf:"bytes,1,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
-	// agent_version is the agent binary's version, for skew reporting.
-	AgentVersion string `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
-	// os and arch describe the machine, e.g. "linux"/"amd64".
-	Os   string `protobuf:"bytes,3,opt,name=os,proto3" json:"os,omitempty"`
-	Arch string `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
-	// labels are stamped onto the Node and drive scheduling.
-	Labels map[string]string `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// region and zone are topology hints.
-	Region string `protobuf:"bytes,6,opt,name=region,proto3" json:"region,omitempty"`
-	Zone   string `protobuf:"bytes,7,opt,name=zone,proto3" json:"zone,omitempty"`
-	// capacity is what the node advertises for scheduling.
-	Capacity *Capacity `protobuf:"bytes,8,opt,name=capacity,proto3" json:"capacity,omitempty"`
-	// runtimes are the runtime extension IDs loaded on this node, e.g.
-	// "minecraft.paper". The scheduler only places workloads whose runtime
-	// appears in this list.
-	Runtimes []string `protobuf:"bytes,9,rep,name=runtimes,proto3" json:"runtimes,omitempty"`
-	// java_versions lists installed Java major versions ("21", "25").
-	JavaVersions []string `protobuf:"bytes,10,rep,name=java_versions,json=javaVersions,proto3" json:"java_versions,omitempty"`
-	// instance_id identifies this agent process, so a restarted agent is not
-	// mistaken for a second node.
-	InstanceId    string `protobuf:"bytes,11,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	// It must match the CN of the presented client certificate.
+	NodeName     string            `protobuf:"bytes,1,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	AgentVersion string            `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
+	Os           string            `protobuf:"bytes,3,opt,name=os,proto3" json:"os,omitempty"`
+	Arch         string            `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
+	Labels       map[string]string `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Region       string            `protobuf:"bytes,6,opt,name=region,proto3" json:"region,omitempty"`
+	Zone         string            `protobuf:"bytes,7,opt,name=zone,proto3" json:"zone,omitempty"`
+	Capacity     *Capacity         `protobuf:"bytes,8,opt,name=capacity,proto3" json:"capacity,omitempty"`
+	// The scheduler only places workloads whose runtime appears in this list.
+	Runtimes      []string `protobuf:"bytes,9,rep,name=runtimes,proto3" json:"runtimes,omitempty"`
+	JavaVersions  []string `protobuf:"bytes,10,rep,name=java_versions,json=javaVersions,proto3" json:"java_versions,omitempty"`
+	InstanceId    string   `protobuf:"bytes,11,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	Address       string   `protobuf:"bytes,12,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -173,14 +150,19 @@ func (x *RegisterRequest) GetInstanceId() string {
 	return ""
 }
 
-// Capacity is an amount of schedulable resource.
+func (x *RegisterRequest) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
 type Capacity struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CpuMillicores int64                  `protobuf:"varint,1,opt,name=cpu_millicores,json=cpuMillicores,proto3" json:"cpu_millicores,omitempty"`
 	MemoryBytes   int64                  `protobuf:"varint,2,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
 	DiskBytes     int64                  `protobuf:"varint,3,opt,name=disk_bytes,json=diskBytes,proto3" json:"disk_bytes,omitempty"`
-	// max_workloads caps concurrent replicas regardless of resources.
-	MaxWorkloads  int32 `protobuf:"varint,4,opt,name=max_workloads,json=maxWorkloads,proto3" json:"max_workloads,omitempty"`
+	MaxWorkloads  int32                  `protobuf:"varint,4,opt,name=max_workloads,json=maxWorkloads,proto3" json:"max_workloads,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -243,22 +225,15 @@ func (x *Capacity) GetMaxWorkloads() int32 {
 	return 0
 }
 
-// RegisterResponse tells the agent what the control plane decided.
 type RegisterResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// node_uid is the stable identity of the Node object.
-	NodeUid string `protobuf:"bytes,1,opt,name=node_uid,json=nodeUid,proto3" json:"node_uid,omitempty"`
-	// lease_duration_seconds is how long silence is tolerated; the agent
-	// must heartbeat well inside it.
-	LeaseDurationSeconds int32 `protobuf:"varint,2,opt,name=lease_duration_seconds,json=leaseDurationSeconds,proto3" json:"lease_duration_seconds,omitempty"`
-	// heartbeat_interval_millis is how often to send a heartbeat.
-	HeartbeatIntervalMillis int32 `protobuf:"varint,3,opt,name=heartbeat_interval_millis,json=heartbeatIntervalMillis,proto3" json:"heartbeat_interval_millis,omitempty"`
-	// accepted_runtimes is the intersection of the agent's runtimes and the
-	// runtimes the cluster supports, in case the control plane must refuse
-	// an extension version.
-	AcceptedRuntimes []string `protobuf:"bytes,4,rep,name=accepted_runtimes,json=acceptedRuntimes,proto3" json:"accepted_runtimes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	NodeUid string                 `protobuf:"bytes,1,opt,name=node_uid,json=nodeUid,proto3" json:"node_uid,omitempty"`
+	// lease_duration_seconds is how long silence is tolerated; the agent must heartbeat well inside it.
+	LeaseDurationSeconds    int32    `protobuf:"varint,2,opt,name=lease_duration_seconds,json=leaseDurationSeconds,proto3" json:"lease_duration_seconds,omitempty"`
+	HeartbeatIntervalMillis int32    `protobuf:"varint,3,opt,name=heartbeat_interval_millis,json=heartbeatIntervalMillis,proto3" json:"heartbeat_interval_millis,omitempty"`
+	AcceptedRuntimes        []string `protobuf:"bytes,4,rep,name=accepted_runtimes,json=acceptedRuntimes,proto3" json:"accepted_runtimes,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RegisterResponse) Reset() {
@@ -319,7 +294,6 @@ func (x *RegisterResponse) GetAcceptedRuntimes() []string {
 	return nil
 }
 
-// AgentMessage is one message from the agent to the control plane.
 type AgentMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Message:
@@ -450,18 +424,13 @@ func (*AgentMessage_LogChunk) isAgentMessage_Message() {}
 
 func (*AgentMessage_ExtensionStatus) isAgentMessage_Message() {}
 
-// Heartbeat renews the node lease. It is small and frequent; it never
-// carries status, so a lost status report cannot break liveness.
 type Heartbeat struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	NodeName string                 `protobuf:"bytes,1,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
-	// sent_at_unix_millis is the agent's clock, for skew detection only; the
-	// control plane always uses its own clock for lease expiry.
-	SentAtUnixMillis int64 `protobuf:"varint,2,opt,name=sent_at_unix_millis,json=sentAtUnixMillis,proto3" json:"sent_at_unix_millis,omitempty"`
-	// generation is the last Node generation the agent applied.
-	Generation    int64 `protobuf:"varint,3,opt,name=generation,proto3" json:"generation,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NodeName         string                 `protobuf:"bytes,1,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	SentAtUnixMillis int64                  `protobuf:"varint,2,opt,name=sent_at_unix_millis,json=sentAtUnixMillis,proto3" json:"sent_at_unix_millis,omitempty"`
+	Generation       int64                  `protobuf:"varint,3,opt,name=generation,proto3" json:"generation,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Heartbeat) Reset() {
@@ -515,12 +484,10 @@ func (x *Heartbeat) GetGeneration() int64 {
 	return 0
 }
 
-// StatusReport carries the observed state of allocations.
 type StatusReport struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Allocations []*AllocationStatus    `protobuf:"bytes,1,rep,name=allocations,proto3" json:"allocations,omitempty"`
-	// node_capacity reports changes in available resources, e.g. after a
-	// disk fills up. Empty means "unchanged".
+	// after a disk fills up.
 	Available     *Capacity `protobuf:"bytes,2,opt,name=available,proto3" json:"available,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -570,27 +537,19 @@ func (x *StatusReport) GetAvailable() *Capacity {
 	return nil
 }
 
-// AllocationStatus is the agent's view of one replica.
 type AllocationStatus struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// allocation_name is the Allocation object's name.
-	AllocationName string `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
-	// phase mirrors v1alpha1.AllocationPhase.
-	Phase string `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
-	// observed_generation is the Allocation generation the agent applied.
-	ObservedGeneration int64 `protobuf:"varint,3,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
-	// pid is the running process ID, 0 when stopped.
-	Pid int32 `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
-	// work_dir is the absolute data directory of the replica.
-	WorkDir      string `protobuf:"bytes,5,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	RestartCount int32  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
-	// last_exit_code and last_exit_reason describe the most recent exit.
-	LastExitCode   int32  `protobuf:"varint,7,opt,name=last_exit_code,json=lastExitCode,proto3" json:"last_exit_code,omitempty"`
-	LastExitReason string `protobuf:"bytes,8,opt,name=last_exit_reason,json=lastExitReason,proto3" json:"last_exit_reason,omitempty"`
-	// message is a human-readable progress note or error.
-	Message string `protobuf:"bytes,9,opt,name=message,proto3" json:"message,omitempty"`
-	// started_at_unix_millis is when the current process started.
-	StartedAtUnixMillis int64 `protobuf:"varint,10,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	AllocationName      string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
+	Phase               string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
+	ObservedGeneration  int64                  `protobuf:"varint,3,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
+	Pid                 int32                  `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
+	WorkDir             string                 `protobuf:"bytes,5,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
+	RestartCount        int32                  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
+	LastExitCode        int32                  `protobuf:"varint,7,opt,name=last_exit_code,json=lastExitCode,proto3" json:"last_exit_code,omitempty"`
+	LastExitReason      string                 `protobuf:"bytes,8,opt,name=last_exit_reason,json=lastExitReason,proto3" json:"last_exit_reason,omitempty"`
+	Message             string                 `protobuf:"bytes,9,opt,name=message,proto3" json:"message,omitempty"`
+	StartedAtUnixMillis int64                  `protobuf:"varint,10,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
+	Ready               *bool                  `protobuf:"varint,11,opt,name=ready,proto3,oneof" json:"ready,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -695,20 +654,22 @@ func (x *AllocationStatus) GetStartedAtUnixMillis() int64 {
 	return 0
 }
 
-// ExtensionStatus is the agent's view of one runtime extension process on
-// this node. The control plane merges it into the Extension's status.
+func (x *AllocationStatus) GetReady() bool {
+	if x != nil && x.Ready != nil {
+		return *x.Ready
+	}
+	return false
+}
+
 type ExtensionStatus struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// extension_id is the Extension object's name.
-	ExtensionId string `protobuf:"bytes,1,opt,name=extension_id,json=extensionId,proto3" json:"extension_id,omitempty"`
-	// version is the installed version the process belongs to.
-	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	// phase mirrors v1alpha1.ExtensionPhase: Installed, Running, Degraded.
-	Phase         string `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`
-	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	Message       string `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
-	RestartCount  int32  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
-	Pid           int32  `protobuf:"varint,7,opt,name=pid,proto3" json:"pid,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ExtensionId   string                 `protobuf:"bytes,1,opt,name=extension_id,json=extensionId,proto3" json:"extension_id,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Phase         string                 `protobuf:"bytes,3,opt,name=phase,proto3" json:"phase,omitempty"`
+	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	RestartCount  int32                  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
+	Pid           int32                  `protobuf:"varint,7,opt,name=pid,proto3" json:"pid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -792,14 +753,11 @@ func (x *ExtensionStatus) GetPid() int32 {
 	return 0
 }
 
-// AllocationEvent acknowledges the handling of one desired-state change.
 type AllocationEvent struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	AllocationName string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
-	// generation is the Allocation generation that was handled.
-	Generation int64 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	// accepted is false when the agent refused the allocation, e.g. because
-	// its runtime is missing; reason explains why.
+	Generation     int64                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	// because its runtime is missing; reason explains why.
 	Accepted      bool   `protobuf:"varint,3,opt,name=accepted,proto3" json:"accepted,omitempty"`
 	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -864,14 +822,12 @@ func (x *AllocationEvent) GetReason() string {
 	return ""
 }
 
-// LogChunk is a slice of an allocation's server log.
 type LogChunk struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AllocationName string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
-	// stream is "stdout", "stderr" or "server" for the server's own log file.
-	Stream              string `protobuf:"bytes,2,opt,name=stream,proto3" json:"stream,omitempty"`
-	Data                []byte `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
-	TimestampUnixMillis int64  `protobuf:"varint,4,opt,name=timestamp_unix_millis,json=timestampUnixMillis,proto3" json:"timestamp_unix_millis,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	AllocationName      string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
+	Stream              string                 `protobuf:"bytes,2,opt,name=stream,proto3" json:"stream,omitempty"`
+	Data                []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	TimestampUnixMillis int64                  `protobuf:"varint,4,opt,name=timestamp_unix_millis,json=timestampUnixMillis,proto3" json:"timestamp_unix_millis,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -934,7 +890,6 @@ func (x *LogChunk) GetTimestampUnixMillis() int64 {
 	return 0
 }
 
-// ControlPlaneMessage is one message from the control plane to the agent.
 type ControlPlaneMessage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Message:
@@ -1049,18 +1004,12 @@ func (*ControlPlaneMessage_NodeConfig) isControlPlaneMessage_Message() {}
 
 func (*ControlPlaneMessage_Ping) isControlPlaneMessage_Message() {}
 
-// AllocationUpdate is the complete desired state of one replica. It is a
-// full object, not a patch: the agent applies it idempotently, which is what
-// makes reconnects safe.
 type AllocationUpdate struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// allocation is the Allocation object as JSON. JSON keeps the wire
-	// format aligned with the API and avoids a third schema to maintain.
-	AllocationJson []byte `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
-	// generation is the Allocation metadata.generation, for ack matching.
-	Generation    int64 `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AllocationJson []byte                 `protobuf:"bytes,1,opt,name=allocation_json,json=allocationJson,proto3" json:"allocation_json,omitempty"`
+	Generation     int64                  `protobuf:"varint,2,opt,name=generation,proto3" json:"generation,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AllocationUpdate) Reset() {
@@ -1107,8 +1056,6 @@ func (x *AllocationUpdate) GetGeneration() int64 {
 	return 0
 }
 
-// AllocationDelete asks the agent to stop a replica and release its
-// resources. purge_data also deletes the world directory.
 type AllocationDelete struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	AllocationName string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
@@ -1161,8 +1108,6 @@ func (x *AllocationDelete) GetPurgeData() bool {
 	return false
 }
 
-// NodeConfig is node-level desired state, e.g. scheduling labels or
-// cordoning.
 type NodeConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Unschedulable bool                   `protobuf:"varint,1,opt,name=unschedulable,proto3" json:"unschedulable,omitempty"`
@@ -1215,8 +1160,6 @@ func (x *NodeConfig) GetLabels() map[string]string {
 	return nil
 }
 
-// Ping is a liveness probe from the control plane; the agent answers with a
-// Heartbeat.
 type Ping struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Nonce         int64                  `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
@@ -1265,7 +1208,7 @@ var File_territory_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1eterritory/agent/v1/agent.proto\x12\x12territory.agent.v1\"\xc3\x03\n" +
+	"\x1eterritory/agent/v1/agent.proto\x12\x12territory.agent.v1\"\xdd\x03\n" +
 	"\x0fRegisterRequest\x12\x1b\n" +
 	"\tnode_name\x18\x01 \x01(\tR\bnodeName\x12#\n" +
 	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x12\x0e\n" +
@@ -1279,7 +1222,8 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\rjava_versions\x18\n" +
 	" \x03(\tR\fjavaVersions\x12\x1f\n" +
 	"\vinstance_id\x18\v \x01(\tR\n" +
-	"instanceId\x1a9\n" +
+	"instanceId\x12\x18\n" +
+	"\aaddress\x18\f \x01(\tR\aaddress\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x98\x01\n" +
@@ -1309,7 +1253,7 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"generation\"\x92\x01\n" +
 	"\fStatusReport\x12F\n" +
 	"\vallocations\x18\x01 \x03(\v2$.territory.agent.v1.AllocationStatusR\vallocations\x12:\n" +
-	"\tavailable\x18\x02 \x01(\v2\x1c.territory.agent.v1.CapacityR\tavailable\"\xf3\x02\n" +
+	"\tavailable\x18\x02 \x01(\v2\x1c.territory.agent.v1.CapacityR\tavailable\"\x98\x03\n" +
 	"\x10AllocationStatus\x12'\n" +
 	"\x0fallocation_name\x18\x01 \x01(\tR\x0eallocationName\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12/\n" +
@@ -1321,7 +1265,9 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x10last_exit_reason\x18\b \x01(\tR\x0elastExitReason\x12\x18\n" +
 	"\amessage\x18\t \x01(\tR\amessage\x123\n" +
 	"\x16started_at_unix_millis\x18\n" +
-	" \x01(\x03R\x13startedAtUnixMillis\"\xcd\x01\n" +
+	" \x01(\x03R\x13startedAtUnixMillis\x12\x19\n" +
+	"\x05ready\x18\v \x01(\bH\x00R\x05ready\x88\x01\x01B\b\n" +
+	"\x06_ready\"\xcd\x01\n" +
 	"\x0fExtensionStatus\x12!\n" +
 	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
@@ -1441,6 +1387,7 @@ func file_territory_agent_v1_agent_proto_init() {
 		(*AgentMessage_LogChunk)(nil),
 		(*AgentMessage_ExtensionStatus)(nil),
 	}
+	file_territory_agent_v1_agent_proto_msgTypes[6].OneofWrappers = []any{}
 	file_territory_agent_v1_agent_proto_msgTypes[10].OneofWrappers = []any{
 		(*ControlPlaneMessage_AllocationUpdate)(nil),
 		(*ControlPlaneMessage_AllocationDelete)(nil),

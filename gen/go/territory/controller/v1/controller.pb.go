@@ -4,15 +4,6 @@
 // 	protoc        (unknown)
 // source: territory/controller/v1/controller.proto
 
-// Package territory.controller.v1 is the contract between the territory
-// control plane and a controller extension: an out-of-process program that
-// watches the kinds its manifest declares and answers writes for them.
-//
-// Security: the extension runs unprivileged, is reachable only over a Unix
-// socket in the control plane's run directory, never sees etcd, and every
-// write it asks for is checked against the manifest's grant (`resources.write`)
-// and the kinds it declares before the host performs it.
-
 package controllerv1
 
 import (
@@ -33,13 +24,10 @@ const (
 type ResourceWrite_Operation int32
 
 const (
-	ResourceWrite_OPERATION_UNSPECIFIED ResourceWrite_Operation = 0
-	// APPLY creates the object or replaces its spec and metadata.
-	ResourceWrite_OPERATION_APPLY ResourceWrite_Operation = 1
-	// OPERATION_UPDATE_STATUS writes the object's status subresource.
+	ResourceWrite_OPERATION_UNSPECIFIED   ResourceWrite_Operation = 0
+	ResourceWrite_OPERATION_APPLY         ResourceWrite_Operation = 1
 	ResourceWrite_OPERATION_UPDATE_STATUS ResourceWrite_Operation = 2
-	// OPERATION_DELETE removes the object.
-	ResourceWrite_OPERATION_DELETE ResourceWrite_Operation = 3
+	ResourceWrite_OPERATION_DELETE        ResourceWrite_Operation = 3
 )
 
 // Enum value maps for ResourceWrite_Operation.
@@ -122,15 +110,11 @@ func (*DescribeRequest) Descriptor() ([]byte, []int) {
 }
 
 type DescribeResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// name is the extension id, e.g. "networking.proxy".
-	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// version is the extension implementation version.
-	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	// capabilities are the capability IDs it provides.
-	Capabilities []string `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	// host_api_version is the protocol version it was built against.
-	HostApiVersion string `protobuf:"bytes,4,opt,name=host_api_version,json=hostApiVersion,proto3" json:"host_api_version,omitempty"`
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Version        string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Capabilities   []string               `protobuf:"bytes,3,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	HostApiVersion string                 `protobuf:"bytes,4,opt,name=host_api_version,json=hostApiVersion,proto3" json:"host_api_version,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -194,18 +178,12 @@ func (x *DescribeResponse) GetHostApiVersion() string {
 }
 
 type ReconcileRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// kind is the object's kind, e.g. "ProxyGroup".
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// name is the object's metadata.name.
-	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// object_json is the complete object as last observed; sent with
-	// deleted=true too, so the controller can clean up what it created.
-	ObjectJson []byte `protobuf:"bytes,3,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
-	// deleted is true for the final observation of an object being removed.
-	Deleted bool `protobuf:"varint,4,opt,name=deleted,proto3" json:"deleted,omitempty"`
-	// generation is the object's metadata.generation.
-	Generation    int64 `protobuf:"varint,5,opt,name=generation,proto3" json:"generation,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ObjectJson    []byte                 `protobuf:"bytes,3,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	Deleted       bool                   `protobuf:"varint,4,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	Generation    int64                  `protobuf:"varint,5,opt,name=generation,proto3" json:"generation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -276,10 +254,9 @@ func (x *ReconcileRequest) GetGeneration() int64 {
 }
 
 type ResourceWrite struct {
-	state     protoimpl.MessageState  `protogen:"open.v1"`
-	Operation ResourceWrite_Operation `protobuf:"varint,1,opt,name=operation,proto3,enum=territory.controller.v1.ResourceWrite_Operation" json:"operation,omitempty"`
-	// object_json is the object to write, or at least its kind and name.
-	ObjectJson    []byte `protobuf:"bytes,2,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Operation     ResourceWrite_Operation `protobuf:"varint,1,opt,name=operation,proto3,enum=territory.controller.v1.ResourceWrite_Operation" json:"operation,omitempty"`
+	ObjectJson    []byte                  `protobuf:"bytes,2,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -329,14 +306,10 @@ func (x *ResourceWrite) GetObjectJson() []byte {
 }
 
 type ReconcileResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// writes are applied in order; the first failure is reported and the rest
-	// of that answer is skipped.
-	Writes []*ResourceWrite `protobuf:"bytes,1,rep,name=writes,proto3" json:"writes,omitempty"`
-	// message is recorded in the log, for example why no write was made.
-	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	// requeue asks the host to call Reconcile again for the same object.
-	Requeue       bool `protobuf:"varint,3,opt,name=requeue,proto3" json:"requeue,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Writes        []*ResourceWrite       `protobuf:"bytes,1,rep,name=writes,proto3" json:"writes,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Requeue       bool                   `protobuf:"varint,3,opt,name=requeue,proto3" json:"requeue,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -393,11 +366,9 @@ func (x *ReconcileResponse) GetRequeue() bool {
 }
 
 type ReadRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// kind is the object's kind or plural, e.g. "ProxyGroup" or "workloads".
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// name is the object's metadata.name.
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -447,11 +418,9 @@ func (x *ReadRequest) GetName() string {
 }
 
 type ReadResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// object_json is the complete object as JSON.
-	ObjectJson []byte `protobuf:"bytes,1,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
-	// revision is the object document's resource version.
-	Revision      int64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ObjectJson    []byte                 `protobuf:"bytes,1,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	Revision      int64                  `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -501,11 +470,9 @@ func (x *ReadResponse) GetRevision() int64 {
 }
 
 type ListRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// kind is the object's kind or plural.
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// label_selector is a comma-separated key=value selector; empty matches all.
-	LabelSelector string `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	LabelSelector string                 `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -555,9 +522,8 @@ func (x *ListRequest) GetLabelSelector() string {
 }
 
 type ListResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// objects_json holds one JSON object per item, sorted by name.
-	ObjectsJson   [][]byte `protobuf:"bytes,1,rep,name=objects_json,json=objectsJson,proto3" json:"objects_json,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ObjectsJson   [][]byte               `protobuf:"bytes,1,rep,name=objects_json,json=objectsJson,proto3" json:"objects_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -600,11 +566,9 @@ func (x *ListResponse) GetObjectsJson() [][]byte {
 }
 
 type WatchRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// kind is the object's kind or plural.
-	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	// label_selector is a comma-separated key=value selector; empty matches all.
-	LabelSelector string `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	LabelSelector string                 `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
 	// after_revision replays events after this revision; 0 means "from now".
 	AfterRevision int64 `protobuf:"varint,3,opt,name=after_revision,json=afterRevision,proto3" json:"after_revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -663,13 +627,10 @@ func (x *WatchRequest) GetAfterRevision() int64 {
 }
 
 type WatchEvent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// type is ADDED, MODIFIED or DELETED.
-	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
-	// object_json is the complete object as JSON.
-	ObjectJson []byte `protobuf:"bytes,2,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
-	// revision is the record revision the event came from.
-	Revision      int64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	ObjectJson    []byte                 `protobuf:"bytes,2,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	Revision      int64                  `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

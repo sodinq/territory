@@ -5,15 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// onceReconciler succeeds once and then records nothing more.
 type onceReconciler struct {
 	done  chan struct{}
 	calls chan string
@@ -28,13 +26,11 @@ func (o *onceReconciler) Reconcile(_ context.Context, req Request) (Result, erro
 	return Result{}, nil
 }
 
-// The manager records every reconcile: count by outcome and its duration.
 func TestManagerRecordsReconcileMetrics(t *testing.T) {
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
 	client := resource.NewClient(store)
 	instruments := metrics.New()
-
 	manager, err := NewManager(Options{Resources: client, Logger: zap.NewNop(), Metrics: instruments})
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -43,7 +39,6 @@ func TestManagerRecordsReconcileMetrics(t *testing.T) {
 	if err := manager.Register(reconciler); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() { _ = manager.Run(ctx) }()
@@ -52,14 +47,12 @@ func TestManagerRecordsReconcileMetrics(t *testing.T) {
 	if _, err := client.Create(ctx, testWorkloadForMetrics()); err != nil {
 		t.Fatalf("create workload: %v", err)
 	}
-
 	select {
 	case <-reconciler.calls:
 		cancel()
 	case <-time.After(5 * time.Second):
 		t.Fatal("reconciler was never called")
 	}
-
 	families, err := instruments.Registry.Gather()
 	if err != nil {
 		t.Fatalf("gather: %v", err)

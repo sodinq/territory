@@ -14,8 +14,6 @@ import (
 	"github.com/sodinq/territory/internal/storage/etcd"
 )
 
-// The integration test needs a real etcd: point ETCD_ENDPOINT at one, or use
-// `just test-etcd` which starts a throwaway container.
 func endpoint(t *testing.T) string {
 	t.Helper()
 	if value := os.Getenv("ETCD_ENDPOINT"); value != "" {
@@ -24,8 +22,7 @@ func endpoint(t *testing.T) string {
 	return "127.0.0.1:2379"
 }
 
-// newStore connects and clears the territory prefix, so every run starts on a
-// clean cluster.
+// newStore connects and clears the territory prefix, so every run starts on a clean cluster.
 func newStore(t *testing.T) *etcd.Store {
 	t.Helper()
 	store, err := etcd.New(etcd.Config{Endpoints: []string{endpoint(t)}})
@@ -33,7 +30,6 @@ func newStore(t *testing.T) *etcd.Store {
 		t.Fatalf("etcd.New: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := store.KeyCount(ctx); err != nil {
@@ -42,7 +38,6 @@ func newStore(t *testing.T) *etcd.Store {
 	return store
 }
 
-// recordKey resolves the etcd key of a ref, failing the test if it is invalid.
 func recordKey(t *testing.T, ref storage.Ref) string {
 	t.Helper()
 	key, err := ref.Key()
@@ -57,7 +52,6 @@ func TestIntegrationCRUDAndPreconditions(t *testing.T) {
 	ctx := t.Context()
 	ref := storage.Ref{Kind: "Workload", Name: "survival", Section: storage.SectionObject}
 	_ = store.Delete(ctx, ref, storage.DeleteOptions{})
-
 	created, err := store.Put(ctx, ref, []byte(`{"spec":1}`), storage.PutOptions{CreateOnly: true})
 	if err != nil {
 		t.Fatalf("create-only put: %v", err)
@@ -76,7 +70,6 @@ func TestIntegrationCRUDAndPreconditions(t *testing.T) {
 	if err != nil || string(got.Data) != `{"spec":2}` {
 		t.Fatalf("get = %q, %v", got.Data, err)
 	}
-
 	if err := store.Delete(ctx, ref, storage.DeleteOptions{ExpectRevision: created.Revision}); !errors.Is(err, storage.ErrConflict) {
 		t.Fatalf("stale delete error = %v, want ErrConflict", err)
 	}
@@ -142,7 +135,6 @@ func TestIntegrationWatchResumesAndReportsDeletes(t *testing.T) {
 	ctx := t.Context()
 	name := fmt.Sprintf("watch-%d", time.Now().UnixNano())
 	ref := storage.Ref{Kind: "Allocation", Name: name, Section: storage.SectionObject}
-
 	watcher, err := store.Watch(ctx, storage.ListRef{Kind: "Allocation", Section: storage.SectionObject}, 0)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
@@ -154,8 +146,6 @@ func TestIntegrationWatchResumesAndReportsDeletes(t *testing.T) {
 	if err := store.Delete(ctx, ref, storage.DeleteOptions{}); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	// Drain until the delete for our key arrives; other tests share the
-	// cluster and may interleave.
 	deadline := time.After(10 * time.Second)
 	sawDelete := false
 	for !sawDelete {
@@ -172,8 +162,6 @@ func TestIntegrationWatchResumesAndReportsDeletes(t *testing.T) {
 		}
 	}
 	watcher.Stop()
-
-	// A watch started from an old revision replays what it missed.
 	replay, err := store.Watch(ctx, storage.ListRef{Kind: "Allocation", Section: storage.SectionObject}, created.Revision-1)
 	if err != nil {
 		t.Fatalf("replay Watch: %v", err)
@@ -208,10 +196,6 @@ func TestIntegrationWatchClosesOnCompaction(t *testing.T) {
 	if err := store.Compact(ctx, latest); err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
-
-	// Watching from the compacted history must close the stream rather than
-	// hang or skip events silently: a closed channel is the caller's signal to
-	// re-list.
 	watcher, err := store.Watch(ctx, storage.ListRef{Kind: "Allocation", Section: storage.SectionObject}, first.Revision)
 	if err != nil {
 		t.Fatalf("Watch: %v", err)

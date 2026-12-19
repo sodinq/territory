@@ -5,15 +5,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/metrics"
 )
 
-// nodeWithLease builds a node and the lease that was last renewed ago, both
-// relative to now. Passing now in keeps the tests deterministic: a lease built
-// from one time.Now() and evaluated against another loses a few hundred
-// nanoseconds and an exact duration assertion would flake.
 func nodeWithLease(now time.Time, ago time.Duration, leaseSeconds int32) (*v1.Node, *v1.Lease) {
 	node := &v1.Node{}
 	node.ObjectMeta.Name = "node-01"
@@ -100,7 +95,6 @@ func TestEvaluateNodeDeleting(t *testing.T) {
 	node, lease := nodeWithLease(now, 5*time.Second, 40)
 	node.Status.Phase = v1.NodePhaseReady
 	node.ObjectMeta.DeletionTimestamp = v1.NewTimestamp(now)
-
 	phase, conditions := EvaluateNode(node, lease, now)
 	if phase != v1.NodePhaseReady {
 		t.Errorf("phase = %q, want the phase to be left alone while deleting", phase)
@@ -118,16 +112,12 @@ func TestRequeueBeforeExpiry(t *testing.T) {
 	if delay != 15*time.Second {
 		t.Errorf("requeue = %s, want 15s (half the remaining lease)", delay)
 	}
-
-	// A node with no lease or a non-Ready phase waits the full validity.
 	node, lease = nodeWithLease(now, -1, 40)
 	if delay := requeueBeforeExpiry(node, lease, now, v1.NodePhasePending); delay != 40*time.Second {
 		t.Errorf("pending requeue = %s, want 40s", delay)
 	}
 }
 
-// The session renews the lease without touching Node.status, so the controller
-// remains the only writer of that document.
 func TestLeaseRenewalDoesNotTouchStatus(t *testing.T) {
 	f := newFixture(t)
 	f.addNode(t, "node-a", 8000, nil)
@@ -136,7 +126,6 @@ func TestLeaseRenewalDoesNotTouchStatus(t *testing.T) {
 		t.Fatalf("get node: %v", err)
 	}
 	before := snapshot.StatusRevision
-
 	if _, err := f.client.PutLease(t.Context(), "node-a", &v1.Lease{
 		HolderIdentity:  "node-a/session",
 		RenewTime:       v1.Now(),
@@ -168,7 +157,6 @@ func TestNodeReconcilerRecordsReadyMetric(t *testing.T) {
 	if got := testutil.ToFloat64(instruments.NodeReady.WithLabelValues("node-a")); got != 1 {
 		t.Errorf("territory_node_ready{node=node-a} = %v, want 1", got)
 	}
-
 	if err := f.client.Delete(t.Context(), v1.KindNode, "node-a", 0); err != nil {
 		t.Fatalf("delete node: %v", err)
 	}

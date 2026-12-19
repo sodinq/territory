@@ -1,6 +1,3 @@
-// Package config parses the HCL a user writes: cluster.hcl and workload
-// manifests. The result is the API's own types, so there is exactly one
-// definition of what a workload means.
 package config
 
 import (
@@ -9,7 +6,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
-
 	"github.com/sodinq/territory/api/v1"
 )
 
@@ -18,9 +14,8 @@ type Cluster struct {
 }
 
 type ClusterBlock struct {
-	Name       string `hcl:"name,label"`
-	APIVersion string `hcl:"api_version,optional"`
-
+	Name         string             `hcl:"name,label"`
+	APIVersion   string             `hcl:"api_version,optional"`
 	ControlPlane *ControlPlaneBlock `hcl:"control_plane,block"`
 	Storage      *StorageBlock      `hcl:"storage,block"`
 	Server       *ServerBlock       `hcl:"server,block"`
@@ -34,8 +29,6 @@ type AuditBlock struct {
 	Retention string `hcl:"retention,optional"`
 }
 
-// AuditRetention returns how long AuditRecords are kept. The default is 168h
-// (one week); "0s" disables pruning so records are kept forever.
 func (c *ClusterBlock) AuditRetention() (time.Duration, error) {
 	if c == nil || c.Audit == nil || c.Audit.Retention == "" {
 		return 168 * time.Hour, nil
@@ -87,6 +80,7 @@ type RateLimitBlock struct {
 
 type AgentBlock struct {
 	DataDir                  string            `hcl:"data_dir,optional"`
+	Address                  string            `hcl:"address,optional"`
 	Labels                   map[string]string `hcl:"labels,optional"`
 	HeartbeatIntervalSeconds *int              `hcl:"heartbeat_interval_seconds,optional"`
 	LeaseDurationSeconds     *int              `hcl:"lease_duration_seconds,optional"`

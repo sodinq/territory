@@ -4,21 +4,6 @@
 // - protoc             (unknown)
 // source: territory/runtime/v1/runtime.proto
 
-// Package territory.runtime.v1 is the contract between the territory agent
-// and an out-of-process runtime extension (Paper, Forge, Fabric...).
-//
-// 0.1 ships runtimes compiled into the agent (internal/agent/runtime), and
-// this file is the agreement those implementations are written against: a
-// runtime that satisfies internal/agent/runtime.Runtime can be moved behind
-// this service without changing its logic. The message shapes below are
-// deliberately the same fields, so the generated Go types map 1:1 onto the
-// existing request/response structs.
-//
-// Security: the extension process is unprivileged and reachable only over a
-// Unix socket in a per-extension directory. It never receives etcd
-// credentials, never talks to the control plane, and may only touch the
-// paths the host passes it in a request.
-
 package runtimev1
 
 import (
@@ -43,20 +28,11 @@ const (
 // RuntimeServiceClient is the client API for RuntimeService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-//
-// RuntimeService is served by the extension and called by the agent's
-// supervisor.
 type RuntimeServiceClient interface {
-	// Describe returns the extension's identity and capabilities. It is
-	// called during host startup to validate the installed manifest against
-	// the binary that will actually run.
 	Describe(ctx context.Context, in *DescribeRequest, opts ...grpc.CallOption) (*DescribeResponse, error)
-	// Prepare materialises a replica and returns how to launch it. It must be
-	// idempotent: a retry after a partial failure may not corrupt a world.
+	// It must be idempotent: a retry after a partial failure may not corrupt a world.
 	Prepare(ctx context.Context, in *PrepareRequest, opts ...grpc.CallOption) (*PrepareResponse, error)
-	// Stop asks the extension to shut a replica down gracefully.
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error)
-	// Cleanup releases a replica's resources.
 	Cleanup(ctx context.Context, in *CleanupRequest, opts ...grpc.CallOption) (*CleanupResponse, error)
 }
 
@@ -111,20 +87,11 @@ func (c *runtimeServiceClient) Cleanup(ctx context.Context, in *CleanupRequest, 
 // RuntimeServiceServer is the server API for RuntimeService service.
 // All implementations must embed UnimplementedRuntimeServiceServer
 // for forward compatibility.
-//
-// RuntimeService is served by the extension and called by the agent's
-// supervisor.
 type RuntimeServiceServer interface {
-	// Describe returns the extension's identity and capabilities. It is
-	// called during host startup to validate the installed manifest against
-	// the binary that will actually run.
 	Describe(context.Context, *DescribeRequest) (*DescribeResponse, error)
-	// Prepare materialises a replica and returns how to launch it. It must be
-	// idempotent: a retry after a partial failure may not corrupt a world.
+	// It must be idempotent: a retry after a partial failure may not corrupt a world.
 	Prepare(context.Context, *PrepareRequest) (*PrepareResponse, error)
-	// Stop asks the extension to shut a replica down gracefully.
 	Stop(context.Context, *StopRequest) (*StopResponse, error)
-	// Cleanup releases a replica's resources.
 	Cleanup(context.Context, *CleanupRequest) (*CleanupResponse, error)
 	mustEmbedUnimplementedRuntimeServiceServer()
 }

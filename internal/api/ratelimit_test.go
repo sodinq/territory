@@ -36,7 +36,6 @@ func TestRateLimitPerIdentityAndMetric(t *testing.T) {
 		opts.Now = func() time.Time { return now }
 	})
 	handler := server.Handler()
-
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, certRequest(http.MethodGet, "/healthz", nil, "alice"))
 	if rec.Code != http.StatusOK {

@@ -1,6 +1,3 @@
-// Command territory-server is the territory control plane: API server,
-// scheduler and controllers in one process (0.1) or as separate roles
-// selected by flags.
 package main
 
 import (
@@ -16,14 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-	"go.uber.org/zap"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
-
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
-	"github.com/sodinq/territory/internal/session"
-
 	"github.com/sodinq/territory/internal/api"
 	"github.com/sodinq/territory/internal/audit"
 	"github.com/sodinq/territory/internal/config"
@@ -37,9 +27,14 @@ import (
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
+	"github.com/sodinq/territory/internal/session"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/storage/etcd"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/spf13/cobra"
+	"go.uber.org/zap"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
 
 func main() {
@@ -111,7 +106,6 @@ func run(parent context.Context, opts *options) error {
 		return err
 	}
 	defer func() { _ = logger.Sync() }()
-
 	cfg := config.Default()
 	if opts.configFile != "" {
 		loaded, err := config.Load(opts.configFile)
@@ -121,16 +115,13 @@ func run(parent context.Context, opts *options) error {
 		cfg = loaded
 	}
 	applyFlagOverrides(cfg, opts)
-
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
 	store, closeStore, err := openStore(ctx, cfg, opts, logger)
 	if err != nil {
 		return err
 	}
 	defer closeStore()
-
 	resources := resource.NewClient(store)
 	auditRecorder := audit.NewRecorder(resources, audit.Options{Logger: logger})
 	defer auditRecorder.Close()
@@ -138,7 +129,6 @@ func run(parent context.Context, opts *options) error {
 	if err != nil {
 		return err
 	}
-
 	instruments := metrics.New()
 	go monitorStorage(ctx, store, instruments)
 	placement := scheduler.New(scheduler.Options{
@@ -173,9 +163,6 @@ func run(parent context.Context, opts *options) error {
 		return err
 	}
 	errCh := make(chan error, 5)
-
-	// Controllers and the control-plane extension supervisor are leader-only:
-	// with several control planes in front of one etcd, exactly one runs them.
 	runLeader := func(termCtx context.Context) {
 		instruments.Leader.Set(1)
 		defer instruments.Leader.Set(0)
@@ -199,7 +186,6 @@ func run(parent context.Context, opts *options) error {
 			errCh <- err
 		}
 	}
-
 	leaderDone := make(chan struct{})
 	if !leaderElectionEnabled(cfg) {
 		logger.Info("leader election disabled; controllers run on this replica unconditionally")
@@ -224,7 +210,6 @@ func run(parent context.Context, opts *options) error {
 			}
 		}()
 	}
-
 	grpcServer, agentListener, agentLogs, err := startAgentService(cfg, opts, resources, auditRecorder, logger)
 	if err != nil {
 		return err
@@ -232,17 +217,13 @@ func run(parent context.Context, opts *options) error {
 	if agentListener != nil {
 		defer grpcServer.Stop()
 	}
-
 	if opts.noAPI {
-		// No API server here to run the watcher; keep this replica's registry
-		// (used by the controllers it leads) in step with the definitions.
 		go func() {
 			if err := api.WatchDefinitions(ctx, resources, logger); err != nil && ctx.Err() == nil {
 				logger.Warn("resource definition watcher stopped", zap.Error(err))
 			}
 		}()
 	}
-
 	if !opts.noAPI {
 		ca, err := loadCA(opts, logger)
 		if err != nil {
@@ -270,7 +251,6 @@ func run(parent context.Context, opts *options) error {
 			}
 		}()
 	}
-
 	if agentListener != nil {
 		go func() {
 			logger.Info("agent service listening", zap.String("addr", agentListener.Addr().String()))
@@ -279,14 +259,12 @@ func run(parent context.Context, opts *options) error {
 			}
 		}()
 	}
-
 	select {
 	case err := <-errCh:
 		return err
 	case <-ctx.Done():
 		logger.Info("shutting down")
-		// Let leader-only work stop its controllers and extension processes
-		// before the process exits.
+		// Let leader-only work stop its controllers and extension processes before the process exits.
 		select {
 		case <-leaderDone:
 		case <-time.After(15 * time.Second):
@@ -295,10 +273,7 @@ func run(parent context.Context, opts *options) error {
 	}
 }
 
-// leaderElectionEnabled defaults to true: with several control planes in
-// front of one etcd the single-writer components must not run twice.
-// cluster.hcl can set leader_election = false for a deliberately unprotected
-// single control plane.
+// cluster.hcl can set leader_election = false for a deliberately unprotected single control plane.
 func leaderElectionEnabled(cfg *config.Cluster) bool {
 	if cfg.Cluster.ControlPlane == nil || cfg.Cluster.ControlPlane.LeaderElection == nil {
 		return true
@@ -312,7 +287,6 @@ func openStore(ctx context.Context, cfg *config.Cluster, opts *options, logger *
 		store := storage.NewMemStore()
 		return store, func() { _ = store.Close() }, nil
 	}
-
 	endpoints := cfg.Cluster.EtcdEndpoints()
 	if len(endpoints) == 0 {
 		endpoints = []string{"127.0.0.1:2379"}
@@ -388,9 +362,7 @@ func listenAddr(cfg *config.Cluster, opts *options) string {
 	return api.DefaultAddr
 }
 
-// isPlaintext decides the transport: explicit --insecure, or --dev without any
-// certificate configured. --dev alone still selects an in-memory store, so a
-// TLS dev cluster (needed to exercise join and RBAC) is one flag away.
+// isPlaintext decides the transport: explicit --insecure, or --dev without any certificate configured.
 func isPlaintext(cfg *config.Cluster, opts *options) bool {
 	if opts.insecure {
 		return true
@@ -405,11 +377,7 @@ func isPlaintext(cfg *config.Cluster, opts *options) bool {
 	return !hasCerts
 }
 
-// startAgentService serves the gRPC session node agents connect to. It needs
-// the cluster CA: an agent authenticates with the certificate `trctl join`
-// issued, so there is nothing to verify without one.
-// startAgentService builds the gRPC service node agents connect to. The
-// returned LogSource backs the HTTP logs endpoint, so both read one buffer.
+// The returned LogSource backs the HTTP logs endpoint, so both read one buffer.
 func startAgentService(cfg *config.Cluster, opts *options, resources *resource.Client, auditRecorder *audit.Recorder, logger *zap.Logger) (*grpc.Server, net.Listener, api.LogSource, error) {
 	if opts.agentListen == "" {
 		return nil, nil, nil, nil
@@ -449,8 +417,6 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 	return grpcServer, listener, service.Logs(), nil
 }
 
-// extensionRunAs returns cluster.hcl's extensions.run_as, or "" for the
-// current user.
 func extensionRunAs(cfg *config.Cluster) string {
 	if cfg == nil || cfg.Cluster.Extensions == nil {
 		return ""
@@ -458,8 +424,6 @@ func extensionRunAs(cfg *config.Cluster) string {
 	return cfg.Cluster.Extensions.RunAs
 }
 
-// apiRateLimit maps the cluster.hcl server.rate_limit block onto the API
-// server's limiter options; a nil block disables limiting.
 func apiRateLimit(cfg *config.Cluster) *api.RateLimit {
 	if cfg == nil || cfg.Cluster.Server == nil || cfg.Cluster.Server.RateLimit == nil {
 		return nil
@@ -473,8 +437,6 @@ func apiRateLimit(cfg *config.Cluster) *api.RateLimit {
 	}
 }
 
-// monitorStorage keeps territory_storage_up in step with etcd so a scrape
-// can alert on storage loss without calling /readyz.
 func monitorStorage(ctx context.Context, store storage.Store, instruments *metrics.Set) {
 	prober, ok := store.(interface {
 		KeyCount(ctx context.Context) (int64, error)
@@ -505,10 +467,6 @@ func monitorStorage(ctx context.Context, store storage.Store, instruments *metri
 	}
 }
 
-// openExtensionStore resolves where extension packages live: --extensions-dir,
-// then cluster.hcl's extensions.dir, then a dev-friendly default. A default
-// that cannot be created only disables package uploads; an explicit directory
-// that cannot be created is a startup error.
 func openExtensionStore(cfg *config.Cluster, opts *options, logger *zap.Logger) (*extension.Store, error) {
 	dir, explicit := "", true
 	switch {
@@ -532,8 +490,6 @@ func openExtensionStore(cfg *config.Cluster, opts *options, logger *zap.Logger) 
 	return store, nil
 }
 
-// loadCA reads the cluster CA when one has been initialised. A missing CA is
-// not an error: a dev cluster has no identities and runs without join or RBAC.
 func loadCA(opts *options, logger *zap.Logger) (*pki.CA, error) {
 	ca, err := pki.LoadCAFromDir(opts.pkiDir)
 	if err != nil {
@@ -546,7 +502,6 @@ func loadCA(opts *options, logger *zap.Logger) (*pki.CA, error) {
 	return ca, nil
 }
 
-// tlsFiles resolves the serving certificate from flags, then config.
 func tlsFiles(cfg *config.Cluster, opts *options) (cert, key string) {
 	if opts.tlsCert != "" && opts.tlsKey != "" {
 		return opts.tlsCert, opts.tlsKey

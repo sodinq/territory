@@ -9,12 +9,7 @@ import (
 	"time"
 )
 
-// The golden snapshots freeze the v1 JSON wire format. Changing any tag,
-// field name, omission rule or nesting changes one of these files, so the
-// change has to be deliberate and noted in the changelog.
-
 var goldenTime = func() *Timestamp {
-	// Fixed calendar instant, independent of the test machine's clock.
 	t, err := time.Parse(time.RFC3339, "2026-12-18T10:00:00Z")
 	if err != nil {
 		panic(err)
@@ -130,6 +125,7 @@ func goldenObjects() map[string]Object {
 				WorkDir:            "/var/lib/territory/workloads/survival-0",
 				StartedAt:          goldenTime,
 				Conditions:         []Condition{{Type: ConditionReady, Status: ConditionTrue, LastTransitionTime: goldenTime}},
+				Endpoint:           "10.0.0.12:25565",
 			},
 		},
 		"extension": &Extension{

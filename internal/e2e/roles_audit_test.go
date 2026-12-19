@@ -12,7 +12,6 @@ import (
 func TestRolesAuditAndTokenRoleThroughTrctl(t *testing.T) {
 	resources, server := resetFixture(t)
 	dir := t.TempDir()
-
 	roleFile := writeManifest(t, dir, "role.hcl", `role "release-manager" {
   rule {
     verbs = ["get", "list", "watch", "create", "update"]
@@ -35,7 +34,6 @@ func TestRolesAuditAndTokenRoleThroughTrctl(t *testing.T) {
 	if err != nil || !strings.Contains(out, "release-manager") {
 		t.Fatalf("get roles: err=%v out=%s", err, out)
 	}
-
 	out, err = runCLI(t, server, dir, "token", "create", "--role", "release-manager", "--ttl", "1h")
 	if err != nil {
 		t.Fatalf("token create --role: %v\n%s", err, out)
@@ -50,7 +48,6 @@ func TestRolesAuditAndTokenRoleThroughTrctl(t *testing.T) {
 	if _, err := runCLI(t, server, dir, "token", "create", "--role", "ghost"); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("token create for missing role error = %v", err)
 	}
-
 	workloadFile := writeManifest(t, dir, "workload.json", `{
   "apiVersion": "`+v1.GroupVersion+`",
   "kind": "Workload",
@@ -60,9 +57,6 @@ func TestRolesAuditAndTokenRoleThroughTrctl(t *testing.T) {
 	if out, err := runCLI(t, server, dir, "apply", "-f", workloadFile); err != nil {
 		t.Fatalf("apply workload: %v\n%s", err, out)
 	}
-
-	// Audit records are written asynchronously; wait for at least the role,
-	// token and workload mutations before querying.
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		snapshots, err := resources.List(t.Context(), v1.KindAuditRecord, resource.ListOptions{})
@@ -77,7 +71,6 @@ func TestRolesAuditAndTokenRoleThroughTrctl(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-
 	out, err = runCLI(t, server, dir, "get", "audit", "--kind", "Workload", "--since", "1h")
 	if err != nil {
 		t.Fatalf("get audit: %v\n%s", err, out)

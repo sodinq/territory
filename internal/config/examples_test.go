@@ -34,7 +34,6 @@ func TestShippedProxyGroupExamples(t *testing.T) {
 	if err != nil {
 		t.Fatalf("shipped schema does not compile: %v", err)
 	}
-
 	instanceResources, err := LoadResources(filepath.Join("..", "..", "examples", "proxygroup-tennismatch.hcl"))
 	if err != nil {
 		t.Fatalf("load instance example: %v", err)

@@ -8,21 +8,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/sodinq/territory/internal/config"
 	"github.com/sodinq/territory/internal/pki"
+	"github.com/spf13/cobra"
 )
 
-// check is one precondition reported by --check.
 type check struct {
 	name   string
 	detail string
 	ok     bool
 }
 
-// reportChecks prints every check and fails when any did not pass. Nothing
-// has been written when this runs.
 func reportChecks(out interface{ Write([]byte) (int, error) }, checks []check) error {
 	failed := 0
 	for _, item := range checks {
@@ -39,8 +35,6 @@ func reportChecks(out interface{ Write([]byte) (int, error) }, checks []check) e
 	return nil
 }
 
-// directoryWritable describes whether dir can be used for writing: it is (or
-// will be) a directory and its nearest existing parent is writable.
 func directoryCheck(dir string) (ok bool, detail string) {
 	info, err := os.Stat(dir)
 	if err == nil {
@@ -66,7 +60,6 @@ func directoryCheck(dir string) (ok bool, detail string) {
 	return true, dir + " will be created"
 }
 
-// initParams is the resolved input of trctl init, from flags and cluster.hcl.
 type initParams struct {
 	clusterName string
 	pkiDir      string
@@ -85,14 +78,12 @@ func (p initParams) checks() []check {
 		clusterDetail = "--cluster-name (or a cluster.hcl) is required"
 	}
 	checks = append(checks, check{name: "cluster name", detail: clusterDetail, ok: checked})
-
 	if p.pkiDir == "" {
 		checks = append(checks, check{name: "pki directory", detail: "--pki-dir is required"})
 	} else {
 		ok, detail := directoryCheck(p.pkiDir)
 		checks = append(checks, check{name: "pki directory", detail: detail, ok: ok})
 	}
-
 	caPath := filepath.Join(p.pkiDir, "ca.crt")
 	if _, err := os.Stat(caPath); err == nil {
 		if p.force {
@@ -103,7 +94,6 @@ func (p initParams) checks() []check {
 	} else {
 		checks = append(checks, check{name: "existing CA", detail: "none in " + p.pkiDir, ok: true})
 	}
-
 	if len(p.endpoints) == 0 {
 		checks = append(checks, check{name: "endpoints", detail: "none given; the serving certificate covers localhost and 127.0.0.1"})
 	} else {
@@ -119,7 +109,6 @@ func (p initParams) checks() []check {
 			checks = append(checks, check{name: "endpoints", detail: fmt.Sprintf("%d endpoint(s): %s", len(p.endpoints), strings.Join(p.endpoints, ", ")), ok: true})
 		}
 	}
-
 	if p.unitDir != "" {
 		ok, detail := directoryCheck(p.unitDir)
 		checks = append(checks, check{name: "unit directory", detail: detail, ok: ok})
@@ -127,10 +116,6 @@ func (p initParams) checks() []check {
 	return checks
 }
 
-// newInitCommand writes the cluster CA and the certificates the control plane
-// and the first administrator need. Starting etcd, the server and the
-// controllers is left to the operator: this command only makes the identity
-// material, and prints how to use it.
 func newInitCommand(opts *Options) *cobra.Command {
 	var (
 		pkiDir      string
@@ -158,8 +143,6 @@ first join token. A failure part way removes whatever this run wrote.
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			pkiSet = cmd.Flags().Changed("pki-dir")
 			nameSet = cmd.Flags().Changed("cluster-name")
-			// A config file supplies the cluster name and endpoints; explicit
-			// flags still win over it.
 			if configFile != "" {
 				cfg, err := config.Load(configFile)
 				if err != nil {
@@ -205,9 +188,6 @@ first join token. A failure part way removes whatever this run wrote.
 	return cmd
 }
 
-// initializeCluster writes the PKI files (and optional unit). Any failure
-// rolls back what this run created, so a half-initialised PKI directory is
-// never left behind.
 func initializeCluster(opts *Options, params initParams) (err error) {
 	pkiDir := params.pkiDir
 	caPath := filepath.Join(pkiDir, "ca.crt")
@@ -216,7 +196,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 	}
 	_, dirErr := os.Stat(pkiDir)
 	createdDir := os.IsNotExist(dirErr)
-
 	var written []string
 	rollback := func() {
 		if createdDir {
@@ -232,9 +211,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 			rollback()
 		}
 	}()
-
-	// Track only paths this run creates: rollback must not remove files that
-	// were already there (for example with --force over an existing CA).
 	track := func(paths ...string) {
 		for _, path := range paths {
 			if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
@@ -242,7 +218,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 			}
 		}
 	}
-
 	ca, err := pki.NewCA("territory-ca-" + params.clusterName)
 	if err != nil {
 		return err
@@ -251,7 +226,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 	if err = ca.SaveFiles(pkiDir); err != nil {
 		return err
 	}
-
 	hosts, ips := endpointHosts(params.endpoints)
 	server, err := ca.Issue(pki.IssueOptions{
 		CommonName:  params.clusterName,
@@ -266,7 +240,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 	if err = server.WriteFiles(filepath.Join(pkiDir, "server.crt"), filepath.Join(pkiDir, "server.key")); err != nil {
 		return err
 	}
-
 	admin, err := ca.Issue(pki.IssueOptions{
 		CommonName:    "system:admin",
 		Organizations: []string{"system:masters"},
@@ -278,7 +251,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 	if err = admin.WriteFiles(filepath.Join(pkiDir, "admin.crt"), filepath.Join(pkiDir, "admin.key")); err != nil {
 		return err
 	}
-
 	endpoint := "127.0.0.1:9443"
 	if len(params.endpoints) > 0 {
 		endpoint = params.endpoints[0]
@@ -296,7 +268,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 		}
 		track(path)
 	}
-
 	abs, absErr := filepath.Abs(pkiDir)
 	if absErr != nil {
 		abs = pkiDir
@@ -313,8 +284,6 @@ func initializeCluster(opts *Options, params initParams) (err error) {
 	return nil
 }
 
-// endpointHosts extracts DNS names and IPs from endpoint strings for the
-// serving certificate's subject alternative names.
 func endpointHosts(endpoints []string) (hosts []string, ips []net.IP) {
 	seen := map[string]bool{}
 	add := func(host string) {

@@ -16,7 +16,6 @@ func TestBackupAndRestore(t *testing.T) {
 	if rec := do(t, handlerA, http.MethodPost, apiPrefix+"/workloads", workloadBody(t, "survival")); rec.Code != http.StatusCreated {
 		t.Fatalf("create workload = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	rec := do(t, handlerA, http.MethodGet, "/backup", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("backup = %d: %s", rec.Code, rec.Body.String())
@@ -38,8 +37,6 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Fatalf("backup has no workload record: %d records", len(document.Records))
 	}
 	documentBytes := rec.Body.Bytes()
-
-	// Restore into an empty cluster.
 	serverB, _ := testServer(t)
 	handlerB := serverB.Handler()
 	rec = do(t, handlerB, http.MethodPost, "/backup/restore", documentBytes)
@@ -53,7 +50,6 @@ func TestBackupAndRestore(t *testing.T) {
 	if rec := do(t, handlerB, http.MethodGet, apiPrefix+"/workloads/survival", nil); rec.Code != http.StatusOK {
 		t.Errorf("restored workload = %d: %s", rec.Code, rec.Body.String())
 	}
-
 	// A non-empty cluster refuses a restore without force.
 	rec = do(t, handlerB, http.MethodPost, "/backup/restore", documentBytes)
 	if rec.Code != http.StatusConflict {
@@ -62,8 +58,6 @@ func TestBackupAndRestore(t *testing.T) {
 	if !strings.Contains(decodeBodyInto[statusResponse](t, rec.Body.Bytes()).Message, "not empty") {
 		t.Errorf("conflict message = %s", rec.Body.String())
 	}
-
-	// force replaces whatever is there.
 	if rec := do(t, handlerB, http.MethodPost, apiPrefix+"/workloads", workloadBody(t, "extra")); rec.Code != http.StatusCreated {
 		t.Fatalf("create extra workload = %d", rec.Code)
 	}
@@ -85,7 +79,6 @@ func TestRestoreRejectsBadDocuments(t *testing.T) {
 		t.Fatalf("create workload = %d", rec.Code)
 	}
 	documentBytes := do(t, handler, http.MethodGet, "/backup", nil).Body.Bytes()
-
 	tests := []struct {
 		name string
 		body []byte
@@ -108,7 +101,6 @@ func TestRestoreRejectsBadDocuments(t *testing.T) {
 	}
 }
 
-// plainStore hides MemStore's BackupStore capability.
 type plainStore struct {
 	storage.Store
 }

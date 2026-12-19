@@ -1,10 +1,3 @@
-# Two control-plane nodes sharing an external etcd cluster, plus the HA notes.
-#
-#   sudo trctl join-control-plane  # v0.3; today pass this file to both servers
-#
-# The endpoints list is what clients and agents use; point them at a load
-# balancer or list the control plane nodes directly.
-
 cluster "prod" {
   api_version = "io.github.sodinq.territory/v1"
 
@@ -14,8 +7,6 @@ cluster "prod" {
   }
 
   storage {
-    # External etcd, 3 members for quorum. Not embedded: territory does not
-    # manage an HA etcd cluster in 0.1.
     etcd_endpoints = ["etcd1:2379", "etcd2:2379", "etcd3:2379"]
     embedded       = false
     ca_cert        = "/etc/territory/pki/etcd-ca.crt"

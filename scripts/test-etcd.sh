@@ -1,17 +1,9 @@
 #!/usr/bin/env sh
-# Run the etcd integration tests against a throwaway etcd container.
-#
-#   sh scripts/test-etcd.sh
-#
-# Uses Docker; point ETCD_ENDPOINT at an existing etcd instead and run
-#   go test -tags etcdtest ./internal/storage/etcd/
 set -eu
 
 endpoint=${ETCD_ENDPOINT:-127.0.0.1:2379}
 
 if [ -z "${ETCD_ENDPOINT:-}" ]; then
-  # MSYS/Git-Bash rewrites /usr/local/bin/etcd into a Windows path; on Linux
-  # the variable is simply ignored.
   export MSYS_NO_PATHCONV=1
   docker rm -f territory-etcd >/dev/null 2>&1 || true
   docker run -d --rm --name territory-etcd -p 2379:2379 \

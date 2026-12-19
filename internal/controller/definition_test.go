@@ -78,7 +78,6 @@ func TestDefinitionReconcilerAddsFinalizer(t *testing.T) {
 	f := newFixture(t)
 	f.definition(t, "proxygroups.networking.io.github.sodinq.territory", 0)
 	reconciler := &DefinitionReconciler{Resources: f.client, Resync: 5 * time.Second}
-
 	result, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"})
 	if err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -90,8 +89,6 @@ func TestDefinitionReconcilerAddsFinalizer(t *testing.T) {
 	if !definition.ObjectMeta.HasFinalizer(FinalizerDefinitionProtect) {
 		t.Fatalf("finalizers = %v, want %s", definition.ObjectMeta.Finalizers, FinalizerDefinitionProtect)
 	}
-
-	// A second pass changes nothing.
 	before, err := f.client.Get(t.Context(), v1.KindResourceDefinition, "proxygroups.networking.io.github.sodinq.territory")
 	if err != nil {
 		t.Fatalf("get: %v", err)
@@ -112,7 +109,6 @@ func TestDefinitionReconcilerRefreshesInstanceCount(t *testing.T) {
 	f := newFixture(t)
 	f.definition(t, "proxygroups.networking.io.github.sodinq.territory", 0)
 	reconciler := &DefinitionReconciler{Resources: f.client}
-
 	f.proxyGroup(t, "tennismatch")
 	if _, err := reconciler.Reconcile(t.Context(), Request{Name: "proxygroups.networking.io.github.sodinq.territory"}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
@@ -121,7 +117,6 @@ func TestDefinitionReconcilerRefreshesInstanceCount(t *testing.T) {
 	if definition.Status.InstanceCount != 1 || definition.Status.Phase != v1.DefinitionPhaseEstablished {
 		t.Errorf("status after instance create = %+v", definition.Status)
 	}
-
 	if err := f.client.Delete(t.Context(), "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
@@ -143,14 +138,9 @@ func TestDefinitionReconcilerFinalizesDeletionAfterInstancesGo(t *testing.T) {
 		t.Fatalf("Reconcile (add finalizer): %v", err)
 	}
 	f.proxyGroup(t, "tennismatch")
-
-	// A delete that slipped past the API server's instance check still marks
-	// the object for deletion; the finalizer keeps it alive and the kind
-	// stays served so its instances remain reachable.
 	if err := f.client.Delete(ctx, v1.KindResourceDefinition, name, 0); err != nil {
 		t.Fatalf("Delete definition: %v", err)
 	}
-
 	result, err := reconciler.Reconcile(ctx, Request{Name: name})
 	if err != nil {
 		t.Fatalf("Reconcile (terminating): %v", err)
@@ -175,8 +165,6 @@ func TestDefinitionReconcilerFinalizesDeletionAfterInstancesGo(t *testing.T) {
 	if !strings.Contains(condition.Message, "1 ProxyGroup instance still exists") {
 		t.Errorf("terminating message = %q", condition.Message)
 	}
-
-	// Removing the last instance lets the controller release the finalizer.
 	if err := f.client.Delete(ctx, "proxygroups", "tennismatch", 0); err != nil {
 		t.Fatalf("delete ProxyGroup: %v", err)
 	}
@@ -209,7 +197,6 @@ func TestDefinitionReconcilerDeletesEmptyDefinitions(t *testing.T) {
 	if _, err := f.client.Get(ctx, v1.KindResourceDefinition, name); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("empty definition after finalization error = %v, want ErrNotFound", err)
 	}
-
 	// A definition that vanished before the controller saw it is not an error.
 	if result, err := reconciler.Reconcile(ctx, Request{Name: "never.existed"}); err != nil || result.RequeueAfter != 0 {
 		t.Errorf("Reconcile of a missing definition = %+v, %v", result, err)

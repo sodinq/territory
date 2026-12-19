@@ -61,7 +61,6 @@ func TestReconcileAppliesMembersAndProxy(t *testing.T) {
 	if names := writeNames(t, result.Writes); strings.Join(names, ",") != "tennismatch-alice,tennismatch-bob,proxy-tennismatch" {
 		t.Errorf("write names = %v", names)
 	}
-
 	alice := decodeWrite(t, result.Writes[0])
 	if alice["kind"] != v1.KindWorkload || alice["apiVersion"] != v1.GroupVersion {
 		t.Errorf("alice type = %v/%v", alice["apiVersion"], alice["kind"])
@@ -86,7 +85,6 @@ func TestReconcileAppliesMembersAndProxy(t *testing.T) {
 	if bobServer["port"] != float64(25567) || bobServer["motd"] != "bob" {
 		t.Errorf("bob server = %v", bobServer)
 	}
-
 	proxy := decodeWrite(t, result.Writes[2])
 	proxySpec := proxy["spec"].(map[string]any)
 	if proxySpec["runtime"] != VelocityExtension {
@@ -177,7 +175,6 @@ func TestReconcileDeletesProxyAndMembers(t *testing.T) {
 	if names := writeNames(t, result.Writes); strings.Join(names, ",") != "proxy-tennismatch,tennismatch-alice,tennismatch-bob" {
 		t.Errorf("delete names = %v", names)
 	}
-
 	// Without the last object only the proxy can be named.
 	bare, err := Reconcile(t.Context(), controllerhost.Object{Kind: "ProxyGroup", Name: "tennismatch", Deleted: true})
 	if err != nil {

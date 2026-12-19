@@ -77,8 +77,6 @@ func TestStoreInstallAndReinstall(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(installed.Dir, "notes.txt")); err != nil {
 		t.Errorf("extra file not stored: %v", err)
 	}
-
-	// The same version with the same entrypoint is a no-op.
 	again, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\necho hi\n", map[string]string{"notes.txt": "hello"})
 	if err != nil {
 		t.Fatalf("stage again: %v", err)
@@ -90,8 +88,6 @@ func TestStoreInstallAndReinstall(t *testing.T) {
 	if !second.Identical || second.Checksum != installed.Checksum {
 		t.Errorf("second install = %+v, want Identical with the same checksum", second)
 	}
-
-	// Same version, different entrypoint: refused.
 	changed, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\necho changed\n", nil)
 	if err != nil {
 		t.Fatalf("stage changed: %v", err)
@@ -99,8 +95,6 @@ func TestStoreInstallAndReinstall(t *testing.T) {
 	if _, err := changed.Commit([]byte(storeManifest), "test-ext"); !errors.Is(err, ErrVersionExists) {
 		t.Fatalf("changed Commit error = %v, want ErrVersionExists", err)
 	}
-
-	// A new version installs next to the old one.
 	next, err := stagePackage(t, store, "minecraft.test", "0.2.0", storeManifest, "test-ext", "#!/bin/sh\necho v2\n", nil)
 	if err != nil {
 		t.Fatalf("stage v2: %v", err)
@@ -158,7 +152,6 @@ func TestStoreRejectsUnsafePackages(t *testing.T) {
 			}
 		})
 	}
-
 	staging, err := store.Begin("minecraft.test", "0.1.0")
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
@@ -239,7 +232,6 @@ func TestStoreAbortAndRemove(t *testing.T) {
 	if _, err := staging.Commit([]byte(storeManifest), "test-ext"); err == nil {
 		t.Fatal("Commit after Abort succeeded")
 	}
-
 	staging, err = stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", nil)
 	if err != nil {
 		t.Fatalf("stage: %v", err)

@@ -1,6 +1,3 @@
-// Package events records lifecycle events for objects. It is best-effort
-// history, never state: a failed event write is logged and forgotten, because
-// nothing reconciles from events.
 package events
 
 import (
@@ -10,22 +7,18 @@ import (
 	"strings"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// Recorder writes events, coalescing repeats of the same cause on the same
-// object into one event with a count.
 type Recorder struct {
 	resources *resource.Client
 	log       *zap.Logger
 	now       func() time.Time
 }
 
-// NewRecorder returns a recorder over a resource client.
 func NewRecorder(resources *resource.Client, log *zap.Logger) *Recorder {
 	if log == nil {
 		log = zap.NewNop()
@@ -33,17 +26,14 @@ func NewRecorder(resources *resource.Client, log *zap.Logger) *Recorder {
 	return &Recorder{resources: resources, log: log, now: time.Now}
 }
 
-// Normal records a routine lifecycle step.
 func (r *Recorder) Normal(ctx context.Context, source string, object v1.Object, reason, message string) {
 	r.record(ctx, source, v1.EventNormal, object, reason, message)
 }
 
-// Warning records something that needs attention.
 func (r *Recorder) Warning(ctx context.Context, source string, object v1.Object, reason, message string) {
 	r.record(ctx, source, v1.EventWarning, object, reason, message)
 }
 
-// record upserts the event for (object, reason).
 func (r *Recorder) record(ctx context.Context, source string, eventType v1.EventType, object v1.Object, reason, message string) {
 	if r == nil || r.resources == nil || object == nil {
 		return
@@ -53,13 +43,10 @@ func (r *Recorder) record(ctx context.Context, source string, eventType v1.Event
 		return
 	}
 	if involved.Kind == "" {
-		// Objects built in memory carry no TypeMeta; the registry can still
-		// name them from the concrete type.
 		involved.Kind = kindName(object)
 	}
 	name := EventName(involved.Name, reason)
 	now := v1.NewTimestamp(r.now())
-
 	snapshot, err := r.resources.Get(ctx, v1.KindEvent, name)
 	if errors.Is(err, storage.ErrNotFound) {
 		event := &v1.Event{}
@@ -81,7 +68,6 @@ func (r *Recorder) record(ctx context.Context, source string, eventType v1.Event
 		r.log.Warn("read event", zap.String("event", name), zap.Error(err))
 		return
 	}
-
 	event := snapshot.Object.(*v1.Event)
 	event.Count++
 	event.Type = eventType
@@ -93,8 +79,7 @@ func (r *Recorder) record(ctx context.Context, source string, eventType v1.Event
 	}
 }
 
-// EventName is the coalescing key: one event per (object, reason). It must be
-// a valid resource name, so the reason is lowercased and sanitised.
+// It must be a valid resource name, so the reason is lowercased and sanitised.
 func EventName(objectName, reason string) string {
 	suffix := sanitize(reason)
 	name := objectName + "." + suffix
@@ -104,7 +89,6 @@ func EventName(objectName, reason string) string {
 	return strings.Trim(name, ".-")
 }
 
-// sanitize reduces a reason to lowercase alphanumerics and dots.
 func sanitize(value string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(value) {
@@ -118,8 +102,7 @@ func sanitize(value string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// kindName recovers a kind from the concrete type for objects that were
-// constructed without TypeMeta.
+// kindName recovers a kind from the concrete type for objects that were constructed without TypeMeta.
 func kindName(object v1.Object) string {
 	switch object.(type) {
 	case *v1.Node:

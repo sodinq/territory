@@ -1,8 +1,4 @@
-// Package audit writes AuditRecord objects asynchronously so a mutation never
-// waits for its trail. The queue is bounded; a full queue drops the record,
-// logs an actionable warning and calls registered drop hooks (the API server
-// increments a Prometheus counter there), so a burst can lose records but the
-// loss is visible.
+// Package audit writes AuditRecord objects asynchronously so a mutation never waits for its trail.
 package audit
 
 import (
@@ -14,10 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/resource"
+	"go.uber.org/zap"
 )
 
 const (
@@ -35,12 +30,10 @@ type Recorder struct {
 	log       *zap.Logger
 	queue     chan *v1.AuditRecord
 	dropped   atomic.Int64
-
-	hooksMu sync.Mutex
-	hooks   []func()
-
-	once sync.Once
-	done chan struct{}
+	hooksMu   sync.Mutex
+	hooks     []func()
+	once      sync.Once
+	done      chan struct{}
 }
 
 func NewRecorder(resources *resource.Client, opts Options) *Recorder {
@@ -72,8 +65,6 @@ func (r *Recorder) AddDropHook(hook func()) {
 	r.hooksMu.Unlock()
 }
 
-// Record queues one record, returning false when the queue is full. A false
-// return means the record was dropped and already counted and logged.
 func (r *Recorder) Record(record *v1.AuditRecord) bool {
 	if record == nil {
 		return false
@@ -89,8 +80,7 @@ func (r *Recorder) Record(record *v1.AuditRecord) bool {
 
 func (r *Recorder) Dropped() int64 { return r.dropped.Load() }
 
-// Close stops accepting new records, drains what is queued and waits for the
-// writer to finish. It is safe to call more than once.
+// It is safe to call more than once.
 func (r *Recorder) Close() {
 	r.once.Do(func() {
 		close(r.queue)
@@ -128,9 +118,6 @@ func (r *Recorder) drop(record *v1.AuditRecord, reason string) {
 	}
 }
 
-// NewRecord builds a record named by a sortable UnixNano timestamp plus a
-// random suffix, so storage order is chronological. Outcome is derived from
-// the HTTP status code.
 func NewRecord(now time.Time, user, verb, kind, name string, code int, source, requestID, detail string) *v1.AuditRecord {
 	outcome := v1.AuditOutcomeSuccess
 	if code >= 400 {
@@ -155,7 +142,6 @@ func NewRecord(now time.Time, user, verb, kind, name string, code int, source, r
 	return record
 }
 
-// RecordName returns a DNS-1123 name that sorts by time.
 func RecordName(now time.Time) string {
 	var buf [4]byte
 	if _, err := rand.Read(buf[:]); err != nil {

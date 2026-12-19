@@ -12,28 +12,16 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/client"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/host"
+	"go.uber.org/zap"
 )
 
-// DefaultExtensionSyncInterval is how often the agent re-checks the control
-// plane for Extension objects once it is running.
 const DefaultExtensionSyncInterval = 15 * time.Second
 
-// extensionManager owns every runtime extension process on the node. Two
-// sources feed it: packages placed under the extensions directory by hand
-// (local) and, when an API endpoint is configured, the Extension objects the
-// control plane serves (managed). A control-plane entry takes an id over from
-// a local package, and an uninstalled entry stops its process and removes the
-// package directory; locally installed ids the control plane does not list are
-// left alone.
-// extensionReport is one extension host transition as sent to the control
-// plane over the agent session.
 type extensionReport struct {
 	extensionID  string
 	version      string
@@ -49,19 +37,16 @@ type extensionManager struct {
 	socketDir string
 	runAs     string
 	store     *extension.Store
-	// apis are the control-plane HTTP endpoints, tried in turn until one
-	// answers; active is the last one that did.
-	apis     []*client.Client
-	apiIndex int
-	active   *client.Client
-	log      *zap.Logger
-	runtimes *runtime.Registry
-	report   func(extensionReport)
-
-	mu      sync.Mutex
-	local   map[string]*runningExtension
-	managed map[string]*runningExtension
-	closed  bool
+	apis      []*client.Client
+	apiIndex  int
+	active    *client.Client
+	log       *zap.Logger
+	runtimes  *runtime.Registry
+	report    func(extensionReport)
+	mu        sync.Mutex
+	local     map[string]*runningExtension
+	managed   map[string]*runningExtension
+	closed    bool
 }
 
 type runningExtension struct {
@@ -77,9 +62,6 @@ func (r *runningExtension) stop() {
 	<-r.done
 }
 
-// StartExtensions loads local packages and, when the API server is configured,
-// starts syncing control-plane extensions. The returned function stops every
-// process and waits for them to exit.
 func (a *Agent) StartExtensions(ctx context.Context) (func(), error) {
 	dir := a.cfg.ExtensionsDir
 	if dir == "" {
@@ -126,7 +108,6 @@ func (a *Agent) StartExtensions(ctx context.Context) (func(), error) {
 		}
 		manager.apis = append(manager.apis, apiClient)
 	}
-
 	interval := a.cfg.ExtensionSyncInterval
 	if interval <= 0 {
 		interval = DefaultExtensionSyncInterval
@@ -210,9 +191,6 @@ type desiredExtension struct {
 	version string
 }
 
-// Sync makes the node's managed extensions match the Extension objects on the
-// control plane. It runs in the single sync goroutine; close waits for that
-// goroutine before stopping anything, so the two never overlap.
 func (m *extensionManager) Sync(ctx context.Context) error {
 	if len(m.apis) == 0 {
 		return nil
@@ -253,7 +231,6 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 		}
 		desired[object.Metadata.Name] = desiredExtension{id: object.Metadata.Name, version: object.Spec.Version}
 	}
-
 	for id, running := range m.managed {
 		if _, still := desired[id]; still {
 			continue
@@ -266,7 +243,6 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 		}
 		m.log.Info("runtime extension removed", zap.String("extension", id))
 	}
-
 	for _, want := range desired {
 		if running, ok := m.managed[want.id]; ok && running.version == want.version {
 			continue
@@ -277,7 +253,6 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 				zap.String("extension", want.id), zap.String("version", want.version), zap.Error(err))
 			continue
 		}
-		// The control plane owns this id now; a hand-placed copy steps aside.
 		if running, ok := m.local[want.id]; ok {
 			running.stop()
 			delete(m.local, want.id)
@@ -298,8 +273,6 @@ func (m *extensionManager) Sync(ctx context.Context) error {
 	return nil
 }
 
-// install downloads one package version and writes it to the extensions
-// directory. An identical version already on disk is reused.
 func (m *extensionManager) install(ctx context.Context, id, version string) (host.Installed, error) {
 	if m.active == nil {
 		return host.Installed{}, fmt.Errorf("no control-plane API endpoint is reachable")
@@ -332,8 +305,6 @@ func (m *extensionManager) install(ctx context.Context, id, version string) (hos
 	return host.Installed{Dir: committed.Dir, Manifest: manifest}, nil
 }
 
-// splitAPIEndpoints parses --api-server: one URL, or several separated by
-// commas for failover.
 func splitAPIEndpoints(raw string) []string {
 	var endpoints []string
 	for part := range strings.SplitSeq(raw, ",") {
@@ -344,7 +315,6 @@ func splitAPIEndpoints(raw string) []string {
 	return endpoints
 }
 
-// close stops every extension process and waits for them to exit.
 func (m *extensionManager) close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -362,9 +332,7 @@ func (m *extensionManager) close() {
 	}
 }
 
-// recordExtensionReport keeps the latest report per extension and queues it
-// for the session forwarder. The map is re-sent on every session so a
-// reconnect restores the control plane's view.
+// The map is re-sent on every session so a reconnect restores the control plane's view.
 func (a *Agent) recordExtensionReport(report extensionReport) {
 	a.extensionMu.Lock()
 	a.extensionState[report.extensionID] = report

@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// RateLimit configures token buckets for the API server. Nil disables
-// limiting. Join* applies to /bootstrap/join keyed by source address; zero
-// falls back to the API bucket's values while staying a separate bucket.
 type RateLimit struct {
 	RequestsPerSecond     float64
 	Burst                 int

@@ -11,13 +11,10 @@ import (
 	"github.com/sodinq/territory/internal/storage"
 )
 
-// NodeReconciler keeps each Node's phase in step with its heartbeat. Everything
-// else about a node is written by the agent at registration.
 type NodeReconciler struct {
 	Resources *resource.Client
 	Now       func() time.Time
-	// Metrics, when set, records territory_node_ready per node.
-	Metrics *metrics.Set
+	Metrics   *metrics.Set
 }
 
 func NewNodeReconciler(client *resource.Client) *NodeReconciler {
@@ -53,7 +50,6 @@ func (n *NodeReconciler) Reconcile(ctx context.Context, req Request) (Result, er
 	if errors.Is(err, storage.ErrNotFound) {
 		lease = nil
 	}
-
 	phase, conditions := EvaluateNode(node, lease, now())
 	if n.Metrics != nil {
 		ready := 0.0
@@ -72,7 +68,6 @@ func (n *NodeReconciler) Reconcile(ctx context.Context, req Request) (Result, er
 	if unchanged {
 		return Result{RequeueAfter: requeueBeforeExpiry(node, lease, now(), phase)}, nil
 	}
-
 	node.Status.Phase = phase
 	node.Status.Conditions = conditions
 	node.Status.LastHeartbeatTime = heartbeat
@@ -83,16 +78,12 @@ func (n *NodeReconciler) Reconcile(ctx context.Context, req Request) (Result, er
 	return Result{RequeueAfter: requeueBeforeExpiry(node, lease, now(), phase)}, nil
 }
 
-// EvaluateNode derives a node's phase and conditions from its lease. The
-// lease is the only liveness signal: the session writes it, the controller
-// turns it into status, so the two never race for the same document.
 func EvaluateNode(node *v1.Node, lease *v1.Lease, now time.Time) (v1.NodePhase, []v1.Condition) {
 	validity := time.Duration(node.Spec.LeaseDurationSeconds) * time.Second
 	if validity <= 0 {
 		validity = 40 * time.Second
 	}
 	conditions := node.Status.Conditions
-
 	if node.ObjectMeta.DeletionTimestamp != nil {
 		return node.Status.Phase, v1.SetCondition(conditions, v1.Condition{
 			Type:    v1.ConditionReady,
@@ -101,7 +92,6 @@ func EvaluateNode(node *v1.Node, lease *v1.Lease, now time.Time) (v1.NodePhase, 
 			Message: "the node is being removed from the cluster",
 		})
 	}
-
 	if lease == nil || lease.RenewTime == nil {
 		conditions = v1.SetCondition(conditions, v1.Condition{
 			Type:    v1.ConditionAgentConnected,
@@ -116,7 +106,6 @@ func EvaluateNode(node *v1.Node, lease *v1.Lease, now time.Time) (v1.NodePhase, 
 			Message: "the agent has registered but never reported a heartbeat",
 		})
 	}
-
 	silence := now.Sub(lease.RenewTime.Time)
 	if silence > validity {
 		conditions = v1.SetCondition(conditions, v1.Condition{
@@ -132,7 +121,6 @@ func EvaluateNode(node *v1.Node, lease *v1.Lease, now time.Time) (v1.NodePhase, 
 			Message: "no heartbeat from the agent for " + silence.Round(time.Second).String(),
 		})
 	}
-
 	conditions = v1.SetCondition(conditions, v1.Condition{
 		Type:    v1.ConditionAgentConnected,
 		Status:  v1.ConditionTrue,
@@ -154,8 +142,6 @@ func timestampsEqual(left, right *v1.Timestamp) bool {
 	return left.Time.Equal(right.Time)
 }
 
-// requeueBeforeExpiry checks at half the remaining lease, so a node is marked
-// NotReady promptly without polling continuously.
 func requeueBeforeExpiry(node *v1.Node, lease *v1.Lease, now time.Time, phase v1.NodePhase) time.Duration {
 	validity := time.Duration(node.Spec.LeaseDurationSeconds) * time.Second
 	if validity <= 0 {

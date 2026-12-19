@@ -1,11 +1,20 @@
 package bootstrap
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/sodinq/territory/api/v1"
 )
+
+func wrongSecret(plaintext string) string {
+	last := "z"
+	if strings.HasSuffix(plaintext, last) {
+		last = "a"
+	}
+	return plaintext[:len(plaintext)-1] + last
+}
 
 func newStored(t *testing.T, plaintext string) *v1.BootstrapToken {
 	t.Helper()
@@ -55,7 +64,6 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	now := time.Now()
-
 	tests := []struct {
 		name    string
 		mutate  func(*v1.BootstrapToken)
@@ -64,7 +72,7 @@ func TestValidate(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "valid", mutate: func(*v1.BootstrapToken) {}, token: plaintext, usage: v1.UsageJoinAgent},
-		{name: "wrong secret", token: plaintext[:len(plaintext)-1] + "z", usage: v1.UsageJoinAgent, wantErr: true},
+		{name: "wrong secret", token: wrongSecret(plaintext), usage: v1.UsageJoinAgent, wantErr: true},
 		{
 			name:    "expired",
 			mutate:  func(tok *v1.BootstrapToken) { tok.Spec.ExpiresAt = v1.NewTimestamp(now.Add(-time.Minute)) },

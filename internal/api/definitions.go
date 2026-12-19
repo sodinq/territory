@@ -8,18 +8,13 @@ import (
 	"reflect"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
-// WatchDefinitions keeps the shared registry in step with ResourceDefinition
-// objects for as long as ctx lives. Every control plane runs it: a definition
-// written through one replica must be served by all of them. It lists, syncs,
-// then follows the watch and re-lists whenever the watch closes.
 func WatchDefinitions(ctx context.Context, resources *resource.Client, logger *zap.Logger) error {
 	if resources == nil {
 		return errors.New("api: WatchDefinitions needs a resource client")
@@ -51,7 +46,6 @@ func WatchDefinitions(ctx context.Context, resources *resource.Client, logger *z
 		if err := syncDefinitions(ctx, resources); err != nil && ctx.Err() == nil {
 			logger.Warn("sync resource definitions", zap.Error(err))
 		}
-
 		events, stop, err := resources.Watch(ctx, v1.KindResourceDefinition, resource.WatchOptions{AfterRevision: after})
 		if err != nil {
 			if ctx.Err() != nil {
@@ -99,9 +93,6 @@ func sleepContext(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-// syncDefinitions makes the served kinds and the definition statuses match
-// the ResourceDefinition objects in storage: startup, definition writes and
-// the WatchDefinitions loop all come here.
 func syncDefinitions(ctx context.Context, resources *resource.Client) error {
 	kinds := resources.Registry()
 	definitions, err := resources.List(ctx, v1.KindResourceDefinition, resource.ListOptions{})
@@ -116,9 +107,6 @@ func syncDefinitions(ctx context.Context, resources *resource.Client) error {
 		}
 		live[definition.Name] = true
 		if definition.DeletionTimestamp != nil {
-			// Still terminating: keep the kind served so its instances stay
-			// reachable and can be deleted. The controller owns the
-			// Terminating status and releases the kind when the object goes.
 			if err := kinds.AddDefinition(definition); err != nil {
 				kinds.RemoveDefinition(definition.Name)
 			}
@@ -170,9 +158,6 @@ func establishDefinition(ctx context.Context, resources *resource.Client, defini
 	return status
 }
 
-// refreshDefinitionsFor recounts a definition's status after an object of the
-// kind it owns changed, so instanceCount is not stale between definition
-// writes.
 func refreshDefinitionsFor(ctx context.Context, resources *resource.Client, kind registry.Kind) error {
 	if kind.Builtin {
 		return nil
@@ -209,9 +194,6 @@ func (s *Server) refreshDefinitionsFor(ctx context.Context, kind registry.Kind) 
 	return refreshDefinitionsFor(ctx, s.opts.Resources, kind)
 }
 
-// refuseDefinitionDelete keeps a kind alive while its objects are: removing
-// the definition first would leave the instances with no schema and no way
-// to read them.
 func (s *Server) refuseDefinitionDelete(ctx context.Context, name string) error {
 	snap, err := s.opts.Resources.Get(ctx, v1.KindResourceDefinition, name)
 	if err != nil {

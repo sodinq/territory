@@ -101,7 +101,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	definition := writeManifest(t, dir, "resourcedefinition.hcl", definitionHCL)
 	group := writeManifest(t, dir, "proxygroup.hcl", proxyGroupHCL)
 	invalid := writeManifest(t, dir, "invalid.hcl", invalidProxyGroupHCL)
-
 	out, err := runCLI(t, server, dir, "apply", "-f", definition)
 	if err != nil {
 		t.Fatalf("apply definition: %v\n%s", err, out)
@@ -109,7 +108,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "resourcedefinitions/proxygroups.networking.io.github.sodinq.territory created") {
 		t.Errorf("apply definition output = %q", out)
 	}
-
 	out, err = runCLI(t, server, dir, "get", "resourcedefinitions")
 	if err != nil {
 		t.Fatalf("get resourcedefinitions: %v\n%s", err, out)
@@ -117,7 +115,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "Established") || !strings.Contains(out, "ProxyGroup") {
 		t.Errorf("resourcedefinitions table = %q", out)
 	}
-
 	out, err = runCLI(t, server, dir, "apply", "-f", group)
 	if err != nil {
 		t.Fatalf("apply proxygroup: %v\n%s", err, out)
@@ -125,7 +122,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "proxygroups/tennismatch created") {
 		t.Errorf("apply proxygroup output = %q", out)
 	}
-
 	out, err = runCLI(t, server, dir, "get", "proxygroups")
 	if err != nil {
 		t.Fatalf("get proxygroups: %v\n%s", err, out)
@@ -133,8 +129,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "NAME") || !strings.Contains(out, "tennismatch") {
 		t.Errorf("proxygroups table = %q", out)
 	}
-
-	// The short name and kind name resolve too.
 	out, err = runCLI(t, server, dir, "get", "pg", "tennismatch", "-o", "json")
 	if err != nil {
 		t.Fatalf("get pg: %v\n%s", err, out)
@@ -144,7 +138,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 			t.Errorf("json output lacks %s:\n%s", want, out)
 		}
 	}
-
 	out, err = runCLI(t, server, dir, "describe", "proxygroup", "tennismatch")
 	if err != nil {
 		t.Fatalf("describe: %v\n%s", err, out)
@@ -154,8 +147,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 			t.Errorf("describe output lacks %q:\n%s", want, out)
 		}
 	}
-
-	// Labels survive a JSON apply and are selectable.
 	labelled := writeManifest(t, dir, "pvp.json", `{
   "apiVersion": "networking.io.github.sodinq.territory/v1",
   "kind": "ProxyGroup",
@@ -172,7 +163,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "pvp") || strings.Contains(out, "tennismatch") {
 		t.Errorf("labelled selection = %q", out)
 	}
-
 	// Applying again converges instead of failing on the existing object.
 	out, err = runCLI(t, server, dir, "apply", "-f", group)
 	if err != nil {
@@ -181,8 +171,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "proxygroups/tennismatch configured") {
 		t.Errorf("re-apply output = %q", out)
 	}
-
-	// A schema violation is refused with the failing field path.
 	_, err = runCLI(t, server, dir, "apply", "-f", invalid)
 	if err == nil {
 		t.Fatal("apply accepted a spec that violates the schema")
@@ -190,7 +178,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(err.Error(), `spec.region: must be one of "eu", "us"`) {
 		t.Errorf("invalid apply error = %v", err)
 	}
-
 	out, err = runCLI(t, server, dir, "get", "proxygroups", "-o", "name")
 	if err != nil {
 		t.Fatalf("get names: %v\n%s", err, out)
@@ -198,8 +185,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(out, "proxygroups/pvp") || !strings.Contains(out, "proxygroups/tennismatch") {
 		t.Errorf("names output = %q", out)
 	}
-
-	// Deleting the definition is refused while instances exist.
 	_, err = runCLI(t, server, dir, "delete", "resourcedefinition", "proxygroups.networking.io.github.sodinq.territory")
 	if err == nil {
 		t.Fatal("delete of a definition with instances succeeded")
@@ -207,7 +192,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if !strings.Contains(err.Error(), "2 ProxyGroup objects") {
 		t.Errorf("refused delete error = %v", err)
 	}
-
 	for _, name := range []string{"tennismatch", "pvp"} {
 		out, err = runCLI(t, server, dir, "delete", "proxygroup", name)
 		if err != nil {
@@ -218,7 +202,6 @@ func TestDynamicKindThroughTrctl(t *testing.T) {
 	if err != nil {
 		t.Fatalf("delete definition: %v\n%s", err, out)
 	}
-
 	_, err = runCLI(t, server, dir, "get", "proxygroups")
 	if err == nil || !strings.Contains(err.Error(), "unknown kind") {
 		t.Errorf("get after definition delete = %v, want unknown kind", err)

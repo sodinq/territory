@@ -18,17 +18,12 @@ import (
 	"github.com/sodinq/territory/api/v1"
 )
 
-// DefaultDir is where the control plane keeps installed packages unless
-// cluster.hcl or --extensions-dir says otherwise.
 const DefaultDir = "/var/lib/territory/extensions"
 
-// MaxPackageBytes bounds one package upload: an extension is a binary and a
-// few files, not a data dump.
 const MaxPackageBytes = 64 << 20
 
 var (
-	// ErrInvalid marks a package the store refuses: bad manifest, unsafe
-	// file name, missing entrypoint.
+	// ErrInvalid marks a package the store refuses: bad manifest, unsafe file name, missing entrypoint.
 	ErrInvalid       = errors.New("extension: invalid package")
 	ErrVersionExists = errors.New("extension: version already installed with different content")
 	ErrNotInstalled  = errors.New("extension: not installed")
@@ -36,9 +31,6 @@ var (
 
 var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
 
-// ResolveEntrypoint finds the entrypoint file in dir. The manifest names a
-// platform-neutral file; on Windows an executable needs its .exe suffix, so a
-// package built for Windows carries <entrypoint>.exe next to extension.hcl.
 func ResolveEntrypoint(dir, entrypoint string) string {
 	path := filepath.Join(dir, entrypoint)
 	if goruntime.GOOS == "windows" && filepath.Ext(path) == "" {
@@ -53,10 +45,6 @@ func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// Store keeps installed packages on disk: <dir>/<id>/<version>/, each holding
-// extension.hcl, the entrypoint and every other file of the package. One
-// directory per version is kept after an upgrade so a rollback is a re-install
-// of what is already there.
 type Store struct {
 	dir string
 	mu  sync.Mutex
@@ -74,12 +62,10 @@ func NewStore(dir string) (*Store, error) {
 
 func (s *Store) Dir() string { return s.dir }
 
-// VersionDir is where one installed version lives.
 func (s *Store) VersionDir(id, version string) string {
 	return filepath.Join(s.dir, id, version)
 }
 
-// Versions lists the installed versions of an extension, sorted.
 func (s *Store) Versions(id string) ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(s.dir, id))
 	if err != nil {
@@ -99,7 +85,6 @@ func (s *Store) Versions(id string) ([]string, error) {
 	return versions, nil
 }
 
-// Remove deletes every installed version of an extension.
 func (s *Store) Remove(id string) error {
 	if err := v1.ValidateName(id); err != nil {
 		return invalidf("id: %v", err)
@@ -112,26 +97,20 @@ func (s *Store) Remove(id string) error {
 	return nil
 }
 
-// Installed reports a version now present in the store.
 type Installed struct {
 	ID         string
 	Version    string
 	Dir        string
 	Entrypoint string
-	// Checksum is the SHA-256 of the entrypoint file.
-	Checksum string
-	// Identical is set when the store already held this version with the
-	// same entrypoint, so nothing was written.
-	Identical bool
+	Checksum   string
+	Identical  bool
 }
 
-// PackageFile is one file of a stored package.
 type PackageFile struct {
 	Name string
 	Data []byte
 }
 
-// Package is one installed version read back from disk.
 type Package struct {
 	ID       string
 	Version  string
@@ -139,8 +118,7 @@ type Package struct {
 	Files    []PackageFile
 }
 
-// Read loads one installed version so it can be handed to another host. A
-// version that is not on disk is ErrNotInstalled.
+// Read loads one installed version so it can be handed to another host.
 func (s *Store) Read(id, version string) (*Package, error) {
 	if err := v1.ValidateName(id); err != nil {
 		return nil, invalidf("id: %v", err)
@@ -183,9 +161,6 @@ func (s *Store) Read(id, version string) (*Package, error) {
 	return pkg, nil
 }
 
-// Staging is a package being written under the store: files land in a
-// temporary directory next to the version directory and the whole thing
-// appears under <id>/<version> in one rename when Commit succeeds.
 type Staging struct {
 	store   *Store
 	id      string
@@ -194,8 +169,7 @@ type Staging struct {
 	done    bool
 }
 
-// Begin opens a staging directory for one package upload. The caller must
-// finish with Commit or Abort.
+// The caller must finish with Commit or Abort.
 func (s *Store) Begin(id, version string) (*Staging, error) {
 	if err := v1.ValidateName(id); err != nil {
 		return nil, invalidf("id: %v", err)
@@ -214,9 +188,6 @@ func (s *Store) Begin(id, version string) (*Staging, error) {
 	return &Staging{store: s, id: id, version: version, dir: dir}, nil
 }
 
-// WriteFile stores one file of the package. Names must be plain file names:
-// the package layout is flat, which is also what keeps a package from landing
-// files outside its directory.
 func (st *Staging) WriteFile(name string, content io.Reader, mode fs.FileMode) error {
 	if st.done {
 		return errors.New("extension: staging directory is closed")
@@ -243,8 +214,6 @@ func (st *Staging) WriteFile(name string, content io.Reader, mode fs.FileMode) e
 	return nil
 }
 
-// Commit makes the staged files a version. manifestSrc is stored as the
-// package's extension.hcl. entrypoint is marked executable and hashed.
 func (st *Staging) Commit(manifestSrc []byte, entrypoint string) (Installed, error) {
 	if st.done {
 		return Installed{}, errors.New("extension: staging directory is closed")
@@ -273,7 +242,6 @@ func (st *Staging) Commit(manifestSrc []byte, entrypoint string) (Installed, err
 	if err := os.Chmod(entrypointPath, 0o755); err != nil {
 		return Installed{}, fmt.Errorf("extension: mark entrypoint executable: %w", err)
 	}
-
 	st.store.mu.Lock()
 	defer st.store.mu.Unlock()
 	finalDir := st.store.VersionDir(st.id, st.version)
@@ -311,7 +279,6 @@ func (st *Staging) Commit(manifestSrc []byte, entrypoint string) (Installed, err
 	}, nil
 }
 
-// Abort throws the staged files away.
 func (st *Staging) Abort() {
 	st.store.mu.Lock()
 	defer st.store.mu.Unlock()
@@ -326,8 +293,6 @@ func (st *Staging) abortLocked() {
 	_ = os.RemoveAll(st.dir)
 }
 
-// checkFileName accepts one flat file name: no separators, no traversal, no
-// hidden files.
 func checkFileName(name string) error {
 	switch {
 	case name == "":

@@ -30,7 +30,6 @@ func testWorkload(name string) *v1.Workload {
 func TestCreateAssignsIdentity(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	snap, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -56,19 +55,16 @@ func TestCreateAssignsIdentity(t *testing.T) {
 func TestCreateRejectsDuplicateAndInvalid(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	if _, err := client.Create(ctx, testWorkload("survival")); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	if _, err := client.Create(ctx, testWorkload("survival")); !errors.Is(err, storage.ErrAlreadyExists) {
 		t.Fatalf("second Create error = %v, want ErrAlreadyExists", err)
 	}
-
 	invalid := testWorkload("Survival_Server")
 	if _, err := client.Create(ctx, invalid); err == nil {
 		t.Fatal("Create with an invalid name succeeded")
 	}
-
 	noRuntime := testWorkload("no-runtime")
 	noRuntime.Spec.Runtime = ""
 	if _, err := client.Create(ctx, noRuntime); err == nil {
@@ -79,12 +75,10 @@ func TestCreateRejectsDuplicateAndInvalid(t *testing.T) {
 func TestGetMergesStatusIntoObject(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	created, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-
 	workload := created.Object.(*v1.Workload)
 	workload.Status.Phase = v1.WorkloadPhaseRunning
 	workload.Status.ReadyReplicas = 1
@@ -95,7 +89,6 @@ func TestGetMergesStatusIntoObject(t *testing.T) {
 	if statusSnap.StatusRevision == 0 {
 		t.Fatal("StatusRevision was not assigned")
 	}
-
 	got, err := client.Get(ctx, v1.KindWorkload, "survival")
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -115,12 +108,10 @@ func TestGetMergesStatusIntoObject(t *testing.T) {
 func TestUpdateBumpsGenerationOnlyOnSpecChange(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	created, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-
 	sameSpec := created.Object.(*v1.Workload).DeepCopy()
 	updated, err := client.Update(ctx, sameSpec, created.Revision)
 	if err != nil {
@@ -129,7 +120,6 @@ func TestUpdateBumpsGenerationOnlyOnSpecChange(t *testing.T) {
 	if updated.Meta().Generation != 1 {
 		t.Errorf("Generation = %d after no-op update, want 1", updated.Meta().Generation)
 	}
-
 	changed := updated.Object.(*v1.Workload).DeepCopy()
 	changed.Spec.Replicas = 2
 	replicas, err := client.Update(ctx, changed, updated.Revision)
@@ -144,19 +134,16 @@ func TestUpdateBumpsGenerationOnlyOnSpecChange(t *testing.T) {
 func TestUpdateAssertsRevision(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	created, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	stale := created.Object.(*v1.Workload).DeepCopy()
-
 	first := created.Object.(*v1.Workload).DeepCopy()
 	first.Spec.Replicas = 2
 	if _, err := client.Update(ctx, first, created.Revision); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-
 	if _, err := client.Update(ctx, stale, created.Revision); !errors.Is(err, storage.ErrConflict) {
 		t.Fatalf("stale Update error = %v, want ErrConflict", err)
 	}
@@ -165,7 +152,6 @@ func TestUpdateAssertsRevision(t *testing.T) {
 func TestDeleteRemovesStatusToo(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	created, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -175,7 +161,6 @@ func TestDeleteRemovesStatusToo(t *testing.T) {
 	if _, err := client.UpdateStatus(ctx, workload, 0); err != nil {
 		t.Fatalf("UpdateStatus: %v", err)
 	}
-
 	if err := client.Delete(ctx, v1.KindWorkload, "survival", 0); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -190,7 +175,6 @@ func TestDeleteRemovesStatusToo(t *testing.T) {
 func TestListFiltersAndSorts(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	for _, name := range []string{"zulu", "alpha"} {
 		workload := testWorkload(name)
 		workload.ObjectMeta.Labels = map[string]string{"region": "cn"}
@@ -203,7 +187,6 @@ func TestListFiltersAndSorts(t *testing.T) {
 	if _, err := client.Create(ctx, other); err != nil {
 		t.Fatalf("Create bravo: %v", err)
 	}
-
 	all, err := client.List(ctx, v1.KindWorkload, ListOptions{})
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -214,7 +197,6 @@ func TestListFiltersAndSorts(t *testing.T) {
 	if all[0].Name() != "alpha" || all[2].Name() != "zulu" {
 		t.Errorf("List order = %s..%s, want alpha..zulu", all[0].Name(), all[2].Name())
 	}
-
 	filtered, err := client.List(ctx, v1.KindWorkload, ListOptions{
 		LabelSelector: &v1.LabelSelector{MatchLabels: map[string]string{"region": "cn"}},
 	})
@@ -229,18 +211,15 @@ func TestListFiltersAndSorts(t *testing.T) {
 func TestWatchReportsSpecAndStatusChanges(t *testing.T) {
 	ctx := t.Context()
 	client := testClient(t)
-
 	objectEvents, stopObject, err := client.Watch(ctx, v1.KindWorkload, WatchOptions{Section: storage.SectionObject})
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
 	defer stopObject()
-
 	created, err := client.Create(ctx, testWorkload("survival"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-
 	ev, ok := <-objectEvents
 	if !ok {
 		t.Fatal("object watch closed unexpectedly")
@@ -251,19 +230,16 @@ func TestWatchReportsSpecAndStatusChanges(t *testing.T) {
 	if ev.Snapshot.Name() != "survival" {
 		t.Errorf("event object = %q, want survival", ev.Snapshot.Name())
 	}
-
 	statusEvents, stopStatus, err := client.Watch(ctx, v1.KindWorkload, WatchOptions{Section: storage.SectionStatus})
 	if err != nil {
 		t.Fatalf("Watch status: %v", err)
 	}
 	defer stopStatus()
-
 	workload := created.Object.(*v1.Workload)
 	workload.Status.Phase = v1.WorkloadPhaseRunning
 	if _, err := client.UpdateStatus(ctx, workload, 0); err != nil {
 		t.Fatalf("UpdateStatus: %v", err)
 	}
-
 	statusEv, ok := <-statusEvents
 	if !ok {
 		t.Fatal("status watch closed unexpectedly")
@@ -289,16 +265,12 @@ func TestUpdateStatusPreconditions(t *testing.T) {
 	}
 	object := created.Object.(*v1.Workload)
 	object.Status.Phase = v1.WorkloadPhaseScheduling
-
-	// 0 (the StatusRevision of a fresh object) is create-only: the first
-	// writer wins and a second stale writer cannot overwrite it.
 	if _, err := client.UpdateStatus(ctx, object, 0); err != nil {
 		t.Fatalf("first status write: %v", err)
 	}
 	if _, err := client.UpdateStatus(ctx, object, 0); !errors.Is(err, storage.ErrAlreadyExists) {
 		t.Errorf("second create-only write error = %v, want ErrAlreadyExists", err)
 	}
-
 	// AnyStatusRevision overwrites without a precondition.
 	object.Status.Phase = v1.WorkloadPhaseRunning
 	if _, err := client.UpdateStatus(ctx, object, AnyStatusRevision); err != nil {
@@ -311,8 +283,6 @@ func TestUpdateStatusPreconditions(t *testing.T) {
 	if got := fetched.Object.(*v1.Workload).Status.Phase; got != v1.WorkloadPhaseRunning {
 		t.Errorf("phase after unconditional write = %q", got)
 	}
-
-	// A stale real revision conflicts.
 	if _, err := client.UpdateStatus(ctx, object, fetched.StatusRevision+7); !errors.Is(err, storage.ErrConflict) {
 		t.Errorf("stale revision write error = %v, want ErrConflict", err)
 	}

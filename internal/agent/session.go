@@ -10,16 +10,15 @@ import (
 	"os"
 	"time"
 
+	"github.com/sodinq/territory/api/v1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	"github.com/sodinq/territory/internal/agent/supervisor"
+	"github.com/sodinq/territory/internal/version"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
-
-	"github.com/sodinq/territory/api/v1"
-	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
-	"github.com/sodinq/territory/internal/agent/supervisor"
-	"github.com/sodinq/territory/internal/version"
 )
 
 const (
@@ -27,8 +26,7 @@ const (
 	maxReconnectDelay = 60 * time.Second
 )
 
-// runSession holds one connection to one control-plane replica until it
-// breaks.
+// runSession holds one connection to one control-plane replica until it breaks.
 func (a *Agent) runSession(ctx context.Context, endpoint string) error {
 	a.activeEndpoint = endpoint
 	connection, err := a.dial(endpoint)
@@ -37,7 +35,6 @@ func (a *Agent) runSession(ctx context.Context, endpoint string) error {
 	}
 	defer connection.Close()
 	client := agentv1.NewAgentServiceClient(connection)
-
 	response, err := client.Register(ctx, a.registerRequest())
 	if err != nil {
 		return fmt.Errorf("register: %w", err)
@@ -48,26 +45,21 @@ func (a *Agent) runSession(ctx context.Context, endpoint string) error {
 		zap.Duration("heartbeatInterval", time.Duration(response.GetHeartbeatIntervalMillis())*time.Millisecond),
 		zap.Duration("lease", time.Duration(response.GetLeaseDurationSeconds())*time.Second),
 	)
-
 	stream, err := client.Connect(ctx)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
-
 	sessionCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go a.heartbeat(sessionCtx, stream, time.Duration(response.GetHeartbeatIntervalMillis())*time.Millisecond)
 	go a.reportStatus(sessionCtx, stream)
 	go a.forwardLogs(sessionCtx, stream)
 	go a.forwardExtensionReports(sessionCtx, stream)
-	// The receive loop sees a lost replica first: its exit ends the session,
-	// and run() reconnects (to the next replica when several are configured).
 	streamErr := make(chan error, 1)
 	go func() {
 		streamErr <- a.consume(sessionCtx, stream)
 		cancel()
 	}()
-
 	<-sessionCtx.Done()
 	select {
 	case err := <-streamErr:
@@ -79,7 +71,6 @@ func (a *Agent) runSession(ctx context.Context, endpoint string) error {
 	return sessionCtx.Err()
 }
 
-// dial opens the gRPC connection, with mTLS unless the agent runs insecure.
 func (a *Agent) dial(endpoint string) (*grpc.ClientConn, error) {
 	options := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
@@ -104,9 +95,6 @@ func (a *Agent) dial(endpoint string) (*grpc.ClientConn, error) {
 	return connection, nil
 }
 
-// clientTLS trusts the cluster CA and presents the node certificate. The
-// certificate's CN must match the node name, which the control plane checks
-// again on Register.
 func (a *Agent) clientTLS() (*tls.Config, error) {
 	certificate, err := tls.LoadX509KeyPair(a.cfg.CertFile, a.cfg.KeyFile)
 	if err != nil {
@@ -130,7 +118,6 @@ func (a *Agent) clientTLS() (*tls.Config, error) {
 	return tlsConfig, nil
 }
 
-// registerRequest is the node's self-description.
 func (a *Agent) registerRequest() *agentv1.RegisterRequest {
 	node := a.Node()
 	return &agentv1.RegisterRequest{
@@ -141,6 +128,7 @@ func (a *Agent) registerRequest() *agentv1.RegisterRequest {
 		Labels:       a.cfg.Labels,
 		Region:       a.cfg.Region,
 		Zone:         a.cfg.Zone,
+		Address:      a.address,
 		Capacity: &agentv1.Capacity{
 			CpuMillicores: node.Spec.Capacity.CPUMillicores,
 			MemoryBytes:   node.Spec.Capacity.MemoryBytes,
@@ -153,8 +141,6 @@ func (a *Agent) registerRequest() *agentv1.RegisterRequest {
 	}
 }
 
-// heartbeat renews the lease. It is separate from status reports so that a
-// slow or failed status write cannot make the node look dead.
 func (a *Agent) heartbeat(ctx context.Context, stream agentv1.AgentService_ConnectClient, every time.Duration) {
 	if every <= 0 {
 		every = DefaultHeartbeatInterval
@@ -181,7 +167,6 @@ func (a *Agent) heartbeat(ctx context.Context, stream agentv1.AgentService_Conne
 	}
 }
 
-// consume applies desired state and reports what happened.
 func (a *Agent) consume(ctx context.Context, stream agentv1.AgentService_ConnectClient) error {
 	for {
 		message, err := stream.Recv()
@@ -207,7 +192,6 @@ func (a *Agent) consume(ctx context.Context, stream agentv1.AgentService_Connect
 	}
 }
 
-// forwardLogs ships process output to the control plane as it is written.
 func (a *Agent) forwardLogs(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
 	for {
 		select {
@@ -227,11 +211,6 @@ func (a *Agent) forwardLogs(ctx context.Context, stream agentv1.AgentService_Con
 	}
 }
 
-// applyAllocation runs the supervisor for one allocation and reports the
-// result. A supervisor failure is reported, not swallowed: the control plane
-// has to be able to say why a replica is not running.
-// forwardExtensionReports sends the latest extension process state on the
-// session: first the snapshot a reconnect needs, then each transition.
 func (a *Agent) forwardExtensionReports(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
 	send := func(report extensionReport) error {
 		return stream.Send(&agentv1.AgentMessage{Message: &agentv1.AgentMessage_ExtensionStatus{
@@ -270,8 +249,6 @@ func (a *Agent) applyAllocation(ctx context.Context, update *agentv1.AllocationU
 		return
 	}
 	if allocation.Spec.NodeName != a.cfg.NodeName {
-		// The control plane filters by node, but a bug there must not make
-		// this agent run someone else's workload.
 		a.log.Warn("ignoring allocation bound to another node",
 			zap.String("allocation", allocation.Name),
 			zap.String("boundTo", allocation.Spec.NodeName),
@@ -283,8 +260,6 @@ func (a *Agent) applyAllocation(ctx context.Context, update *agentv1.AllocationU
 	}
 }
 
-// reportStatus sends the supervisor's view on a timer. Status is separate
-// from the heartbeat: a failed status write must not make the node look dead.
 func (a *Agent) reportStatus(ctx context.Context, stream agentv1.AgentService_ConnectClient) {
 	ticker := time.NewTicker(a.cfg.StatusInterval)
 	defer ticker.Stop()
@@ -304,7 +279,6 @@ func (a *Agent) reportStatus(ctx context.Context, stream agentv1.AgentService_Co
 	}
 }
 
-// statusReport collects the supervisor's view of every allocation it knows.
 func (a *Agent) statusReport() *agentv1.StatusReport {
 	report := &agentv1.StatusReport{
 		Available: &agentv1.Capacity{
@@ -317,9 +291,11 @@ func (a *Agent) statusReport() *agentv1.StatusReport {
 		if !ok {
 			continue
 		}
+		ready := state.Ready
 		reported := &agentv1.AllocationStatus{
 			AllocationName: name,
 			Phase:          string(allocationPhase(state.State)),
+			Ready:          &ready,
 			Pid:            state.PID,
 			WorkDir:        a.super.WorkDir(name),
 			RestartCount:   state.RestartCount,
@@ -334,7 +310,6 @@ func (a *Agent) statusReport() *agentv1.StatusReport {
 	return report
 }
 
-// allocationPhase maps a supervisor state onto the API's phases.
 func allocationPhase(state supervisor.State) v1.AllocationPhase {
 	switch state {
 	case supervisor.StatePending, supervisor.StatePreparing:
@@ -352,8 +327,6 @@ func allocationPhase(state supervisor.State) v1.AllocationPhase {
 	}
 }
 
-// run keeps reconnecting until ctx is cancelled, with jittered backoff so that
-// a control plane restart does not bring every agent back at once.
 func (a *Agent) run(ctx context.Context) error {
 	delay := minReconnectDelay
 	endpoints := controlPlaneEndpoints(a.cfg.ControlPlane)

@@ -6,13 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	"github.com/sodinq/territory/internal/extension"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"go.uber.org/zap"
 )
 
 func controllerTestLoop(t *testing.T, requires []string, allowed ...string) (*controllerLoop, *resource.Client) {
@@ -132,7 +131,6 @@ func TestControllerWriteRejections(t *testing.T) {
 func TestControllerWriteApplyStatusDelete(t *testing.T) {
 	loop, resources := controllerTestLoop(t, []string{extension.CapResourcesWrite}, "Workload")
 	ctx := t.Context()
-
 	// APPLY creates, then updates the same name without a resourceVersion.
 	create := &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_APPLY, ObjectJson: workloadWriteJSON(t, "survival", "first")}
 	if err := loop.apply(ctx, create); err != nil {
@@ -157,7 +155,6 @@ func TestControllerWriteApplyStatusDelete(t *testing.T) {
 	if workload.Spec.Server.MOTD != "second" || workload.ObjectMeta.Generation != 2 {
 		t.Errorf("after update: motd %q generation %d, want second/2", workload.Spec.Server.MOTD, workload.ObjectMeta.Generation)
 	}
-
 	// UPDATE_STATUS writes only the status.
 	statusBody, _ := json.Marshal(map[string]any{
 		"apiVersion": v1.GroupVersion,
@@ -179,8 +176,6 @@ func TestControllerWriteApplyStatusDelete(t *testing.T) {
 	if workload.Spec.Server.MOTD != "second" {
 		t.Error("status write changed the spec")
 	}
-
-	// DELETE removes the object.
 	deleteBody, _ := json.Marshal(map[string]any{
 		"apiVersion": v1.GroupVersion,
 		"kind":       v1.KindWorkload,

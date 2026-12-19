@@ -36,7 +36,6 @@ func TestUserDefinedRoleAllowsExactlyItsRules(t *testing.T) {
 	})
 	authorizer := NewRBACAuthorizerWithResources(resources)
 	user := UserInfo{Name: "ops-box", Groups: []string{v1.RoleGroup("release-manager")}}
-
 	cases := []struct {
 		name    string
 		attrs   Attributes
@@ -104,7 +103,6 @@ func TestRoleChangesTakeEffectWithoutRestart(t *testing.T) {
 	if err := authorizer.Authorize(t.Context(), deleteNode); err == nil {
 		t.Fatalf("delete allowed before Role update")
 	}
-
 	snapshot, err := resources.Get(t.Context(), v1.KindRole, "mutable")
 	if err != nil {
 		t.Fatalf("get role: %v", err)
@@ -117,7 +115,6 @@ func TestRoleChangesTakeEffectWithoutRestart(t *testing.T) {
 	if err := authorizer.Authorize(t.Context(), deleteNode); err != nil {
 		t.Fatalf("Role update not visible without restart: %v", err)
 	}
-
 	if err := resources.Delete(t.Context(), v1.KindRole, "mutable", 0); err != nil {
 		t.Fatalf("delete role: %v", err)
 	}
@@ -223,7 +220,6 @@ func TestJoinBindsRoleGroupIntoCertificate(t *testing.T) {
 	if !slices.Contains(cert.Subject.Organization, "system:nodes") || !slices.Contains(cert.Subject.Organization, v1.RoleGroup("release-manager")) {
 		t.Errorf("organizations = %v, want system:nodes and %s", cert.Subject.Organization, v1.RoleGroup("release-manager"))
 	}
-
 	missing := f.issueToken(t, func(token *v1.BootstrapToken) { token.Spec.Role = "ghost" })
 	recorder = f.join(t, `{"token":"`+missing+`","nodeName":"ops-box-2"}`)
 	if recorder.Code != http.StatusUnprocessableEntity {

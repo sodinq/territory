@@ -67,7 +67,7 @@ func TestShouldRestart(t *testing.T) {
 		{v1.RestartOnFailure, 137, true},
 		{v1.RestartNever, 0, false},
 		{v1.RestartNever, 1, false},
-		{"", 1, true}, // unset means the default policy, Always
+		{"", 1, true},
 	}
 	for _, tc := range tests {
 		if got := ShouldRestart(tc.policy, tc.exitCode); got != tc.want {

@@ -2,6 +2,22 @@
 
 ## Unreleased - 1.1.0
 
+**Added**
+
+- Node advertise address and allocation endpoints: the agent resolves a
+  routable address (`territory-agent --address`, `TERRITORY_ADDRESS`,
+  `cluster.hcl` `agent.address`, or auto-detected non-loopback interface;
+  loopback only explicit), sends it in `RegisterRequest.address` (additive
+  proto field), and it lands in `Node.spec.address`; invalid addresses are
+  refused with `422`/`InvalidArgument`. `trctl join --address` carries it into
+  the unit/command.
+- `Allocation.status.endpoint` (`host:port` from node address + effective
+  server/network/default port) written with allocation status, and the
+  allocation `Ready` condition driven by runtime readiness (supervisor records
+  when its ready-address probe accepts; agent reports `ready` in
+  `AllocationStatus` as an optional proto field; 1.0 agents without the field
+  are treated as ready once Running).
+
 **Removed**
 
 - The deprecated `v1alpha1` view and everything that existed to serve it:

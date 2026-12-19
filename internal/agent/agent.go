@@ -1,8 +1,3 @@
-// Package agent is the node side: register with the control plane, watch this
-// node's allocations, supervise their processes, report status.
-//
-// The agent dials out, never accepts inbound control, and keeps running
-// servers alive while the control plane is unreachable.
 package agent
 
 import (
@@ -18,12 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
-
 	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
 	"github.com/sodinq/territory/internal/version"
+	"go.uber.org/zap"
 )
 
 var ErrTransportNotImplemented = errors.New(
@@ -39,12 +33,14 @@ const (
 )
 
 type Config struct {
-	NodeName          string
-	ControlPlane      string
-	DataDir           string
-	Labels            map[string]string
-	Region            string
-	Zone              string
+	NodeName     string
+	ControlPlane string
+	DataDir      string
+	Labels       map[string]string
+	Region       string
+	Zone         string
+	// Empty detects a non-loopback interface address (loopback is only allowed explicitly, for single-host clusters).
+	Address           string
 	Capacity          v1.NodeCapacity
 	HeartbeatInterval time.Duration
 	LeaseDuration     time.Duration
@@ -53,19 +49,11 @@ type Config struct {
 	CACertFile        string
 	CertFile          string
 	KeyFile           string
-	// ExtensionsDir holds installed runtime extension packages as
-	// <dir>/<id>/<version>/. Defaults to <data-dir>/extensions.
-	ExtensionsDir string
-	// APIServer is the control plane's HTTP API, used to list Extension
-	// objects and download their packages. Empty disables distribution: the
-	// node runs only packages placed under ExtensionsDir.
-	APIServer string
-	// ExtensionSyncInterval is how often the node re-checks the control
-	// plane for extensions; DefaultExtensionSyncInterval when zero.
+	ExtensionsDir     string
+	// Empty disables distribution: the node runs only packages placed under ExtensionsDir.
+	APIServer             string
 	ExtensionSyncInterval time.Duration
-	// ExtensionRunAs names an unprivileged user for runtime extension
-	// processes (Linux/Unix only); empty keeps the current user.
-	ExtensionRunAs string
+	ExtensionRunAs        string
 }
 
 type Options struct {
@@ -76,19 +64,17 @@ type Options struct {
 }
 
 type Agent struct {
-	instanceID string
-	cfg        Config
-	// endpointIndex cycles the control-plane gRPC endpoints on each attempt;
-	// activeEndpoint is the one the current session is on.
-	endpointIndex  int
-	activeEndpoint string
-	runtimes       *runtime.Registry
-	super          *supervisor.Supervisor
-	log            *zap.Logger
-	now            func() time.Time
-	logs           chan logChunk
-	started        time.Time
-
+	instanceID       string
+	cfg              Config
+	endpointIndex    int
+	activeEndpoint   string
+	runtimes         *runtime.Registry
+	super            *supervisor.Supervisor
+	log              *zap.Logger
+	now              func() time.Time
+	logs             chan logChunk
+	started          time.Time
+	address          string
 	extensionReports chan extensionReport
 	extensionMu      sync.Mutex
 	extensionState   map[string]extensionReport
@@ -123,7 +109,11 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	if !cfg.Insecure && (cfg.CertFile == "" || cfg.KeyFile == "") {
 		return nil, errors.New("agent: TLS credentials are required unless Insecure is set")
 	}
-
+	address, err := ResolveAddress(cfg.Address)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Address = address
 	runtimes := opts.Runtimes
 	if runtimes == nil {
 		return nil, errors.New("agent: no runtimes configured")
@@ -152,6 +142,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	}
 	return &Agent{
 		instanceID:       newInstanceID(),
+		address:          address,
 		cfg:              cfg,
 		runtimes:         runtimes,
 		super:            sup,
@@ -164,16 +155,11 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	}, nil
 }
 
-// logChunk is one piece of an allocation's output on its way to the control
-// plane.
 type logChunk struct {
 	allocation string
 	data       []byte
 }
 
-// logSink turns process output into logChunks. It never blocks the server
-// process: when the session cannot keep up, chunks are dropped rather than
-// stalling the game server.
 type logSink struct {
 	chunks     chan logChunk
 	allocation string
@@ -187,8 +173,7 @@ func (s logSink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// newInstanceID identifies this agent process, so a restart is not mistaken
-// for a second node.
+// newInstanceID identifies this agent process, so a restart is not mistaken for a second node.
 func newInstanceID() string {
 	buf := make([]byte, 8)
 	if _, err := rand.Read(buf); err != nil {
@@ -224,7 +209,7 @@ func (a *Agent) Node() *v1.Node {
 		Region:               a.cfg.Region,
 		Zone:                 a.cfg.Zone,
 		Capacity:             a.Capacity(),
-		Address:              a.controlPlaneAddress(),
+		Address:              a.address,
 		LeaseDurationSeconds: int32(a.cfg.LeaseDuration.Seconds()),
 	}
 	node.Status = v1.NodeStatus{
@@ -234,9 +219,6 @@ func (a *Agent) Node() *v1.Node {
 	return node
 }
 
-// controlPlaneEndpoints splits the configured addresses; several replicas are
-// given as a comma-separated list and tried in turn, so an agent survives one
-// replica going away.
 func controlPlaneEndpoints(raw string) []string {
 	var endpoints []string
 	for part := range strings.SplitSeq(raw, ",") {
@@ -265,11 +247,6 @@ func (a *Agent) Capacity() v1.NodeCapacity {
 	return capacity
 }
 
-// TODO(T10): open the gRPC session, register the Node, stream
-// AllocationEvents for this node into Supervisor.Ensure, send status and
-// lease renewals every HeartbeatInterval, and reconnect with jittered
-// backoff when the control plane is unreachable. Until that transport
-// exists Run reports the gap instead of pretending to work.
 func (a *Agent) Run(ctx context.Context) error {
 	a.log.Info("agent starting",
 		zap.String("node", a.cfg.NodeName),
