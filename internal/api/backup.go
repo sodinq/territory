@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,18 @@ import (
 const maxBackupBytes = 64 << 20
 
 // Only cluster-admin holds the backup verb.
+func rollbackRestore(ctx context.Context, store storage.BackupStore, previous []storage.Record) error {
+	if _, err := store.DeleteAll(ctx); err != nil {
+		return fmt.Errorf("delete partial restore: %w", err)
+	}
+	for _, record := range previous {
+		if err := store.PutRaw(ctx, record.Key, record.Data); err != nil {
+			return fmt.Errorf("restore %s: %w", record.Key, err)
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	if !s.authorize(w, r, Attributes{User: userFromRequest(r), Verb: VerbBackup, Kind: "Backup", Name: "cluster"}) {
 		return
@@ -87,8 +100,16 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, record := range document.Records {
 		if err := backupStore.PutRaw(r.Context(), record.Key, record.Data); err != nil {
-			writeError(w, newError(http.StatusInternalServerError, reasonInternal,
-				fmt.Sprintf("restore stopped at %s: %v", record.Key, err), err))
+			rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+			rollbackErr := rollbackRestore(rollbackCtx, backupStore, existing)
+			cancel()
+			if rollbackErr != nil {
+				writeError(w, newError(http.StatusInternalServerError, reasonInternal,
+					fmt.Sprintf("restore stopped at %s: %v; rollback failed: %v", record.Key, err, rollbackErr), err))
+				return
+			}
+			message := fmt.Sprintf("restore stopped at %s: %v; the previous cluster records were restored", record.Key, err)
+			writeError(w, newError(http.StatusInternalServerError, reasonInternal, message, err))
 			return
 		}
 	}

@@ -21,7 +21,9 @@
 - `trctl world list` (alias `ls`) lists world snapshots with the snapshot
   columns; `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
   backup document and reports record counts, existing cluster records and
-  whether `--force` would be required, writing nothing; `trctl get
+  whether `--force` would be required, writing nothing; a failed restore write
+  now rolls back to the pre-restore records (via a fresh 30s timeout) and
+  reports that the previous cluster state was restored; `trctl get
   worldsnapshots` now has snapshot-specific columns (workload, ordinal, size,
   format, source node, reason).
 - Snapshot retention and fresh-world visibility: `worlds { keep = 3 }`

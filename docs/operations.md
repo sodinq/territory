@@ -130,7 +130,10 @@ World snapshots are archived copies of a replica's world directories:
   workload, ordinal, size, format, source node, reason and age.
 - **Backup dry run:** `trctl restore --file backup.json --dry-run` validates a
   backup document and reports record counts and whether `--force` would be
-  needed without writing; full staged/swap etcd restore is still pending.
+  needed without writing. A failed restore write now rolls back to the
+  pre-restore records (best-effort with a bounded timeout) instead of leaving
+  partial state; a rollback failure is reported explicitly. Full staged/swap
+  etcd restore is still pending.
 
 ## Drain and rollout
 
