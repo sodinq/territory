@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
 	"github.com/sodinq/territory/api/v1"
@@ -21,15 +23,21 @@ import (
 )
 
 type sessionFixture struct {
-	ca     *pki.CA
-	client *resource.Client
-	server *grpc.Server
-	dial   func(t *testing.T, nodeName string) agentv1.AgentServiceClient
+	ca      *pki.CA
+	client  *resource.Client
+	server  *grpc.Server
+	service *Service
+	dial    func(t *testing.T, nodeName string) agentv1.AgentServiceClient
 }
 
 // newSessionFixture wires the real service over an in-memory connection with
 // real certificates, so the identity check is exercised rather than mocked.
 func newSessionFixture(t *testing.T) *sessionFixture {
+	t.Helper()
+	return newSessionFixtureForVersion(t, "")
+}
+
+func newSessionFixtureForVersion(t *testing.T, controlPlaneVersion string) *sessionFixture {
 	t.Helper()
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
@@ -48,7 +56,12 @@ func newSessionFixture(t *testing.T) *sessionFixture {
 	if err != nil {
 		t.Fatalf("Issue server: %v", err)
 	}
-	service, err := New(Options{Resources: client, HeartbeatInterval: time.Second, LeaseDuration: 5 * time.Second})
+	service, err := New(Options{
+		Resources:           client,
+		HeartbeatInterval:   time.Second,
+		LeaseDuration:       5 * time.Second,
+		ControlPlaneVersion: controlPlaneVersion,
+	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -66,7 +79,7 @@ func newSessionFixture(t *testing.T) *sessionFixture {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 
-	f := &sessionFixture{ca: ca, client: client, server: server}
+	f := &sessionFixture{ca: ca, client: client, server: server, service: service}
 	f.dial = func(t *testing.T, nodeName string) agentv1.AgentServiceClient {
 		t.Helper()
 		nodeCert, err := ca.Issue(pki.IssueOptions{
@@ -109,7 +122,7 @@ func mustKeyPair(t *testing.T, certificate *pki.Certificate) tls.Certificate {
 func registerRequest(nodeName string) *agentv1.RegisterRequest {
 	return &agentv1.RegisterRequest{
 		NodeName:     nodeName,
-		AgentVersion: "test",
+		AgentVersion: "v1.0.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Region:       "cn",
@@ -379,7 +392,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	// clobbering the phase or failing registration.
 	request := &agentv1.RegisterRequest{
 		NodeName:     "node-01",
-		AgentVersion: "v-test",
+		AgentVersion: "v1.0.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Runtimes:     []string{"minecraft.paper"},
@@ -393,7 +406,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 		t.Fatalf("get node: %v", err)
 	}
 	current := snapshot.Object.(*v1.Node)
-	if current.Status.Agent.Version != "v-test" || len(current.Status.Agent.Runtimes) != 1 {
+	if current.Status.Agent.Version != "v1.0.0" || len(current.Status.Agent.Runtimes) != 1 {
 		t.Errorf("agent status lost: %+v", current.Status.Agent)
 	}
 	if current.Status.Phase != v1.NodePhaseReady {
@@ -401,5 +414,50 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	}
 	if len(current.Status.Conditions) != 1 || current.Status.Conditions[0].Reason != "HeartbeatFresh" {
 		t.Errorf("conditions lost: %+v", current.Status.Conditions)
+	}
+}
+
+func TestRegisterCompatibilityWindow(t *testing.T) {
+	// 1.0 control plane accepts a 0.3 agent and refuses 0.2 naming both.
+	f := newSessionFixtureForVersion(t, "v1.0.0")
+	older := registerRequest("node-01")
+	older.AgentVersion = "v0.3.2"
+	if _, err := f.dial(t, "node-01").Register(t.Context(), older); err != nil {
+		t.Fatalf("0.3 agent against 1.0 control plane refused: %v", err)
+	}
+	node, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
+	if err != nil {
+		t.Fatalf("get node: %v", err)
+	}
+	if got := node.Object.(*v1.Node).Status.Agent.Version; got != "v0.3.2" {
+		t.Errorf("recorded agent version = %q, want v0.3.2", got)
+	}
+	tooOld := registerRequest("node-02")
+	tooOld.AgentVersion = "v0.2.0"
+	_, err = f.dial(t, "node-02").Register(t.Context(), tooOld)
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("0.2 agent code = %v, want FailedPrecondition (%v)", status.Code(err), err)
+	}
+	for _, want := range []string{"v0.2.0", "v1.0.0", "v0.3.x and v1.0.x"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal %q lacks %q", err, want)
+		}
+	}
+	if _, err := f.client.Get(t.Context(), v1.KindNode, "node-02"); err == nil {
+		t.Error("a refused agent still registered its node")
+	}
+
+	// A 1.0 agent against a 0.3 control plane is refused and told the window.
+	old := newSessionFixtureForVersion(t, "v0.3.0")
+	newer := registerRequest("node-01")
+	newer.AgentVersion = "v1.0.0"
+	_, err = old.dial(t, "node-01").Register(t.Context(), newer)
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("1.0 agent against 0.3 control plane code = %v, want FailedPrecondition (%v)", status.Code(err), err)
+	}
+	for _, want := range []string{"v1.0.0", "v0.3.0", "v0.2.x and v0.3.x", "upgrade the control plane"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal %q lacks %q", err, want)
+		}
 	}
 }

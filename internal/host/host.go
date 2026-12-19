@@ -3,9 +3,11 @@
 // environment, checks that the process is the extension its manifest declares
 // before trusting it, and restarts it with backoff when it exits.
 //
-// The socket is the only channel between host and extension. The extension
-// never sees the control plane or etcd, and its environment is built from
-// scratch rather than inherited from the host.
+// The extension socket is the main channel between host and extension. For
+// controller extensions the host also serves ControllerHostService (read,
+// list, watch inside the manifest's kinds) on a second socket named by
+// TERRITORY_EXTENSION_HOST_SOCKET. The extension never sees the control plane
+// or etcd, and its environment is built from scratch rather than inherited.
 package host
 
 import (
@@ -31,7 +33,9 @@ import (
 	controllerv1 "github.com/sodinq/territory/gen/go/territory/controller/v1"
 	runtimev1 "github.com/sodinq/territory/gen/go/territory/runtime/v1"
 	agentruntime "github.com/sodinq/territory/internal/agent/runtime"
+	"github.com/sodinq/territory/internal/compat"
 	"github.com/sodinq/territory/internal/extension"
+	"github.com/sodinq/territory/internal/resource"
 )
 
 // The extension's whole environment. Nothing from the host's environment is
@@ -76,6 +80,9 @@ type Options struct {
 	// territory.controller.v1.ControllerService instead of the runtime
 	// service, and its handshake is checked the same way.
 	Controller bool
+	// Resources lets a controller host serve ControllerHostService (read,
+	// list, watch) to the extension; nil leaves the host socket absent.
+	Resources *resource.Client
 
 	HandshakeTimeout time.Duration
 	StopTimeout      time.Duration
@@ -92,8 +99,11 @@ type Host struct {
 	mu         sync.Mutex
 	runtime    *Runtime
 	controller controllerv1.ControllerServiceClient
+	hostServer *grpc.Server
 	info       describeInfo
 	attempt    int32
+
+	hostSocket string
 }
 
 // describeInfo is the verified identity of the running process, whichever
@@ -163,8 +173,13 @@ func New(opts Options) (*Host, error) {
 	// The socket name is derived from the extension id and kept short: a
 	// Unix socket path is limited to about a hundred bytes on most systems.
 	sum := sha256.Sum256([]byte(opts.Manifest.ID))
-	socket := filepath.Join(opts.SocketDir, "e-"+hex.EncodeToString(sum[:4])+".sock")
-	return &Host{opts: opts, log: opts.Logger, socket: socket, entrypoint: entrypoint}, nil
+	short := hex.EncodeToString(sum[:4])
+	socket := filepath.Join(opts.SocketDir, "e-"+short+".sock")
+	hostSocket := ""
+	if opts.Controller && opts.Resources != nil {
+		hostSocket = filepath.Join(opts.SocketDir, "h-"+short+".sock")
+	}
+	return &Host{opts: opts, log: opts.Logger, socket: socket, hostSocket: hostSocket, entrypoint: entrypoint}, nil
 }
 
 // SocketPath is the Unix socket the extension is told to listen on.
@@ -200,6 +215,10 @@ func (h *Host) Controller() (controllerv1.ControllerServiceClient, bool) {
 // backoff whenever it exits or fails to become ready. A clean stop returns
 // nil.
 func (h *Host) Run(ctx context.Context) error {
+	if err := h.startHostServer(); err != nil {
+		return err
+	}
+	defer h.stopHostServer()
 	for {
 		if ctx.Err() != nil {
 			h.emit(Status{Phase: v1.ExtensionPhaseInstalled, Reason: "Stopped", Message: "extension not running"})
@@ -331,7 +350,7 @@ func (h *Host) clearService() {
 
 func (h *Host) environment() []string {
 	manifest := h.opts.Manifest
-	return []string{
+	env := []string{
 		"PATH=" + os.Getenv("PATH"),
 		EnvID + "=" + manifest.ID,
 		EnvVersion + "=" + manifest.Version,
@@ -339,6 +358,51 @@ func (h *Host) environment() []string {
 		EnvSocket + "=" + h.socket,
 		EnvCapabilities + "=" + strings.Join(manifest.Requires, ","),
 	}
+	if h.hostSocket != "" {
+		env = append(env, extension.EnvHostSocket+"="+h.hostSocket)
+	}
+	return env
+}
+
+// startHostServer serves ControllerHostService on the host socket when a
+// controller host has resources to answer reads from.
+func (h *Host) startHostServer() error {
+	if h.hostSocket == "" {
+		return nil
+	}
+	_ = os.Remove(h.hostSocket)
+	listener, err := net.Listen("unix", h.hostSocket)
+	if err != nil {
+		return fmt.Errorf("host: extension %s: listen host socket %s: %w", h.opts.Manifest.ID, h.hostSocket, err)
+	}
+	server := grpc.NewServer()
+	controllerv1.RegisterControllerHostServiceServer(server, newHostReadService(h.opts.Resources, h.opts.Manifest, h.log))
+	h.mu.Lock()
+	h.hostServer = server
+	h.mu.Unlock()
+	go func() { _ = server.Serve(listener) }()
+	return nil
+}
+
+func (h *Host) stopHostServer() {
+	h.mu.Lock()
+	server := h.hostServer
+	h.hostServer = nil
+	h.mu.Unlock()
+	if server == nil {
+		return
+	}
+	stopped := make(chan struct{})
+	go func() {
+		server.GracefulStop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(h.opts.StopTimeout):
+		server.Stop()
+	}
+	_ = os.Remove(h.hostSocket)
 }
 
 // handshake waits for the extension to serve its socket and calls Describe,
@@ -443,8 +507,8 @@ func (h *Host) verify(describe describeInfo) error {
 	if describe.name != manifest.ID {
 		return fmt.Errorf("%w: process reports %q, manifest declares %q", errHandshake, describe.name, manifest.ID)
 	}
-	if describe.hostAPI != "" && describe.hostAPI != extension.HostAPIVersion {
-		return fmt.Errorf("%w: process speaks host API %q, this host speaks %q", errHandshake, describe.hostAPI, extension.HostAPIVersion)
+	if err := compat.CheckHostAPI(describe.hostAPI); err != nil {
+		return fmt.Errorf("%w: process speaks %s, this host speaks %s: %v", errHandshake, describe.hostAPI, extension.HostAPIVersion, err)
 	}
 	declared := slices.Clone(manifest.Capabilities)
 	slices.Sort(declared)

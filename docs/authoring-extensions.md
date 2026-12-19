@@ -148,11 +148,36 @@ if err := controllerhost.Serve(ctx, identity, Reconcile, controllerhost.Options{
 | Answer `APPLY` for create-or-update, `UPDATE_STATUS` for status only, `DELETE` to remove. | The host adopts the stored `resourceVersion`; the first failing write stops that answer. |
 | Return `Requeue: true` to be called again for the same object after a second. | For dependencies that are not ready yet. |
 | Return `Message` to explain why nothing was written. | It is logged on the control plane (for example an empty group). |
+| Reads need `resources.read` (`List`, `Read`) or `resources.watch` (`Watch`) in `requires`, and the kind must be a `resource` block or `writes` entry. | Nothing outside the manifest's kinds is visible; refusals are logged and returned as `PermissionDenied`. |
+
+A reconciler that needs objects besides the one in hand opens the host socket
+from `TERRITORY_EXTENSION_HOST_SOCKET`:
+
+```go
+host, err := controllerhost.OpenHost()
+if err != nil {
+	return controllerhost.Result{}, err
+}
+defer host.Close()
+
+members, err := host.List(ctx, "Workload", "io.github.sodinq.territory/proxyGroup=tennismatch")
+if err != nil {
+	return controllerhost.Result{}, err
+}
+_, revision, err := host.Read(ctx, "ProxyGroup", object.Name)
+if err != nil {
+	return controllerhost.Result{}, err
+}
+err = host.Watch(ctx, "Workload", "app=pvp", revision, func(event controllerhost.WatchEvent) error {
+	// event.Type is ADDED, MODIFIED or DELETED; event.Object is the object JSON.
+	return nil
+})
+```
 
 The worked example is `internal/proxygroup` and
 `cmd/territory-extension-proxygroup`, packaged from
 `examples/extension-proxygroup.hcl`; the control-plane side lives in
-`internal/host/controller.go`.
+`internal/host/controller.go` and `internal/host/read.go`.
 
 ## 3. Package and install
 

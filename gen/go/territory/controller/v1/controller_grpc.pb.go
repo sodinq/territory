@@ -182,3 +182,195 @@ var ControllerService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "territory/controller/v1/controller.proto",
 }
+
+const (
+	ControllerHostService_Read_FullMethodName  = "/territory.controller.v1.ControllerHostService/Read"
+	ControllerHostService_List_FullMethodName  = "/territory.controller.v1.ControllerHostService/List"
+	ControllerHostService_Watch_FullMethodName = "/territory.controller.v1.ControllerHostService/Watch"
+)
+
+// ControllerHostServiceClient is the client API for ControllerHostService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ControllerHostService is served by the control plane's extension host on the
+// socket named by TERRITORY_EXTENSION_HOST_SOCKET. Controller extensions call
+// it to read, list and watch objects within the kinds their manifest declares;
+// Read/List need the resources.read grant and Watch needs resources.watch.
+type ControllerHostServiceClient interface {
+	Read(ctx context.Context, in *ReadRequest, opts ...grpc.CallOption) (*ReadResponse, error)
+	List(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListResponse, error)
+	Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEvent], error)
+}
+
+type controllerHostServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewControllerHostServiceClient(cc grpc.ClientConnInterface) ControllerHostServiceClient {
+	return &controllerHostServiceClient{cc}
+}
+
+func (c *controllerHostServiceClient) Read(ctx context.Context, in *ReadRequest, opts ...grpc.CallOption) (*ReadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadResponse)
+	err := c.cc.Invoke(ctx, ControllerHostService_Read_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controllerHostServiceClient) List(ctx context.Context, in *ListRequest, opts ...grpc.CallOption) (*ListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListResponse)
+	err := c.cc.Invoke(ctx, ControllerHostService_List_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controllerHostServiceClient) Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ControllerHostService_ServiceDesc.Streams[0], ControllerHostService_Watch_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRequest, WatchEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ControllerHostService_WatchClient = grpc.ServerStreamingClient[WatchEvent]
+
+// ControllerHostServiceServer is the server API for ControllerHostService service.
+// All implementations must embed UnimplementedControllerHostServiceServer
+// for forward compatibility.
+//
+// ControllerHostService is served by the control plane's extension host on the
+// socket named by TERRITORY_EXTENSION_HOST_SOCKET. Controller extensions call
+// it to read, list and watch objects within the kinds their manifest declares;
+// Read/List need the resources.read grant and Watch needs resources.watch.
+type ControllerHostServiceServer interface {
+	Read(context.Context, *ReadRequest) (*ReadResponse, error)
+	List(context.Context, *ListRequest) (*ListResponse, error)
+	Watch(*WatchRequest, grpc.ServerStreamingServer[WatchEvent]) error
+	mustEmbedUnimplementedControllerHostServiceServer()
+}
+
+// UnimplementedControllerHostServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedControllerHostServiceServer struct{}
+
+func (UnimplementedControllerHostServiceServer) Read(context.Context, *ReadRequest) (*ReadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Read not implemented")
+}
+func (UnimplementedControllerHostServiceServer) List(context.Context, *ListRequest) (*ListResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method List not implemented")
+}
+func (UnimplementedControllerHostServiceServer) Watch(*WatchRequest, grpc.ServerStreamingServer[WatchEvent]) error {
+	return status.Error(codes.Unimplemented, "method Watch not implemented")
+}
+func (UnimplementedControllerHostServiceServer) mustEmbedUnimplementedControllerHostServiceServer() {}
+func (UnimplementedControllerHostServiceServer) testEmbeddedByValue()                               {}
+
+// UnsafeControllerHostServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ControllerHostServiceServer will
+// result in compilation errors.
+type UnsafeControllerHostServiceServer interface {
+	mustEmbedUnimplementedControllerHostServiceServer()
+}
+
+func RegisterControllerHostServiceServer(s grpc.ServiceRegistrar, srv ControllerHostServiceServer) {
+	// If the following call panics, it indicates UnimplementedControllerHostServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ControllerHostService_ServiceDesc, srv)
+}
+
+func _ControllerHostService_Read_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerHostServiceServer).Read(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControllerHostService_Read_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerHostServiceServer).Read(ctx, req.(*ReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControllerHostService_List_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerHostServiceServer).List(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControllerHostService_List_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerHostServiceServer).List(ctx, req.(*ListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControllerHostService_Watch_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ControllerHostServiceServer).Watch(m, &grpc.GenericServerStream[WatchRequest, WatchEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ControllerHostService_WatchServer = grpc.ServerStreamingServer[WatchEvent]
+
+// ControllerHostService_ServiceDesc is the grpc.ServiceDesc for ControllerHostService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ControllerHostService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "territory.controller.v1.ControllerHostService",
+	HandlerType: (*ControllerHostServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Read",
+			Handler:    _ControllerHostService_Read_Handler,
+		},
+		{
+			MethodName: "List",
+			Handler:    _ControllerHostService_List_Handler,
+		},
+	},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Watch",
+			Handler:       _ControllerHostService_Watch_Handler,
+			ServerStreams: true,
+		},
+	},
+	Metadata: "territory/controller/v1/controller.proto",
+}

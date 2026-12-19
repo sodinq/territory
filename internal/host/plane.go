@@ -205,6 +205,7 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		SocketDir:        c.SocketDir,
 		Logger:           c.Logger,
 		Controller:       len(manifest.Resources) > 0,
+		Resources:        c.Resources,
 		HandshakeTimeout: c.HandshakeTimeout,
 		StopTimeout:      c.StopTimeout,
 		RestartBaseDelay: c.RestartBaseDelay,

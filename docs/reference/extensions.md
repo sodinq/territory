@@ -134,6 +134,7 @@ plane watches the declared kinds and calls the extension's gRPC service
 | --- | --- |
 | `Describe` | Identity and capabilities, checked against the manifest exactly like a runtime extension: `name` must equal the manifest id, `capabilities` must equal the manifest's set, `host_api_version` must be `v1`. |
 | `Reconcile` | Called once per object change with `kind`, `name`, `generation`, the complete object as JSON, and `deleted=true` for the removal observation (the object JSON is the last observed state, so a controller can name what it created). Answers ordered `writes`, an optional `message` that is logged, and `requeue` (retried after one second). |
+| `Read`, `List`, `Watch` | Served by the host on the socket named by `TERRITORY_EXTENSION_HOST_SOCKET` (`ControllerHostService`). `Read`/`List` need `resources.read`; `Watch` needs `resources.watch`; the requested kind must be a `resource` block or `writes` entry in the manifest. `ReadRequest{kind,name}` returns `object_json` and `revision`; `ListRequest{kind,label_selector}` returns `objects_json` sorted by name; `WatchRequest{kind,label_selector,after_revision}` streams `WatchEvent{type,object_json,revision}` (`ADDED`/`MODIFIED`/`DELETED`). |
 
 Each write is `{operation, object_json}`:
 
@@ -147,8 +148,10 @@ Every write needs the `resources.write` grant, and its kind must be declared by
 the manifest (a `resource` block or a `writes` entry); anything else is refused
 with a logged message and no write. Writes are applied in order and the first
 failure stops that answer. `Reconcile` is called one at a time per extension.
-The `resources.read` and `resources.watch` grants are in the catalogue but no
-read RPC exists yet in 0.2: controllers see the watched object in the request.
+Controllers see the watched object in the `Reconcile` request and can fetch
+other objects with `ControllerHostService.Read`/`List`/`Watch` within the
+kinds their manifest declares. Refusals (missing grant, undeclared kind) are
+logged on the control plane and returned as gRPC `PermissionDenied`.
 
 ### Example: ProxyGroup
 
@@ -206,6 +209,7 @@ environment built from scratch:
 | `TERRITORY_EXTENSION_ID`, `_VERSION` | manifest id and version |
 | `TERRITORY_EXTENSION_DIR` | the version directory (absolute) |
 | `TERRITORY_EXTENSION_SOCKET` | Unix socket path the extension must serve |
+| `TERRITORY_EXTENSION_HOST_SOCKET` | Controller extensions only: Unix socket serving `territory.controller.v1.ControllerHostService` (`Read`/`List`/`Watch`) |
 | `TERRITORY_EXTENSION_CAPABILITIES` | comma-separated `requires` grants |
 
 Nothing else from the host environment is inherited. The extension serves

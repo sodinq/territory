@@ -521,3 +521,31 @@ func TestNewValidatesThePackage(t *testing.T) {
 		t.Errorf("socket path = %q", host.SocketPath())
 	}
 }
+
+func TestExampleExtensionManifestsStayCompatible(t *testing.T) {
+	examples := []string{"extension-paper.hcl", "extension-vanilla.hcl", "extension-velocity.hcl", "extension-proxygroup.hcl"}
+	for _, name := range examples {
+		manifest, err := extension.Load(filepath.Join("..", "..", "examples", name))
+		if err != nil {
+			t.Fatalf("load %s: %v", name, err)
+		}
+		if manifest.HostAPI != extension.HostAPIVersion {
+			t.Fatalf("%s host_api = %q, want %q", name, manifest.HostAPI, extension.HostAPIVersion)
+		}
+		host := &Host{opts: Options{Manifest: manifest}}
+		describe := describeInfo{
+			name:         manifest.ID,
+			version:      manifest.Version,
+			hostAPI:      manifest.HostAPI,
+			capabilities: manifest.Capabilities,
+		}
+		if err := host.verify(describe); err != nil {
+			t.Errorf("%s (0.3 package) refused by current host: %v", name, err)
+		}
+		describe.hostAPI = "v2"
+		err = host.verify(describe)
+		if err == nil || !strings.Contains(err.Error(), `host API "v2"`) || !strings.Contains(err.Error(), "supported: v1") {
+			t.Errorf("%s with host_api v2 error = %v, want refusal naming both versions", name, err)
+		}
+	}
+}

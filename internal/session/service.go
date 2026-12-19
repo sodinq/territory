@@ -23,9 +23,11 @@ import (
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/audit"
+	"github.com/sodinq/territory/internal/compat"
 	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
+	"github.com/sodinq/territory/internal/version"
 )
 
 type Options struct {
@@ -40,6 +42,9 @@ type Options struct {
 	Events *events.Recorder
 	// Audit, when set, records agent-driven allocation mutations.
 	Audit *audit.Recorder
+	// ControlPlaneVersion overrides the version used for the agent
+	// compatibility window; defaults to this build's version.
+	ControlPlaneVersion string
 }
 
 type Service struct {
@@ -63,6 +68,9 @@ func New(opts Options) (*Service, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.ControlPlaneVersion == "" {
+		opts.ControlPlaneVersion = version.Version
+	}
 	log := opts.Logger
 	if log == nil {
 		log = zap.NewNop()
@@ -83,6 +91,9 @@ func (s *Service) Register(ctx context.Context, request *agentv1.RegisterRequest
 	}
 	if err := v1.ValidateName(name); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "node name: %v", err)
+	}
+	if err := compat.CheckAgent(s.opts.ControlPlaneVersion, request.AgentVersion); err != nil {
+		return nil, status.Errorf(codes.FailedPrecondition, "%v", err)
 	}
 
 	s.renewLease(ctx, name, sessionHolder(name, request))

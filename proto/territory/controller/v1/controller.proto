@@ -76,3 +76,57 @@ message ReconcileResponse {
   // requeue asks the host to call Reconcile again for the same object.
   bool requeue = 3;
 }
+
+// ControllerHostService is served by the control plane's extension host on the
+// socket named by TERRITORY_EXTENSION_HOST_SOCKET. Controller extensions call
+// it to read, list and watch objects within the kinds their manifest declares;
+// Read/List need the resources.read grant and Watch needs resources.watch.
+service ControllerHostService {
+  rpc Read(ReadRequest) returns (ReadResponse);
+  rpc List(ListRequest) returns (ListResponse);
+  rpc Watch(WatchRequest) returns (stream WatchEvent);
+}
+
+message ReadRequest {
+  // kind is the object's kind or plural, e.g. "ProxyGroup" or "workloads".
+  string kind = 1;
+  // name is the object's metadata.name.
+  string name = 2;
+}
+
+message ReadResponse {
+  // object_json is the complete object as JSON.
+  bytes object_json = 1;
+  // revision is the object document's resource version.
+  int64 revision = 2;
+}
+
+message ListRequest {
+  // kind is the object's kind or plural.
+  string kind = 1;
+  // label_selector is a comma-separated key=value selector; empty matches all.
+  string label_selector = 2;
+}
+
+message ListResponse {
+  // objects_json holds one JSON object per item, sorted by name.
+  repeated bytes objects_json = 1;
+}
+
+message WatchRequest {
+  // kind is the object's kind or plural.
+  string kind = 1;
+  // label_selector is a comma-separated key=value selector; empty matches all.
+  string label_selector = 2;
+  // after_revision replays events after this revision; 0 means "from now".
+  int64 after_revision = 3;
+}
+
+message WatchEvent {
+  // type is ADDED, MODIFIED or DELETED.
+  string type = 1;
+  // object_json is the complete object as JSON.
+  bytes object_json = 2;
+  // revision is the record revision the event came from.
+  int64 revision = 3;
+}

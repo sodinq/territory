@@ -392,6 +392,339 @@ func (x *ReconcileResponse) GetRequeue() bool {
 	return false
 }
 
+type ReadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kind is the object's kind or plural, e.g. "ProxyGroup" or "workloads".
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// name is the object's metadata.name.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadRequest) Reset() {
+	*x = ReadRequest{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadRequest) ProtoMessage() {}
+
+func (x *ReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadRequest.ProtoReflect.Descriptor instead.
+func (*ReadRequest) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ReadRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ReadRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type ReadResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// object_json is the complete object as JSON.
+	ObjectJson []byte `protobuf:"bytes,1,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	// revision is the object document's resource version.
+	Revision      int64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadResponse) Reset() {
+	*x = ReadResponse{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadResponse) ProtoMessage() {}
+
+func (x *ReadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadResponse.ProtoReflect.Descriptor instead.
+func (*ReadResponse) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReadResponse) GetObjectJson() []byte {
+	if x != nil {
+		return x.ObjectJson
+	}
+	return nil
+}
+
+func (x *ReadResponse) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type ListRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kind is the object's kind or plural.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// label_selector is a comma-separated key=value selector; empty matches all.
+	LabelSelector string `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRequest) Reset() {
+	*x = ListRequest{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRequest) ProtoMessage() {}
+
+func (x *ListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
+func (*ListRequest) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *ListRequest) GetLabelSelector() string {
+	if x != nil {
+		return x.LabelSelector
+	}
+	return ""
+}
+
+type ListResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// objects_json holds one JSON object per item, sorted by name.
+	ObjectsJson   [][]byte `protobuf:"bytes,1,rep,name=objects_json,json=objectsJson,proto3" json:"objects_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResponse) Reset() {
+	*x = ListResponse{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResponse) ProtoMessage() {}
+
+func (x *ListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
+func (*ListResponse) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListResponse) GetObjectsJson() [][]byte {
+	if x != nil {
+		return x.ObjectsJson
+	}
+	return nil
+}
+
+type WatchRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kind is the object's kind or plural.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// label_selector is a comma-separated key=value selector; empty matches all.
+	LabelSelector string `protobuf:"bytes,2,opt,name=label_selector,json=labelSelector,proto3" json:"label_selector,omitempty"`
+	// after_revision replays events after this revision; 0 means "from now".
+	AfterRevision int64 `protobuf:"varint,3,opt,name=after_revision,json=afterRevision,proto3" json:"after_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchRequest) Reset() {
+	*x = WatchRequest{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchRequest) ProtoMessage() {}
+
+func (x *WatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
+func (*WatchRequest) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *WatchRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *WatchRequest) GetLabelSelector() string {
+	if x != nil {
+		return x.LabelSelector
+	}
+	return ""
+}
+
+func (x *WatchRequest) GetAfterRevision() int64 {
+	if x != nil {
+		return x.AfterRevision
+	}
+	return 0
+}
+
+type WatchEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// type is ADDED, MODIFIED or DELETED.
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// object_json is the complete object as JSON.
+	ObjectJson []byte `protobuf:"bytes,2,opt,name=object_json,json=objectJson,proto3" json:"object_json,omitempty"`
+	// revision is the record revision the event came from.
+	Revision      int64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchEvent) Reset() {
+	*x = WatchEvent{}
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchEvent) ProtoMessage() {}
+
+func (x *WatchEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_territory_controller_v1_controller_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchEvent.ProtoReflect.Descriptor instead.
+func (*WatchEvent) Descriptor() ([]byte, []int) {
+	return file_territory_controller_v1_controller_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *WatchEvent) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *WatchEvent) GetObjectJson() []byte {
+	if x != nil {
+		return x.ObjectJson
+	}
+	return nil
+}
+
+func (x *WatchEvent) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 var File_territory_controller_v1_controller_proto protoreflect.FileDescriptor
 
 const file_territory_controller_v1_controller_proto_rawDesc = "" +
@@ -424,10 +757,36 @@ const file_territory_controller_v1_controller_proto_rawDesc = "" +
 	"\x11ReconcileResponse\x12>\n" +
 	"\x06writes\x18\x01 \x03(\v2&.territory.controller.v1.ResourceWriteR\x06writes\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
-	"\arequeue\x18\x03 \x01(\bR\arequeue2\xd8\x01\n" +
+	"\arequeue\x18\x03 \x01(\bR\arequeue\"5\n" +
+	"\vReadRequest\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"K\n" +
+	"\fReadResponse\x12\x1f\n" +
+	"\vobject_json\x18\x01 \x01(\fR\n" +
+	"objectJson\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision\"H\n" +
+	"\vListRequest\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12%\n" +
+	"\x0elabel_selector\x18\x02 \x01(\tR\rlabelSelector\"1\n" +
+	"\fListResponse\x12!\n" +
+	"\fobjects_json\x18\x01 \x03(\fR\vobjectsJson\"p\n" +
+	"\fWatchRequest\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12%\n" +
+	"\x0elabel_selector\x18\x02 \x01(\tR\rlabelSelector\x12%\n" +
+	"\x0eafter_revision\x18\x03 \x01(\x03R\rafterRevision\"]\n" +
+	"\n" +
+	"WatchEvent\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1f\n" +
+	"\vobject_json\x18\x02 \x01(\fR\n" +
+	"objectJson\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x03R\brevision2\xd8\x01\n" +
 	"\x11ControllerService\x12_\n" +
 	"\bDescribe\x12(.territory.controller.v1.DescribeRequest\x1a).territory.controller.v1.DescribeResponse\x12b\n" +
-	"\tReconcile\x12).territory.controller.v1.ReconcileRequest\x1a*.territory.controller.v1.ReconcileResponseBIZGgithub.com/sodinq/territory/gen/go/territory/controller/v1;controllerv1b\x06proto3"
+	"\tReconcile\x12).territory.controller.v1.ReconcileRequest\x1a*.territory.controller.v1.ReconcileResponse2\x98\x02\n" +
+	"\x15ControllerHostService\x12S\n" +
+	"\x04Read\x12$.territory.controller.v1.ReadRequest\x1a%.territory.controller.v1.ReadResponse\x12S\n" +
+	"\x04List\x12$.territory.controller.v1.ListRequest\x1a%.territory.controller.v1.ListResponse\x12U\n" +
+	"\x05Watch\x12%.territory.controller.v1.WatchRequest\x1a#.territory.controller.v1.WatchEvent0\x01BIZGgithub.com/sodinq/territory/gen/go/territory/controller/v1;controllerv1b\x06proto3"
 
 var (
 	file_territory_controller_v1_controller_proto_rawDescOnce sync.Once
@@ -442,7 +801,7 @@ func file_territory_controller_v1_controller_proto_rawDescGZIP() []byte {
 }
 
 var file_territory_controller_v1_controller_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_territory_controller_v1_controller_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_territory_controller_v1_controller_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_territory_controller_v1_controller_proto_goTypes = []any{
 	(ResourceWrite_Operation)(0), // 0: territory.controller.v1.ResourceWrite.Operation
 	(*DescribeRequest)(nil),      // 1: territory.controller.v1.DescribeRequest
@@ -450,19 +809,31 @@ var file_territory_controller_v1_controller_proto_goTypes = []any{
 	(*ReconcileRequest)(nil),     // 3: territory.controller.v1.ReconcileRequest
 	(*ResourceWrite)(nil),        // 4: territory.controller.v1.ResourceWrite
 	(*ReconcileResponse)(nil),    // 5: territory.controller.v1.ReconcileResponse
+	(*ReadRequest)(nil),          // 6: territory.controller.v1.ReadRequest
+	(*ReadResponse)(nil),         // 7: territory.controller.v1.ReadResponse
+	(*ListRequest)(nil),          // 8: territory.controller.v1.ListRequest
+	(*ListResponse)(nil),         // 9: territory.controller.v1.ListResponse
+	(*WatchRequest)(nil),         // 10: territory.controller.v1.WatchRequest
+	(*WatchEvent)(nil),           // 11: territory.controller.v1.WatchEvent
 }
 var file_territory_controller_v1_controller_proto_depIdxs = []int32{
-	0, // 0: territory.controller.v1.ResourceWrite.operation:type_name -> territory.controller.v1.ResourceWrite.Operation
-	4, // 1: territory.controller.v1.ReconcileResponse.writes:type_name -> territory.controller.v1.ResourceWrite
-	1, // 2: territory.controller.v1.ControllerService.Describe:input_type -> territory.controller.v1.DescribeRequest
-	3, // 3: territory.controller.v1.ControllerService.Reconcile:input_type -> territory.controller.v1.ReconcileRequest
-	2, // 4: territory.controller.v1.ControllerService.Describe:output_type -> territory.controller.v1.DescribeResponse
-	5, // 5: territory.controller.v1.ControllerService.Reconcile:output_type -> territory.controller.v1.ReconcileResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0,  // 0: territory.controller.v1.ResourceWrite.operation:type_name -> territory.controller.v1.ResourceWrite.Operation
+	4,  // 1: territory.controller.v1.ReconcileResponse.writes:type_name -> territory.controller.v1.ResourceWrite
+	1,  // 2: territory.controller.v1.ControllerService.Describe:input_type -> territory.controller.v1.DescribeRequest
+	3,  // 3: territory.controller.v1.ControllerService.Reconcile:input_type -> territory.controller.v1.ReconcileRequest
+	6,  // 4: territory.controller.v1.ControllerHostService.Read:input_type -> territory.controller.v1.ReadRequest
+	8,  // 5: territory.controller.v1.ControllerHostService.List:input_type -> territory.controller.v1.ListRequest
+	10, // 6: territory.controller.v1.ControllerHostService.Watch:input_type -> territory.controller.v1.WatchRequest
+	2,  // 7: territory.controller.v1.ControllerService.Describe:output_type -> territory.controller.v1.DescribeResponse
+	5,  // 8: territory.controller.v1.ControllerService.Reconcile:output_type -> territory.controller.v1.ReconcileResponse
+	7,  // 9: territory.controller.v1.ControllerHostService.Read:output_type -> territory.controller.v1.ReadResponse
+	9,  // 10: territory.controller.v1.ControllerHostService.List:output_type -> territory.controller.v1.ListResponse
+	11, // 11: territory.controller.v1.ControllerHostService.Watch:output_type -> territory.controller.v1.WatchEvent
+	7,  // [7:12] is the sub-list for method output_type
+	2,  // [2:7] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_territory_controller_v1_controller_proto_init() }
@@ -476,9 +847,9 @@ func file_territory_controller_v1_controller_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_territory_controller_v1_controller_proto_rawDesc), len(file_territory_controller_v1_controller_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   11,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_territory_controller_v1_controller_proto_goTypes,
 		DependencyIndexes: file_territory_controller_v1_controller_proto_depIdxs,

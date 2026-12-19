@@ -66,6 +66,7 @@ nav:
   - Explanation:
       - Architecture: explanation/architecture.md
       - Glossary: explanation/glossary.md
+      - Compatibility policy: explanation/compatibility.md
       - Roadmap: explanation/roadmap.md
   - Contributing:
       - Contributing: contributing.md

@@ -4,6 +4,20 @@
 
 **Added**
 
+- One-minor compatibility window (`internal/compat`): `AgentService.Register`
+  accepts the control plane's own release and the previous release (1.0
+  accepts `0.3.x` and `1.0.x`), refuses older or newer agents with gRPC
+  `FailedPrecondition` naming both versions, the accepted window and which
+  side to upgrade; extension `Describe` keeps accepting `host_api = "v1"`
+  (omitted still allowed) and refuses other versions naming the supported one.
+  Policy documented in `docs/explanation/compatibility.md`.
+- Controller extension reads: `territory.controller.v1.ControllerHostService`
+  (`Read`, `List`, `Watch`) served by the host on
+  `TERRITORY_EXTENSION_HOST_SOCKET`; gated by `resources.read` /
+  `resources.watch`, kinds limited to the manifest's `resource` blocks and
+  `writes`, label-selector filtering, watch cancellation closes the storage
+  watch; refusals logged and returned as `PermissionDenied`; Go helpers in
+  `controllerhost` (`OpenHost`, `Read`, `List`, `Watch`).
 - User-defined `Role` objects (`api/v1` `Role`, HCL `role "<name>" { rule { ... } }`,
   `trctl get roles`): rules grant verbs/kinds/name patterns and never write
   `Role`/`BootstrapToken`/`AuditRecord` or cluster-admin verbs; certificates
