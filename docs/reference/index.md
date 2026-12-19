@@ -12,6 +12,8 @@ accepts. Reference pages teach nothing and explain nothing; they list.
 | [Cluster configuration](cluster.md) | `cluster.hcl` for the control plane and agent |
 | [HTTP API](http-api.md) | Endpoints, verbs, query parameters, status codes, watch protocol |
 | [Objects](objects.md) | Every resource kind and its status fields |
+| [Roles and authorisation](rbac.md) | Role rules, certificate organizations, built-in roles, token `--role` |
+| [Audit records](audit.md) | AuditRecord fields, coverage, query filters, retention and drop accounting |
 
 ## Conventions
 

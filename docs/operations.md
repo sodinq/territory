@@ -97,7 +97,8 @@ storage answers, and every agent's version, and warns when they differ.
 2. Upgrade agents first, one at a time: install the new binary, restart the
    agent, confirm the node returns to `Ready` and `trctl upgrade` shows the new
    version for it.
-3. Upgrade control-plane replicas one at a time, starting with a follower
+3. Upgrade control-plane replicas one at a time, starting with a follower.
+   For a 0.3 to 1.0 jump, follow the [migration guide](migrations/0.3-to-1.0.md).
    (check `territory_control_plane_leader` or the logs). Stop it, replace the
    binary, start it; it re-campaigns and follows. Then the leader.
 4. If an extension package version changed, build and install it

@@ -95,6 +95,17 @@ carry the requested `apiVersion`. `trctl upgrade --api-version v1` rewrites
 existing stored records through `v1alpha1` conversion
 (`POST /upgrade/migrate`); it is idempotent.
 
+**Deprecation and change policy.** The `v1` JSON shape is frozen: fields are
+only added, optional and omitted when unset, never renamed or removed; a new
+request field is refused by older servers (unknown fields are rejected with
+`422`), and new response fields are ignored by older clients. Golden snapshots
+in `api/v1/testdata/golden/` make any tag, name or omission change fail
+`just verify`. `v1alpha1` is removed in the release after 1.0; its removal is
+covered by `control_plane { legacy_v1alpha1 = false }` and disabled in tests.
+Compatibility between control planes, agents and extensions is one minor
+release, enforced at `Register`/`Describe` and described in
+[compatibility](../explanation/compatibility.md).
+
 ## Audit records and rate limiting
 
 Every mutating request (create, update, status, delete, restore, join,

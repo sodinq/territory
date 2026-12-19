@@ -1,9 +1,35 @@
 # Changelog
 
-## Unreleased - 1.0.0
+## v1.0.0 - 2026-12-19
+
+The stable release: the API is frozen at `io.github.sodinq.territory/v1` with
+one minor of compatibility, roles and audit are data, and the performance
+envelope is measured and published.
 
 **Added**
 
+- Benchmark suite (`internal/bench`, `just bench`): fixed scenario covering
+  API create/get/list p50/p99 over HTTP with an in-memory store, watch fan-out
+  (8 watchers x 200 writes), scheduler plan (50 nodes x 200 replicas), agent
+  heartbeat (lease + 20 allocation status writes) and storage put/get/delete
+  throughput (in-memory, plus etcd via `TERRITORY_BENCH_ETCD`); writes measured
+  figures to `docs/explanation/performance.md`, checks the documented envelope
+  with a 2x tolerance and fails on a miss; `just verify` runs a fast smoke
+  envelope test.
+- Extension process isolation: `extensions { run_as = "<user>" }` (control
+  plane) and `territory-agent --extension-run-as <user>` (agents) on Linux/Unix
+  resolve or create the unprivileged account, give it the package/socket
+  directories, launch with `SysProcAttr.Credential` and restrict both sockets
+  to mode `0600`; unknown uncreatable users and unowned directories fail
+  startup with actionable messages, Windows refuses the option, and the
+  default stays the current user. Threat model documented in
+  `docs/reference/extensions.md`.
+- Documentation: `docs/migrations/0.3-to-1.0.md` migration guide,
+  `docs/reference/rbac.md` role reference, `docs/reference/audit.md` audit
+  query reference, `docs/explanation/performance.md` envelope page,
+  `docs/explanation/compatibility.md` policy, a v1 change checklist in
+  `docs/contributing.md`, and the HTTP API deprecation/change policy; site
+  published to GitHub Pages via `.github/workflows/pages.yml`.
 - One-minor compatibility window (`internal/compat`): `AgentService.Register`
   accepts the control plane's own release and the previous release (1.0
   accepts `0.3.x` and `1.0.x`), refuses older or newer agents with gRPC
@@ -73,6 +99,18 @@
   unchanged; stored objects remain readable (records carry the canonical v1
   version after migration), but clients must switch `apiVersion` and label
   selectors.
+
+**Upgrade notes**
+
+- Upgrading from 0.3: follow `docs/migrations/0.3-to-1.0.md` - back up,
+  upgrade agents (0.3 agents remain accepted for the one-minor window),
+  upgrade the control plane, then run `trctl upgrade --api-version v1` to
+  rewrite stored records and confirm it reports `nothing to migrate` on a
+  rerun. New optional settings are `control_plane.legacy_v1alpha1`,
+  `audit.retention`, `server.rate_limit` and `extensions.run_as`; defaults
+  keep existing behaviour (audit retains 168h, rate limiting and run_as are
+  off).
+
 ## v0.3.0 - 2026-12-18
 
 The operator release: several control planes with one leader, backup and

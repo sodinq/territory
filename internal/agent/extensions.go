@@ -47,6 +47,7 @@ type extensionReport struct {
 type extensionManager struct {
 	dir       string
 	socketDir string
+	runAs     string
 	store     *extension.Store
 	// apis are the control-plane HTTP endpoints, tried in turn until one
 	// answers; active is the last one that did.
@@ -91,6 +92,7 @@ func (a *Agent) StartExtensions(ctx context.Context) (func(), error) {
 	manager := &extensionManager{
 		dir:       dir,
 		socketDir: filepath.Join(a.cfg.DataDir, "run", "extensions"),
+		runAs:     a.cfg.ExtensionRunAs,
 		store:     store,
 		log:       a.log,
 		runtimes:  a.runtimes,
@@ -176,6 +178,7 @@ func (m *extensionManager) start(pkg host.Installed) (*runningExtension, error) 
 		PackageDir: pkg.Dir,
 		Manifest:   pkg.Manifest,
 		SocketDir:  m.socketDir,
+		RunAs:      m.runAs,
 		Logger:     m.log,
 		OnStatus:   m.statusLogger(pkg.Manifest.ID, pkg.Manifest.Version),
 	})

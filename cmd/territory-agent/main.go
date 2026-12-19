@@ -38,6 +38,7 @@ type options struct {
 	apiServer         string
 	dataDir           string
 	extensionsDir     string
+	extensionRunAs    string
 	labels            []string
 	region            string
 	zone              string
@@ -77,6 +78,7 @@ running servers alive while the control plane is unreachable.`,
 	flags.StringVar(&opts.apiServer, "api-server", envOr("TERRITORY_SERVER", ""), "control plane HTTP API endpoint(s) for extension packages, comma-separated for failover (default: derived from --control-plane)")
 	flags.StringVar(&opts.dataDir, "data-dir", agentpkg.DefaultDataDir, "data directory for workloads, artifacts and runtimes")
 	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory holding installed runtime extension packages (default <data-dir>/extensions)")
+	flags.StringVar(&opts.extensionRunAs, "extension-run-as", "", "run runtime extension processes as this unprivileged user (Linux/Unix only; default: current user)")
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
 	flags.StringVar(&opts.region, "region", "", "topology region label")
 	flags.StringVar(&opts.zone, "zone", "", "topology zone label")
@@ -167,6 +169,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 		CertFile:          opts.cert,
 		KeyFile:           opts.key,
 		ExtensionsDir:     opts.extensionsDir,
+		ExtensionRunAs:    opts.extensionRunAs,
 		APIServer:         apiServerEndpoint(opts.apiServer, opts.controlPlane, opts.insecure),
 	}, nil
 }

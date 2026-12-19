@@ -191,7 +191,7 @@ func run(parent context.Context, opts *options) error {
 			}
 		}()
 		if extensionStore != nil {
-			plane := &host.ControlPlane{Resources: resources, Store: extensionStore, Logger: logger}
+			plane := &host.ControlPlane{Resources: resources, Store: extensionStore, RunAs: extensionRunAs(cfg), Logger: logger}
 			go func() {
 				if err := plane.Run(termCtx); err != nil {
 					leaderErrs <- fmt.Errorf("control-plane extensions: %w", err)
@@ -452,6 +452,15 @@ func startAgentService(cfg *config.Cluster, opts *options, resources *resource.C
 		return nil, nil, nil, fmt.Errorf("agent service: listen %s: %w", opts.agentListen, err)
 	}
 	return grpcServer, listener, service.Logs(), nil
+}
+
+// extensionRunAs returns cluster.hcl's extensions.run_as, or "" for the
+// current user.
+func extensionRunAs(cfg *config.Cluster) string {
+	if cfg == nil || cfg.Cluster.Extensions == nil {
+		return ""
+	}
+	return cfg.Cluster.Extensions.RunAs
 }
 
 // apiRateLimit maps the cluster.hcl server.rate_limit block onto the API

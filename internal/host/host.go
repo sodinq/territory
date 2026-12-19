@@ -83,6 +83,11 @@ type Options struct {
 	// Resources lets a controller host serve ControllerHostService (read,
 	// list, watch) to the extension; nil leaves the host socket absent.
 	Resources *resource.Client
+	// RunAs names an unprivileged user to run the extension as (Linux/Unix
+	// only). Empty keeps the current user. The host creates or resolves the
+	// user, gives it the package/socket directories, launches with that
+	// credential and restricts sockets to mode 0600.
+	RunAs string
 
 	HandshakeTimeout time.Duration
 	StopTimeout      time.Duration
@@ -104,6 +109,7 @@ type Host struct {
 	attempt    int32
 
 	hostSocket string
+	runAs      *runAsState
 }
 
 // describeInfo is the verified identity of the running process, whichever
@@ -179,7 +185,15 @@ func New(opts Options) (*Host, error) {
 	if opts.Controller && opts.Resources != nil {
 		hostSocket = filepath.Join(opts.SocketDir, "h-"+short+".sock")
 	}
-	return &Host{opts: opts, log: opts.Logger, socket: socket, hostSocket: hostSocket, entrypoint: entrypoint}, nil
+	h := &Host{opts: opts, log: opts.Logger, socket: socket, hostSocket: hostSocket, entrypoint: entrypoint}
+	if opts.RunAs != "" {
+		state, err := prepareRunAs(opts.RunAs, []string{opts.PackageDir, opts.SocketDir})
+		if err != nil {
+			return nil, err
+		}
+		h.runAs = state
+	}
+	return h, nil
 }
 
 // SocketPath is the Unix socket the extension is told to listen on.
@@ -276,7 +290,7 @@ func (h *Host) runOnce(ctx context.Context) error {
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = h.opts.PackageDir
 	cmd.Env = append(h.environment(), h.opts.Env...)
-	cmd.SysProcAttr = processGroupAttr()
+	cmd.SysProcAttr = processGroupAttr(h.runAs)
 	cmd.Stdout = logWriter{logger: h.log, extension: h.opts.Manifest.ID, stream: "stdout"}
 	cmd.Stderr = logWriter{logger: h.log, extension: h.opts.Manifest.ID, stream: "stderr"}
 	if err := cmd.Start(); err != nil {
@@ -297,6 +311,17 @@ func (h *Host) runOnce(ctx context.Context) error {
 			killProcess(cmd)
 			<-waiter.done
 		}
+		return err
+	}
+	if err := secureSocket(h.socket, h.runAs); err != nil {
+		terminateProcess(cmd)
+		select {
+		case <-waiter.done:
+		case <-time.After(h.opts.StopTimeout):
+			killProcess(cmd)
+			<-waiter.done
+		}
+		_ = conn.Close()
 		return err
 	}
 	h.emit(Status{
@@ -374,6 +399,11 @@ func (h *Host) startHostServer() error {
 	listener, err := net.Listen("unix", h.hostSocket)
 	if err != nil {
 		return fmt.Errorf("host: extension %s: listen host socket %s: %w", h.opts.Manifest.ID, h.hostSocket, err)
+	}
+	if err := secureSocket(h.hostSocket, h.runAs); err != nil {
+		_ = listener.Close()
+		_ = os.Remove(h.hostSocket)
+		return fmt.Errorf("host: extension %s: %w", h.opts.Manifest.ID, err)
 	}
 	server := grpc.NewServer()
 	controllerv1.RegisterControllerHostServiceServer(server, newHostReadService(h.opts.Resources, h.opts.Manifest, h.log))

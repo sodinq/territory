@@ -51,7 +51,8 @@ func (c *ClusterBlock) AuditRetention() (time.Duration, error) {
 }
 
 type ExtensionsBlock struct {
-	Dir string `hcl:"dir,optional"`
+	Dir   string `hcl:"dir,optional"`
+	RunAs string `hcl:"run_as,optional"`
 }
 
 type ControlPlaneBlock struct {

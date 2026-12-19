@@ -226,8 +226,46 @@ reason and restarted with exponential backoff (500 ms base, 15 s cap, reset
 after a minute of uptime). Cancelling the host stops the process (SIGTERM to
 the group, then SIGKILL after the stop timeout) and removes the socket.
 
-## Limitations in 0.2
+## Extension process isolation
 
-- Extensions run as the agent's user, in their own process group but without a
-  separate user or filesystem sandbox.
+By default an extension runs as the same user as the host process. On Linux
+and other Unix systems, `extensions { run_as = "<user>" }` in `cluster.hcl`
+(control-plane extensions) or `territory-agent --extension-run-as <user>`
+(runtime extensions) runs the extension as an unprivileged account:
+
+- The host resolves the account with `user.Lookup`; when the host runs as root
+  and the account is missing it creates it with
+  `useradd --system --no-create-home --shell /usr/sbin/nologin <user>`. A
+  missing account the host cannot create fails startup with the user name and
+  the `useradd`/removal command to run.
+- The package directory and socket directory must be owned by that account.
+  When the host runs as root it recursively `chown`s them; otherwise startup
+  fails naming the directory, the current owner and the exact `chown -R
+  <user>:<user> <dir>` command.
+- The process is launched with `SysProcAttr.Credential` (uid/gid of the
+  account), so it cannot read or write host-owned credentials or other
+  extensions' files unless permissions allow it.
+- Both sockets (the extension's service socket and, for controllers, the host
+  read/list/watch socket) are set to mode `0600` and chowned to the account,
+  so only the host and that extension can connect. On Windows `run_as` is
+  unsupported and setting it refuses startup with an actionable message; the
+  default remains the current user.
+- The host's environment stays from-scratch (`PATH` plus
+  `TERRITORY_EXTENSION_*`); the extension receives no host credentials.
+
+Threat model: this isolates extensions from the control plane process and from
+each other by operating-system user; it does not sandbox the extension from
+resources readable by world (for example `/usr/bin`, `/etc`, or a world-readable
+package directory), and a same-user or root compromise still reaches the
+extension. Grants (`requires`/`writes`) remain the authority boundary for
+storage access; `run_as` is defence in depth on top of them. The default in 1.0
+is unchanged (current user) so existing installations keep working until they
+opt in.
+
+## Limitations in 1.0
+
+- Default extension processes run as the host user; set `run_as` (Linux/Unix)
+  for a separate unprivileged account.
 - Subdirectories inside a package are refused.
+- Extensions have no filesystem sandbox beyond the granted workload/cache
+  directories; process user isolation is opt-in.

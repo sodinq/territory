@@ -212,3 +212,19 @@ func TestAuditAndRateLimitConfig(t *testing.T) {
 		t.Fatalf("invalid rate limit error = %v", err)
 	}
 }
+
+func TestExtensionsRunAsConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cluster.hcl")
+	src := "cluster \"c\" {\n  extensions {\n    dir = \"/var/lib/territory/extensions\"\n    run_as = \"territory\"\n  }\n}\n"
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Cluster.Extensions == nil || cfg.Cluster.Extensions.RunAs != "territory" {
+		t.Fatalf("extensions = %+v", cfg.Cluster.Extensions)
+	}
+}

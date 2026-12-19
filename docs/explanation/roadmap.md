@@ -65,10 +65,7 @@ multi-replica correctness and agent failover, `trctl backup|restore`,
 `trctl reset node`, `trctl init|join --check`, `trctl upgrade`, the
 `minecraft.velocity` runtime, a ProxyGroup controller that creates member
 servers plus the Velocity proxy, alert rules and the
-[operations guide](../operations.md). What remains for 1.0: per-kind RBAC and
-audit logging, cross-node proxy backends, controller read/watch RPCs,
-extension sandboxing, embedded etcd management and live migration (not
-planned).
+[operations guide](../operations.md).
 
 ## 1.0 — Stable
 

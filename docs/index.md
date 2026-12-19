@@ -32,10 +32,18 @@ flowchart TB
 
 ## Status
 
-Pre-0.1. The control plane is real and usable: resource model, etcd storage,
-API server with watch, scheduler, node controller, CLI. The agent does not yet
-connect, so nothing starts a Minecraft process. The tutorial is scoped to what
-works today.
+1.0. The control plane is stable and runs real Paper, Vanilla and Velocity
+servers on agents: etcd storage, API server with watch, scheduler,
+controllers, leader election and failover, backups, roles, audit records, rate
+limiting, extension runtimes/controllers, and a documented compatibility and
+performance envelope.
+
+API stability: `io.github.sodinq.territory/v1` is frozen (additive changes
+only; unknown request fields refused); the deprecated `v1alpha1` view is
+served for one minor and removed in the release after 1.0. See
+[compatibility policy](explanation/compatibility.md), the
+[HTTP API reference](reference/http-api.md#api-versions) and the
+[0.3 to 1.0 migration guide](migrations/0.3-to-1.0.md).
 
 ## Start here
 

@@ -103,3 +103,24 @@ no requirements.txt). `just docs` serves the site, `just docs-build` builds it
 with `--strict`, which fails on a broken link or a page missing from the nav.
 After editing `pyproject.toml`, run `just docs-lock` and commit `uv.lock`.
 Behaviour changes and documentation changes belong in the same change.
+
+
+## Changing the v1 API
+
+`io.github.sodinq.territory/v1` is frozen. Before touching a kind or field:
+
+1. Prefer a new optional field over changing an existing one; never rename or
+   remove a v1 field, never make an optional field required, and keep JSON
+   names stable. Unknown request fields stay refused with `422`.
+2. Change the types in `api/v1`, update the `api/v1alpha1` alias/conversion
+   arm where applicable, and regenerate golden snapshots deliberately with
+   `UPDATE_GOLDEN=1 go test ./api/v1 -run TestGoldenV1JSON`; review the golden
+   diff in the commit (the snapshot test in `just verify` fails on any change).
+3. Add or update conversion fixtures under `api/v1alpha1/testdata/v0.3/` and
+   round-trip tests when the stored shape moves; run `trctl upgrade
+   --api-version v1` migration tests.
+4. Update `docs/reference/` and the CHANGELOG, and mention breaking changes
+   only in a major release with a migration note. `v1alpha1` is removed in the
+   release after 1.0; the removal switch is `control_plane.legacy_v1alpha1`.
+5. Run `just verify`, `just docs-build`, `just bench` (updates the performance
+   page and checks the envelope) and `just verify-proto` after proto changes.

@@ -63,6 +63,8 @@ nav:
       - Cluster configuration: reference/cluster.md
       - HTTP API: reference/http-api.md
       - Objects: reference/objects.md
+      - Roles and authorisation: reference/rbac.md
+      - Audit records: reference/audit.md
   - Explanation:
       - Architecture: explanation/architecture.md
       - Glossary: explanation/glossary.md
@@ -72,3 +74,4 @@ nav:
       - Contributing: contributing.md
       - Authoring extensions: authoring-extensions.md
       - Operating a cluster: operations.md
+      - Migrating 0.3 to 1.0: migrations/0.3-to-1.0.md

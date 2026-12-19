@@ -24,6 +24,9 @@ import (
 type ControlPlane struct {
 	Resources *resource.Client
 	Store     *extension.Store
+	// RunAs names an unprivileged user for control-plane extension processes;
+	// empty keeps the current user.
+	RunAs string
 	// SocketDir defaults to <store dir>/.run, a hidden directory the package
 	// scanner ignores.
 	SocketDir string
@@ -206,6 +209,7 @@ func (c *ControlPlane) reconcile(ctx context.Context, name string) {
 		Logger:           c.Logger,
 		Controller:       len(manifest.Resources) > 0,
 		Resources:        c.Resources,
+		RunAs:            c.RunAs,
 		HandshakeTimeout: c.HandshakeTimeout,
 		StopTimeout:      c.StopTimeout,
 		RestartBaseDelay: c.RestartBaseDelay,

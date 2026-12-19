@@ -63,6 +63,9 @@ type Config struct {
 	// ExtensionSyncInterval is how often the node re-checks the control
 	// plane for extensions; DefaultExtensionSyncInterval when zero.
 	ExtensionSyncInterval time.Duration
+	// ExtensionRunAs names an unprivileged user for runtime extension
+	// processes (Linux/Unix only); empty keeps the current user.
+	ExtensionRunAs string
 }
 
 type Options struct {

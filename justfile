@@ -59,6 +59,11 @@ tools:
 proto:
     buf generate
 
+# Run the benchmark suite, write the figures to docs/explanation/performance.md
+# and fail when an envelope check misses its threshold by more than tolerance.
+bench:
+    go run ./internal/bench/benchcmd
+
 # Run the etcd integration tests against a throwaway etcd container.
 test-etcd:
     sh scripts/test-etcd.sh

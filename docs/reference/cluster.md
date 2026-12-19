@@ -85,6 +85,7 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `dir` | string | `/var/lib/territory/extensions` | Where uploaded extension packages are installed, one directory per extension and version. `territory-server --extensions-dir` overrides it; `--dev` defaults to a temporary directory. |
+| `run_as` | string | current user | Linux/Unix only: unprivileged user for control-plane extension processes; the host creates or resolves it, gives it package/socket directories, launches with that credential and restricts sockets to `0600`. An unknown uncreatable user or unwritable directory fails startup. On Windows setting it is refused with an actionable error. |
 
 ## `defaults`
 

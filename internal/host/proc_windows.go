@@ -2,13 +2,7 @@
 
 package host
 
-import (
-	"os/exec"
-	"syscall"
-)
-
-// processGroupAttr is a no-op on Windows: there is no process group to signal.
-func processGroupAttr() *syscall.SysProcAttr { return nil }
+import "os/exec"
 
 func terminateProcess(cmd *exec.Cmd) {
 	if cmd.Process == nil {
