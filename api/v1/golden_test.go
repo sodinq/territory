@@ -39,6 +39,8 @@ func goldenObjects() map[string]Object {
 		UID:        "uid-survival",
 		Controller: true,
 	}
+	maxUnavailable := int32(1)
+	maxSurge := int32(2)
 	return map[string]Object{
 		"node": &Node{
 			TypeMeta:   TypeMeta{APIVersion: GroupVersion, Kind: KindNode},
@@ -85,6 +87,7 @@ func goldenObjects() map[string]Object {
 				Extensions: map[string]ExtensionRequirement{
 					"minecraft.paper": {Version: "0.1.0", Config: map[string]any{"level-name": "world", "max-players": float64(20)}},
 				},
+				Strategy:             &RolloutStrategy{MaxUnavailable: &maxUnavailable, MaxSurge: &maxSurge, MinReadySeconds: 30},
 				ShutdownGraceSeconds: 30,
 			},
 			Status: WorkloadStatus{

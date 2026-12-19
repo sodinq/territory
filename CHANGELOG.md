@@ -1,9 +1,31 @@
 # Changelog
 
-## Unreleased - 1.1.0
+## v1.1.0 - 2026-12-19
+
+The fleet release: proxies route across nodes, rollouts and drains move
+replicas under budgets, 1.0 alpha deprecation is removed as promised, and
+etcd integration runs in CI.
 
 **Added**
 
+- Cross-node ProxyGroup: member allocation `status.endpoint` (`nodeAddress:port`)
+  feeds the Velocity backend map and `try` order; only Running+Ready allocations
+  with an endpoint are backends; unready/drained/failed members leave the list
+  and rejoin when ready; removed members have their owned Workloads deleted;
+  unchanged Workloads are not rewritten. Controller hosts now also watch the
+  status subresource of declared kinds, the example manifest declares an
+  Allocation `resource` block, and example proxygroup uses ControllerHostService
+  reads.
+- Rolling updates: additive `WorkloadSpec.strategy` (`maxUnavailable`,
+  `maxSurge`, `minReadySeconds`; defaults 1/0/0), staged replacements that wait
+  for Ready/minReadySeconds, temporary surge allocations for `maxUnavailable=0`,
+  content-based staleness so scaling does not restart survivors, and allocation
+  readiness (non-obvious `maxUnavailable=0` without surge is rejected).
+- Node operations: `trctl cordon`, `trctl uncordon` and `trctl drain` (accepts
+  `drain node <name>` or `drain <name>`): drain cordons, evicts allocations,
+  waits for off-node Running+Ready replacements up to `--timeout` (default 2m),
+  reports pending Workloads on timeout and leaves the node cordoned; `--force`
+  evicts without waiting; reruns are idempotent.
 - Node advertise address and allocation endpoints: the agent resolves a
   routable address (`territory-agent --address`, `TERRITORY_ADDRESS`,
   `cluster.hcl` `agent.address`, or auto-detected non-loopback interface;

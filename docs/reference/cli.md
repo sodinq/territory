@@ -226,6 +226,32 @@ then start it to re-join.
 | --- | --- | --- |
 | `--force` | `false` | Delete active allocations bound to the node instead of refusing. |
 
+## `trctl cordon`, `uncordon` and `drain`
+
+```
+trctl cordon [node] <name>
+trctl uncordon [node] <name>
+trctl drain [node] <name> [--timeout <duration>] [--force]
+```
+
+`cordon` sets `spec.unschedulable = true` on the Node so the scheduler places
+no new replicas there; running allocations stay up. `uncordon` clears it.
+Both are idempotent and report when the node was already in that state.
+
+`drain` cordons the node, deletes every Allocation bound to it (the agent
+stops the process and removes its work directory), then waits until each
+affected Workload has its desired replicas Running and Ready on other nodes.
+The node stays cordoned; run `trctl uncordon node <name>` after maintenance.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--timeout <duration>` | `2m` | How long to wait for replacements before reporting pending Workloads and exiting non-zero. The node stays cordoned. |
+| `--force` | `false` | Evict the node's allocations and return without waiting for replacements. |
+
+`drain` is safe to rerun: once the node has no allocations it reports success.
+It moves processes, not worlds; a drained survival server starts a fresh world
+until world snapshots ship (1.2).
+
 ## `trctl backup` and `trctl restore`
 
 ```

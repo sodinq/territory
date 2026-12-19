@@ -16,4 +16,12 @@ extension "networking.proxy" {
     plural  = "proxygroups"
     scope   = "Cluster"
   }
+
+  resource {
+    group   = "io.github.sodinq.territory"
+    version = "v1"
+    kind    = "Allocation"
+    plural  = "allocations"
+    scope   = "Cluster"
+  }
 }

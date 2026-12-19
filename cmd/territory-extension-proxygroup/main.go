@@ -1,3 +1,5 @@
+// Command territory-extension-proxygroup reconciles ProxyGroups into member
+// Workloads plus a Velocity proxy across nodes.
 package main
 
 import (
@@ -20,12 +22,21 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	host, err := controllerhost.OpenHost()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "territory-extension-proxygroup:", err)
+		os.Exit(1)
+	}
+	defer host.Close()
 	identity := controllerhost.Identity{
 		Name:         id,
 		Version:      version,
 		Capabilities: []string{"controller.proxygroup"},
 	}
-	if err := controllerhost.Serve(ctx, identity, proxygroup.Reconcile, controllerhost.Options{}); err != nil {
+	reconcile := func(ctx context.Context, object controllerhost.Object) (controllerhost.Result, error) {
+		return proxygroup.ReconcileWithHost(ctx, object, host)
+	}
+	if err := controllerhost.Serve(ctx, identity, reconcile, controllerhost.Options{}); err != nil {
 		fmt.Fprintln(os.Stderr, "territory-extension-proxygroup:", err)
 		os.Exit(1)
 	}

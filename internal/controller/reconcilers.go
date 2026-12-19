@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -19,10 +20,11 @@ type WorkloadReconciler struct {
 	Resources *resource.Client
 	Scheduler *scheduler.Scheduler
 	Events    *events.Recorder
+	Now       func() time.Time
 }
 
 func NewWorkloadReconciler(client *resource.Client, sched *scheduler.Scheduler) *WorkloadReconciler {
-	return &WorkloadReconciler{Resources: client, Scheduler: sched}
+	return &WorkloadReconciler{Resources: client, Scheduler: sched, Now: time.Now}
 }
 
 func (w *WorkloadReconciler) Name() string { return "workload" }
@@ -88,30 +90,15 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		}
 		workload = snapshot.Object.(*v1.Workload)
 	}
-	kept, rejected, err := w.prune(ctx, workload, allocations)
+	now := time.Now()
+	if w.Now != nil {
+		now = w.Now()
+	}
+	remaining, created, rejected, candidates, pending, err := w.rollout(ctx, workload, allocations, now)
 	if err != nil {
 		return Result{}, err
 	}
-	decisions, rejectedNodes, candidates, err := w.plan(ctx, workload, kept)
-	if err != nil {
-		return Result{}, err
-	}
-	created, err := w.Scheduler.Bind(ctx, workload, decisions)
-	if err != nil {
-		if errors.Is(err, storage.ErrAlreadyExists) {
-			return Result{Requeue: true}, nil
-		}
-		return Result{}, err
-	}
-	for _, allocation := range created {
-		allocation.Status.Phase = v1.AllocationPhasePending
-		if _, err := w.Resources.UpdateStatus(ctx, allocation, 0); err != nil {
-			return Result{}, err
-		}
-		kept = append(kept, allocation)
-	}
-	rejected = append(rejected, rejectedNodes...)
-	status := EvaluateWorkload(workload, kept, rejected, candidates)
+	status := EvaluateWorkload(workload, remaining, rejected, candidates)
 	if !statusEqual(workload.Status, status) {
 		w.recordStatusEvents(ctx, workload, status, created, rejected, candidates)
 		workload.Status = status
@@ -119,7 +106,252 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 			return Result{}, err
 		}
 	}
-	return Result{RequeueAfter: requeueWorkload(workload, status)}, nil
+	requeue := requeueWorkload(workload, status)
+	if pending && (requeue == 0 || requeue > time.Second) {
+		requeue = time.Second
+	}
+	return Result{RequeueAfter: requeue}, nil
+}
+
+func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation, now time.Time) (remaining, created []*v1.Allocation, rejected []scheduler.Rejection, candidates int, pending bool, err error) {
+	replicas := workload.Spec.Replicas
+	maxUnavailable, maxSurge, minReady := workload.RolloutSettings()
+	byName := make(map[string]*v1.Allocation, len(allocations))
+	for _, allocation := range allocations {
+		byName[allocation.ObjectMeta.Name] = allocation
+	}
+	sorted := func() []*v1.Allocation {
+		out := make([]*v1.Allocation, 0, len(byName))
+		for _, allocation := range byName {
+			out = append(out, allocation)
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].Spec.Ordinal != out[j].Spec.Ordinal {
+				return out[i].Spec.Ordinal < out[j].Spec.Ordinal
+			}
+			return out[i].ObjectMeta.Name < out[j].ObjectMeta.Name
+		})
+		return out
+	}
+	stop := func(allocation *v1.Allocation) error {
+		if allocation.Spec.Stop {
+			return nil
+		}
+		allocation.Spec.Stop = true
+		updated, err := w.Resources.Update(ctx, allocation, allocation.ObjectMeta.ResourceVersion)
+		if errors.Is(err, storage.ErrNotFound) {
+			delete(byName, allocation.ObjectMeta.Name)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if object, ok := updated.Object.(*v1.Allocation); ok {
+			allocation.ObjectMeta.ResourceVersion = object.ObjectMeta.ResourceVersion
+		}
+		return nil
+	}
+	remove := func(allocation *v1.Allocation) error {
+		if err := w.Resources.Delete(ctx, v1.KindAllocation, allocation.ObjectMeta.Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		delete(byName, allocation.ObjectMeta.Name)
+		return nil
+	}
+	addCreated := func(list []*v1.Allocation) error {
+		for _, allocation := range list {
+			allocation.Status.Phase = v1.AllocationPhasePending
+			if _, err := w.Resources.UpdateStatus(ctx, allocation, 0); err != nil {
+				return err
+			}
+			byName[allocation.ObjectMeta.Name] = allocation
+			created = append(created, allocation)
+			pending = true
+		}
+		return nil
+	}
+	hasOldInRange := func() bool {
+		for _, allocation := range byName {
+			if allocation.Spec.Ordinal < replicas && !allocationMatchesWorkload(allocation, workload) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, allocation := range sorted() {
+		if allocation.Spec.Ordinal < replicas {
+			continue
+		}
+		if allocationMatchesWorkload(allocation, workload) && hasOldInRange() {
+			continue
+		}
+		if allocation.Spec.Stop {
+			if allocation.Status.Phase.Terminal() {
+				if err := remove(allocation); err != nil {
+					return nil, nil, nil, 0, false, err
+				}
+			} else {
+				pending = true
+			}
+			continue
+		}
+		if err := stop(allocation); err != nil {
+			return nil, nil, nil, 0, false, err
+		}
+		pending = true
+	}
+	for _, allocation := range sorted() {
+		if allocation.Spec.Ordinal >= replicas || allocationMatchesWorkload(allocation, workload) || !allocation.Spec.Stop {
+			continue
+		}
+		if allocation.Status.Phase.Terminal() {
+			if err := remove(allocation); err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+		} else {
+			pending = true
+		}
+	}
+	available := 0
+	for _, allocation := range sorted() {
+		if !allocation.Spec.Stop && readyForRollout(allocation, now, minReady) {
+			available++
+		}
+	}
+	minAvailable := max(int(replicas-maxUnavailable), 0)
+	for _, allocation := range sorted() {
+		if allocation.Spec.Ordinal >= replicas || allocation.Spec.Stop || allocationMatchesWorkload(allocation, workload) {
+			continue
+		}
+		ready := readyForRollout(allocation, now, minReady)
+		if !ready || available > minAvailable {
+			if err := stop(allocation); err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+			if ready {
+				available--
+			}
+			pending = true
+		}
+	}
+	decisions, planRejected, planCandidates, err := w.plan(ctx, workload, sorted())
+	if err != nil {
+		return nil, nil, nil, 0, false, err
+	}
+	rejected = planRejected
+	candidates = planCandidates
+	if len(decisions) > 0 {
+		bound, bindErr := w.Scheduler.Bind(ctx, workload, decisions)
+		if errors.Is(bindErr, storage.ErrAlreadyExists) {
+			pending = true
+		} else if bindErr != nil {
+			return nil, nil, nil, 0, false, bindErr
+		} else if err := addCreated(bound); err != nil {
+			return nil, nil, nil, 0, false, err
+		}
+	}
+	if maxSurge > 0 && hasOldInRange() {
+		desiredOccupied := true
+		for ordinal := range replicas {
+			found := false
+			for _, allocation := range byName {
+				if allocation.Spec.Ordinal == ordinal {
+					found = true
+					break
+				}
+			}
+			if !found {
+				desiredOccupied = false
+				break
+			}
+		}
+		surgeCount := 0
+		for _, allocation := range byName {
+			if allocation.Spec.Ordinal >= replicas && allocationMatchesWorkload(allocation, workload) && !allocation.Spec.Stop {
+				surgeCount++
+			}
+		}
+		if desiredOccupied && surgeCount < int(maxSurge) {
+			temp := workload.DeepCopy()
+			temp.Spec.Replicas = replicas + maxSurge
+			frame, err := w.frame(ctx, temp, sorted())
+			if err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+			planned, err := w.Scheduler.Plan(frame)
+			if err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+			needed := int(maxSurge) - surgeCount
+			surgeDecisions := make([]scheduler.Decision, 0, needed)
+			for _, decision := range planned.Decisions {
+				if decision.Ordinal >= replicas && len(surgeDecisions) < needed {
+					surgeDecisions = append(surgeDecisions, decision)
+				}
+			}
+			if len(surgeDecisions) > 0 {
+				bound, bindErr := w.Scheduler.Bind(ctx, temp, surgeDecisions)
+				if errors.Is(bindErr, storage.ErrAlreadyExists) {
+					pending = true
+				} else if bindErr != nil {
+					return nil, nil, nil, 0, false, bindErr
+				} else if err := addCreated(bound); err != nil {
+					return nil, nil, nil, 0, false, err
+				}
+			}
+		}
+	}
+	if !hasOldInRange() {
+		desiredReady := true
+		for ordinal := range replicas {
+			found := false
+			for _, allocation := range byName {
+				if allocation.Spec.Ordinal == ordinal && allocationMatchesWorkload(allocation, workload) && allocationIsReady(allocation) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				desiredReady = false
+				break
+			}
+		}
+		for _, allocation := range sorted() {
+			if allocation.Spec.Ordinal < replicas || !allocationMatchesWorkload(allocation, workload) {
+				continue
+			}
+			if allocation.Spec.Stop {
+				if allocation.Status.Phase.Terminal() {
+					if err := remove(allocation); err != nil {
+						return nil, nil, nil, 0, false, err
+					}
+				} else {
+					pending = true
+				}
+				continue
+			}
+			if desiredReady {
+				if err := stop(allocation); err != nil {
+					return nil, nil, nil, 0, false, err
+				}
+			}
+			pending = true
+		}
+	}
+	if minReady > 0 {
+		for _, allocation := range sorted() {
+			if allocation.Spec.Ordinal < replicas && allocationMatchesWorkload(allocation, workload) && allocationIsReady(allocation) && !readyForRollout(allocation, now, minReady) {
+				pending = true
+			}
+		}
+	}
+	active := make([]*v1.Allocation, 0, len(byName))
+	for _, allocation := range sorted() {
+		if !allocation.Spec.Stop {
+			active = append(active, allocation)
+		}
+	}
+	return active, created, rejected, candidates, pending, nil
 }
 
 func (w *WorkloadReconciler) recordStatusEvents(ctx context.Context, workload *v1.Workload, status v1.WorkloadStatus, created []*v1.Allocation, rejected []scheduler.Rejection, candidates int) {
@@ -159,31 +391,6 @@ func (w *WorkloadReconciler) finalize(ctx context.Context, workload *v1.Workload
 		return Result{}, err
 	}
 	return Result{}, nil
-}
-
-func (w *WorkloadReconciler) prune(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation) ([]*v1.Allocation, []scheduler.Rejection, error) {
-	replicas := workload.Spec.Replicas
-	kept := make([]*v1.Allocation, 0, len(allocations))
-	for _, allocation := range allocations {
-		stale := allocation.Spec.WorkloadGeneration != workload.GetObjectMeta().Generation
-		outOfRange := allocation.Spec.Ordinal >= replicas
-		if !stale && !outOfRange {
-			kept = append(kept, allocation)
-			continue
-		}
-		if allocation.Status.Phase.Terminal() {
-		} else if !allocation.Spec.Stop {
-			allocation.Spec.Stop = true
-			if _, err := w.Resources.Update(ctx, allocation, allocation.GetObjectMeta().ResourceVersion); err != nil {
-				return nil, nil, err
-			}
-			continue
-		}
-		if err := w.Resources.Delete(ctx, v1.KindAllocation, allocation.GetObjectMeta().Name, 0); err != nil && !errors.Is(err, storage.ErrNotFound) {
-			return nil, nil, err
-		}
-	}
-	return kept, nil, nil
 }
 
 func (w *WorkloadReconciler) plan(ctx context.Context, workload *v1.Workload, existing []*v1.Allocation) ([]scheduler.Decision, []scheduler.Rejection, int, error) {
@@ -242,6 +449,57 @@ func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v
 	return out, nil
 }
 
+func allocationMatchesWorkload(allocation *v1.Allocation, workload *v1.Workload) bool {
+	desired := v1.AllocationSpec{
+		Runtime:        workload.Spec.Runtime,
+		RuntimeVersion: workload.Spec.RuntimeVersion,
+		Java:           workload.Spec.Java,
+		Server:         workload.Spec.Server,
+		Resources:      workload.Spec.Resources,
+		Network:        workload.Spec.Network,
+		Restart:        workload.Spec.Restart,
+		Extensions:     workload.Spec.Extensions,
+	}
+	actual := allocation.Spec
+	actual.WorkloadName = ""
+	actual.NodeName = ""
+	actual.Ordinal = 0
+	actual.WorkloadGeneration = 0
+	actual.Stop = false
+	return reflect.DeepEqual(actual, desired)
+}
+
+func allocationIsReady(allocation *v1.Allocation) bool {
+	if allocation.Spec.Stop || allocation.Status.Phase != v1.AllocationPhaseRunning {
+		return false
+	}
+	if condition, ok := v1.GetCondition(allocation.Status.Conditions, v1.ConditionReady); ok {
+		return condition.Status == v1.ConditionTrue
+	}
+	return true
+}
+
+func readyForRollout(allocation *v1.Allocation, now time.Time, minReadySeconds int32) bool {
+	if !allocationIsReady(allocation) {
+		return false
+	}
+	if minReadySeconds <= 0 {
+		return true
+	}
+	anchor := time.Time{}
+	if condition, ok := v1.GetCondition(allocation.Status.Conditions, v1.ConditionReady); ok && condition.LastTransitionTime != nil {
+		anchor = condition.LastTransitionTime.Time
+	} else if allocation.Status.StartedAt != nil {
+		anchor = allocation.Status.StartedAt.Time
+	} else if allocation.ObjectMeta.CreationTimestamp != nil {
+		anchor = allocation.ObjectMeta.CreationTimestamp.Time
+	}
+	if anchor.IsZero() {
+		return false
+	}
+	return !now.Before(anchor.Add(time.Duration(minReadySeconds) * time.Second))
+}
+
 func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejected []scheduler.Rejection, candidates int) v1.WorkloadStatus {
 	status := v1.WorkloadStatus{
 		ObservedGeneration: workload.GetObjectMeta().Generation,
@@ -252,14 +510,17 @@ func EvaluateWorkload(workload *v1.Workload, allocations []*v1.Allocation, rejec
 	ready, failed := 0, 0
 	for _, allocation := range allocations {
 		status.Allocations = append(status.Allocations, allocation.GetObjectMeta().Name)
-		switch allocation.Status.Phase {
-		case v1.AllocationPhaseRunning:
+		switch {
+		case allocationIsReady(allocation):
 			ready++
-		case v1.AllocationPhaseFailed:
+		case allocation.Status.Phase == v1.AllocationPhaseFailed:
 			failed++
 		}
 	}
 	sort.Strings(status.Allocations)
+	if int32(ready) > workload.Spec.Replicas {
+		ready = int(workload.Spec.Replicas)
+	}
 	status.ReadyReplicas = int32(ready)
 	scheduled := int32(len(allocations)) >= workload.Spec.Replicas
 	scheduledReason, scheduledMessage := "AllReplicasPlaced", ""

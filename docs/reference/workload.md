@@ -97,6 +97,23 @@ extensions {
 }
 ```
 
+## `strategy`
+
+Rolling update budgets for allocation changes (spec edits that replace the
+allocation template). Replicas are replaced under these budgets:
+
+| Attribute | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `max_unavailable` | number | `1` | Maximum unavailable replicas while rolling: how many old replicas may be stopped before replacements are ready. `0` requires `max_surge > 0`. |
+| `max_surge` | number | `0` | Maximum temporary replicas above `replicas` created ahead of stopping old ones. Surge allocations use the next free ordinals (names `<workload>-<replicas>`, ...). |
+| `min_ready_seconds` | number | `0` | How long a replacement must stay Running and Ready before it counts as available for the next step. |
+
+`max_unavailable = 0` with `max_surge = 0` is rejected when `replicas > 0`;
+values must be 0-10000. Without a `strategy` block the controller rolls one
+replica at a time (`max_unavailable = 1`, `max_surge = 0`). Changing only
+`replicas` scales without restarting surviving ordinals. A single-world
+survival server still disconnects while its process restarts.
+
 ## Validation rules
 
 `trctl apply` succeeds only when all of these hold. Violations are rejected by
@@ -111,6 +128,7 @@ the API server with `422 Invalid`:
 | `server.version` is non-empty | `spec.server.version` |
 | `server.port` is within 0–65535 | `spec.server.port` |
 | `restart.policy` is `Always`, `OnFailure` or `Never` | `spec.restart.policy` |
+| `strategy` values are 0-10000 and `max_unavailable`/`max_surge` are not both 0 with replicas > 0 | `spec.strategy` |
 | `cpu`, `memory`, `disk` parse as quantities | the field path |
 | `java.memory <= resources.memory` when both are set | both fields |
 

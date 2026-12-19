@@ -44,6 +44,9 @@ func (l *controllerLoop) run(ctx context.Context) {
 		}
 		started++
 		watchers.Go(func() { l.watch(ctx, kind, requests) })
+		if kind.StatusSubresource {
+			watchers.Go(func() { l.watchStatus(ctx, kind, requests) })
+		}
 	}
 	if started == 0 {
 		return
@@ -77,40 +80,52 @@ func (l *controllerLoop) resolveBlock(block extension.ResourceBlock) (registry.K
 	return registry.Kind{}, err
 }
 
-// Events go to the single worker so the extension's Reconcile is never called concurrently.
 func (l *controllerLoop) watch(ctx context.Context, kind registry.Kind, out chan<- reconcileRequest) {
+	l.watchSection(ctx, kind, storage.SectionObject, true, out)
+}
+
+func (l *controllerLoop) watchStatus(ctx context.Context, kind registry.Kind, out chan<- reconcileRequest) {
+	l.watchSection(ctx, kind, storage.SectionStatus, false, out)
+}
+
+func (l *controllerLoop) watchSection(ctx context.Context, kind registry.Kind, section storage.Section, listFirst bool, out chan<- reconcileRequest) {
 	var after int64
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		snapshots, err := l.resources.List(ctx, kind.Plural, resource.ListOptions{})
+		if listFirst {
+			snapshots, err := l.resources.List(ctx, kind.Plural, resource.ListOptions{})
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				l.logger.Warn("controller list failed", zap.String("extension", l.manifest.ID), zap.String("kind", kind.Kind), zap.Error(err))
+				if !sleepCtx(ctx, time.Second) {
+					return
+				}
+				continue
+			}
+			for _, snapshot := range snapshots {
+				if snapshot.Revision > after {
+					after = snapshot.Revision
+				}
+				if snapshot.StatusRevision > after {
+					after = snapshot.StatusRevision
+				}
+				select {
+				case out <- reconcileRequest{kind: kind.Kind, event: resource.Event{Type: resource.EventModified, Snapshot: snapshot}}:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+		events, stop, err := l.resources.Watch(ctx, kind.Plural, resource.WatchOptions{Section: section, AfterRevision: after})
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			l.logger.Warn("controller list failed", zap.String("extension", l.manifest.ID), zap.String("kind", kind.Kind), zap.Error(err))
-			if !sleepCtx(ctx, time.Second) {
-				return
-			}
-			continue
-		}
-		for _, snapshot := range snapshots {
-			if snapshot.Revision > after {
-				after = snapshot.Revision
-			}
-			select {
-			case out <- reconcileRequest{kind: kind.Kind, event: resource.Event{Type: resource.EventModified, Snapshot: snapshot}}:
-			case <-ctx.Done():
-				return
-			}
-		}
-		events, stop, err := l.resources.Watch(ctx, kind.Plural, resource.WatchOptions{AfterRevision: after})
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			l.logger.Warn("controller watch failed", zap.String("extension", l.manifest.ID), zap.String("kind", kind.Kind), zap.Error(err))
+			l.logger.Warn("controller watch failed", zap.String("extension", l.manifest.ID), zap.String("kind", kind.Kind), zap.String("section", string(section)), zap.Error(err))
 			if !sleepCtx(ctx, time.Second) {
 				return
 			}
@@ -127,8 +142,13 @@ func (l *controllerLoop) watch(ctx context.Context, kind registry.Kind, out chan
 					stop()
 					break watchLoop
 				}
-				if event.Snapshot != nil && event.Snapshot.Revision > after {
-					after = event.Snapshot.Revision
+				if event.Snapshot != nil {
+					if event.Snapshot.Revision > after {
+						after = event.Snapshot.Revision
+					}
+					if event.Snapshot.StatusRevision > after {
+						after = event.Snapshot.StatusRevision
+					}
 				}
 				select {
 				case out <- reconcileRequest{kind: kind.Kind, event: event}:

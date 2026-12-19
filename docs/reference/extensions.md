@@ -158,7 +158,10 @@ logged on the control plane and returned as gRPC `PermissionDenied`.
 `cmd/territory-extension-proxygroup` (built into
 `dist/extensions/networking.proxy/0.1.0/` by `just extension-packages`) serves
 `examples/extension-proxygroup.hcl` using `internal/controllerhost` and the
-reconciler in `internal/proxygroup`:
+reconciler in `internal/proxygroup`. The manifest declares `resource` blocks
+for both `ProxyGroup` and `Allocation` (so allocation status changes trigger a
+reconcile), requires `resources.read` and `resources.write`, and lists
+`Workload` in `writes`:
 
 ```console
 $ trctl apply -f examples/resourcedefinition-proxygroup.hcl
@@ -167,6 +170,16 @@ $ trctl extension install minecraft.velocity --source dist/extensions/minecraft.
 $ trctl apply -f examples/proxygroup-tennismatch.hcl
 $ trctl get workloads            # proxy-tennismatch + one Workload per member
 ```
+
+The controller reads member allocations through `ControllerHostService`:
+a member is a backend only while its Allocation is `Running`, its `Ready`
+condition is `True` and `status.endpoint` is set. The Velocity backend map and
+`try` order contain only ready members, using each allocation's
+`status.endpoint` (`nodeAddress:port`), so proxy and members may live on
+different nodes; a drained, unready or failed member leaves the backend list
+and rejoins when ready. Workloads whose spec is unchanged are not rewritten;
+a member removed from `members` has its owned Workload deleted on the next
+reconcile.
 
 | ProxyGroup change | The controller answers |
 | --- | --- |

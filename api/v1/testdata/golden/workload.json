@@ -71,6 +71,11 @@
         }
       }
     },
+    "strategy": {
+      "maxUnavailable": 1,
+      "maxSurge": 2,
+      "minReadySeconds": 30
+    },
     "shutdownGraceSeconds": 30
   },
   "status": {

@@ -198,6 +198,7 @@ func (in *WorkloadSpec) DeepCopy() *WorkloadSpec {
 	out.Java = *in.Java.DeepCopy()
 	out.Server = *in.Server.DeepCopy()
 	out.Scheduling = *in.Scheduling.DeepCopy()
+	out.Strategy = in.Strategy.DeepCopy()
 	if in.Extensions != nil {
 		out.Extensions = make(map[string]ExtensionRequirement, len(in.Extensions))
 		for name, req := range in.Extensions {
@@ -463,5 +464,21 @@ func (in *ResourceDefinitionStatus) DeepCopy() *ResourceDefinitionStatus {
 	}
 	out := *in
 	out.Conditions = copyConditions(in.Conditions)
+	return &out
+}
+
+func (in *RolloutStrategy) DeepCopy() *RolloutStrategy {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	if in.MaxUnavailable != nil {
+		value := *in.MaxUnavailable
+		out.MaxUnavailable = &value
+	}
+	if in.MaxSurge != nil {
+		value := *in.MaxSurge
+		out.MaxSurge = &value
+	}
 	return &out
 }

@@ -23,7 +23,30 @@ type WorkloadSpec struct {
 	Restart              RestartPolicy                   `json:"restart,omitempty"`
 	Network              NetworkSpec                     `json:"network,omitempty"`
 	Extensions           map[string]ExtensionRequirement `json:"extensions,omitempty"`
+	Strategy             *RolloutStrategy                `json:"strategy,omitempty"`
 	ShutdownGraceSeconds int32                           `json:"shutdownGraceSeconds,omitzero"`
+}
+
+type RolloutStrategy struct {
+	MaxUnavailable  *int32 `json:"maxUnavailable,omitempty"`
+	MaxSurge        *int32 `json:"maxSurge,omitempty"`
+	MinReadySeconds int32  `json:"minReadySeconds,omitzero"`
+}
+
+// RolloutSettings returns the effective budgets: maxUnavailable defaults to
+// one; maxSurge and minReadySeconds default to zero.
+func (w *Workload) RolloutSettings() (maxUnavailable, maxSurge, minReadySeconds int32) {
+	maxUnavailable = 1
+	if strategy := w.Spec.Strategy; strategy != nil {
+		if strategy.MaxUnavailable != nil {
+			maxUnavailable = *strategy.MaxUnavailable
+		}
+		if strategy.MaxSurge != nil {
+			maxSurge = *strategy.MaxSurge
+		}
+		minReadySeconds = strategy.MinReadySeconds
+	}
+	return maxUnavailable, maxSurge, minReadySeconds
 }
 
 type JavaSpec struct {

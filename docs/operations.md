@@ -88,6 +88,57 @@ reset node "node-02": deleted 1 allocation(s), removed the node and its lease
    --node-name <name>` — or keep the existing `<data-dir>/pki` and start the
    agent; it registers the Node again on connect.
 
+## Drain and rollout
+
+Cordoning marks a node unschedulable without touching running allocations:
+
+```console
+$ trctl cordon node node-02
+$ trctl uncordon node node-02
+```
+
+Draining cordons the node, evicts every allocation bound to it and waits
+until each affected Workload has its desired replicas Running and Ready on
+other nodes:
+
+```console
+$ trctl drain node node-02 --timeout 2m
+```
+
+- On timeout `trctl drain` exits non-zero and names the pending Workloads
+  (`ready/desired off-node`); the node stays cordoned so nothing is scheduled
+  back onto it. Check node capacity, cordoned nodes and allocation events,
+  then re-run `trctl drain node <name>` (safe: with no allocations left it
+  reports success) or `trctl uncordon` once the node is healthy again.
+- `--force` evicts allocations and returns without waiting; use only when
+  replacements are not expected (for example decommissioning).
+- Eviction stops the agent process for each allocation; it does not move
+  world data yet (world snapshots arrive in 1.2), so a survival server starts
+  a fresh world on its replacement node.
+
+Rolling a replicated workload over a spec change uses the workload's
+`strategy` budgets (defaults: one replica unavailable at a time, no surge):
+
+```hcl
+workload "lobby" {
+  runtime  = "paper"
+  replicas = 3
+  server { version = "1.21.11" eula = true motd = "new" }
+  strategy {
+    max_unavailable   = 1
+    max_surge         = 0
+    min_ready_seconds = 10
+  }
+}
+```
+
+The controller stops old allocations only while ready replicas stay at or
+above `replicas - max_unavailable`; with `max_unavailable = 0` and
+`max_surge = 1` it starts a temporary surge allocation (ordinal `replicas`)
+and waits for it to be Ready before stopping an old one. Replacements must
+stay Ready for `min_ready_seconds`. The workload status shows the rollout as
+it progresses; `trctl get allocations` lists temporary surge ordinals too.
+
 ## Rolling upgrade
 
 `trctl upgrade` changes nothing; it reports the control plane version, whether

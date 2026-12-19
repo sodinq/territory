@@ -83,6 +83,27 @@ func (w *Workload) Validate() error {
 	default:
 		return fmt.Errorf("spec.restart.policy %q is not one of Always, OnFailure, Never", w.Spec.Restart.Policy)
 	}
+	if strategy := w.Spec.Strategy; strategy != nil {
+		if strategy.MaxUnavailable != nil && *strategy.MaxUnavailable < 0 {
+			return fmt.Errorf("spec.strategy.maxUnavailable must be >= 0")
+		}
+		if strategy.MaxSurge != nil && *strategy.MaxSurge < 0 {
+			return fmt.Errorf("spec.strategy.maxSurge must be >= 0")
+		}
+		if strategy.MaxUnavailable != nil && *strategy.MaxUnavailable > 10000 {
+			return fmt.Errorf("spec.strategy.maxUnavailable must be <= 10000")
+		}
+		if strategy.MaxSurge != nil && *strategy.MaxSurge > 10000 {
+			return fmt.Errorf("spec.strategy.maxSurge must be <= 10000")
+		}
+		if strategy.MinReadySeconds < 0 {
+			return fmt.Errorf("spec.strategy.minReadySeconds must be >= 0")
+		}
+	}
+	maxUnavailable, maxSurge, _ := w.RolloutSettings()
+	if w.Spec.Replicas > 0 && maxUnavailable == 0 && maxSurge == 0 {
+		return fmt.Errorf("spec.strategy: maxUnavailable and maxSurge cannot both be 0 when replicas > 0")
+	}
 	return nil
 }
 
