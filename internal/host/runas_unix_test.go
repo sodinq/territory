@@ -7,8 +7,6 @@ import (
 	"os/user"
 	"strings"
 	"testing"
-
-	"github.com/sodinq/territory/internal/extension"
 )
 
 func TestRunAsRejectsInvalidUserName(t *testing.T) {
