@@ -44,9 +44,8 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, buildServerVersion())
 }
 
-// stampServedVersion marks a response object with the version of the URL the
-// client called. Reads always decode the canonical v1 shape; answering a
-// v1alpha1 caller with the alpha apiVersion is the read half of conversion.
+// stampServedVersion marks a response object with the API version the request
+// was served under.
 func stampServedVersion(info registry.Kind, obj v1.Object) {
 	if obj == nil {
 		return

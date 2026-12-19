@@ -104,8 +104,10 @@ storage answers, and every agent's version, and warns when they differ.
 4. If an extension package version changed, build and install it
    (`just extension-packages`, `trctl extension upgrade <id> --source <dir>`);
    agents pick it up on their next sync.
-5. Run `trctl upgrade --api-version v1` to rewrite any pre-1.0 records to the
-   canonical stored version; it is idempotent and reports per-kind counts.
+5. On a 1.0 control plane, run `trctl upgrade --api-version v1` to rewrite any
+   pre-1.0 records to the canonical stored version; it is idempotent and
+   reports per-kind counts. 1.1 served only v1 and removed that migration, so
+   finish it before upgrading a 0.3 cluster past 1.0.
 6. `trctl upgrade` should show every agent and the control plane on the same
    version.
 

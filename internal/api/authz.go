@@ -27,9 +27,6 @@ const (
 	// state.
 	VerbBackup  Verb = "backup"
 	VerbRestore Verb = "restore"
-	// Migrate rewrites stored records to another stored API version; like
-	// backup and restore it is cluster-admin only.
-	VerbMigrate Verb = "migrate"
 )
 
 type Attributes struct {

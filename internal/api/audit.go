@@ -112,8 +112,6 @@ func (s *Server) classifyMutation(r *http.Request, responseBody []byte) (verb, k
 	switch r.Pattern {
 	case "POST /backup/restore":
 		return "restore", "Backup", "cluster"
-	case "POST /upgrade/migrate":
-		return "migrate", "Storage", "cluster"
 	case "POST /bootstrap/join":
 		var joined struct {
 			NodeName string `json:"nodeName"`

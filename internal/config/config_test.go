@@ -135,36 +135,6 @@ func TestShippedExamplesLoad(t *testing.T) {
 	}
 }
 
-func TestControlPlaneLegacyV1alpha1Gate(t *testing.T) {
-	var missing *ControlPlaneBlock
-	if !missing.LegacyV1alpha1Enabled() {
-		t.Errorf("nil control-plane block should serve the legacy view")
-	}
-	dir := t.TempDir()
-	enabledPath := filepath.Join(dir, "enabled.hcl")
-	if err := os.WriteFile(enabledPath, []byte("cluster \"c\" {\n  control_plane {\n  }\n}\n"), 0o600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-	cfg, err := Load(enabledPath)
-	if err != nil {
-		t.Fatalf("Load enabled: %v", err)
-	}
-	if !cfg.Cluster.ControlPlane.LegacyV1alpha1Enabled() {
-		t.Errorf("omitted legacy_v1alpha1 should default to true")
-	}
-	disabledPath := filepath.Join(dir, "disabled.hcl")
-	if err := os.WriteFile(disabledPath, []byte("cluster \"c\" {\n  control_plane {\n    legacy_v1alpha1 = false\n  }\n}\n"), 0o600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-	cfg, err = Load(disabledPath)
-	if err != nil {
-		t.Fatalf("Load disabled: %v", err)
-	}
-	if cfg.Cluster.ControlPlane.LegacyV1alpha1Enabled() {
-		t.Errorf("legacy_v1alpha1 = false still enabled the legacy view")
-	}
-}
-
 func TestAuditAndRateLimitConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cluster.hcl")

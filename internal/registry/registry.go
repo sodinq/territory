@@ -1,7 +1,6 @@
 // Package registry answers what a kind name means. Built-in kinds come from
 // api/v1; kinds defined at runtime come from ResourceDefinition objects and
-// are stored under their own group's path. The deprecated v1alpha1 view of
-// the built-in kinds is served from the same entries unless disabled.
+// are stored under their own group's path.
 package registry
 
 import (
@@ -92,31 +91,15 @@ type entry struct {
 
 // Registry is safe for concurrent use, so the API server can keep serving
 // while definitions are added and removed.
-// LegacyVersion is the deprecated version of the built-in group. It is
-// served as a view over the v1 entries and removed in the release after 1.0.
-const LegacyVersion = "v1alpha1"
-
 type Registry struct {
 	mu       sync.RWMutex
 	builtins []Kind
 	byKey    map[string]*entry
-	legacy   bool
 }
 
-// New returns a registry holding the built-in kinds, including the deprecated
-// v1alpha1 view.
+// New returns a registry holding the built-in kinds.
 func New() *Registry {
-	return newRegistry(true)
-}
-
-// NewWithoutLegacy returns a registry that serves only the canonical versions
-// of the built-in kinds; v1alpha1 routes and discovery entries disappear.
-func NewWithoutLegacy() *Registry {
-	return newRegistry(false)
-}
-
-func newRegistry(legacy bool) *Registry {
-	r := &Registry{byKey: map[string]*entry{}, legacy: legacy}
+	r := &Registry{byKey: map[string]*entry{}}
 	for _, info := range v1.Kinds() {
 		kind := Kind{
 			Group:             v1.GroupName,
@@ -135,23 +118,6 @@ func newRegistry(legacy bool) *Registry {
 		r.byKey[kind.Key()] = &entry{kind: kind}
 	}
 	return r
-}
-
-// Legacy returns whether the deprecated v1alpha1 view is served.
-func (r *Registry) Legacy() bool { return r.legacy }
-
-// builtinForVersion returns the built-in kinds in the requested version of
-// the reserved group, or the stored kinds for any other group/version.
-func (r *Registry) builtinsForVersion(version string) ([]Kind, bool) {
-	if version != v1.Version && !(r.legacy && version == LegacyVersion) {
-		return nil, false
-	}
-	out := make([]Kind, len(r.builtins))
-	for i, kind := range r.builtins {
-		kind.Version = version
-		out[i] = kind
-	}
-	return out, true
 }
 
 // AddDefinition validates a ResourceDefinition and serves its kind. Adding
@@ -248,16 +214,6 @@ func (r *Registry) Resolve(name string) (Kind, error) {
 func (r *Registry) ByResource(group, version, plural string) (Kind, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if group == v1.GroupName {
-		if kinds, ok := r.builtinsForVersion(version); ok {
-			for _, kind := range kinds {
-				if kind.Plural == plural {
-					return kind, nil
-				}
-			}
-			return Kind{}, fmt.Errorf("%w %s/%s/%s", ErrUnknownKind, group, version, plural)
-		}
-	}
 	if existing, ok := r.byKey[group+"/"+version+"/"+plural]; ok {
 		return existing.kind, nil
 	}
@@ -266,22 +222,12 @@ func (r *Registry) ByResource(group, version, plural string) (Kind, error) {
 
 // HasGroupVersion reports whether a group/version is served at all.
 func (r *Registry) HasGroupVersion(group, version string) bool {
-	if group == v1.GroupName {
-		_, ok := r.builtinsForVersion(version)
-		return ok
-	}
 	return len(r.ForGroupVersion(group, version)) > 0
 }
 
 func (r *Registry) ForGroupVersion(group, version string) []Kind {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	if group == v1.GroupName {
-		if kinds, ok := r.builtinsForVersion(version); ok {
-			return kinds
-		}
-		return nil
-	}
 	var out []Kind
 	for _, existing := range r.allLocked() {
 		if existing.kind.Group == group && existing.kind.Version == version {
@@ -310,9 +256,6 @@ func (r *Registry) GroupVersions() []GroupVersion {
 	seen := map[GroupVersion]bool{}
 	for _, kind := range r.Kinds() {
 		seen[GroupVersion{Group: kind.Group, Version: kind.Version}] = true
-	}
-	if r.legacy {
-		seen[GroupVersion{Group: v1.GroupName, Version: LegacyVersion}] = true
 	}
 	out := make([]GroupVersion, 0, len(seen))
 	for gv := range seen {

@@ -108,11 +108,7 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 	if rec := serve(certRequest(http.MethodDelete, apiPrefix+"/workloads/survival", nil, "ops", GroupOperator)); rec.Code != http.StatusOK {
 		t.Fatalf("delete = %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := serve(certRequest(http.MethodPost, "/upgrade/migrate", nil, "admin", GroupClusterAdmin)); rec.Code != http.StatusOK {
-		t.Fatalf("migrate = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	records := waitAuditCount(t, resources, 6)
+	records := waitAuditCount(t, resources, 5)
 	byVerb := map[string]int{}
 	for _, record := range records {
 		byVerb[record.Spec.Verb]++
@@ -123,7 +119,7 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 			t.Errorf("record lacks fields: %+v", record.Spec)
 		}
 	}
-	for _, verb := range []string{"create", "update", "update-status", "restore", "delete", "migrate"} {
+	for _, verb := range []string{"create", "update", "update-status", "restore", "delete"} {
 		if byVerb[verb] == 0 {
 			t.Errorf("no audit record for verb %q; got %v", verb, byVerb)
 		}
@@ -141,7 +137,7 @@ func TestAuditMiddlewareRecordsEveryMutation(t *testing.T) {
 	// real failure with an invalid body and check the failure outcome.
 	badBody := []byte(`{"metadata":{"name":"BAD NAME"},"spec":{}}`)
 	_ = serve(certRequest(http.MethodPost, apiPrefix+"/workloads", badBody, "ops", GroupOperator))
-	failed := waitAuditCount(t, resources, 8)
+	failed := waitAuditCount(t, resources, 7)
 	foundFailure := false
 	for _, record := range failed {
 		if record.Spec.Verb == "delete" && record.Spec.Code == 404 && record.Spec.Outcome == v1.AuditOutcomeFailure {

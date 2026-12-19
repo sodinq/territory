@@ -3,11 +3,8 @@ package v1
 import (
 	"bytes"
 	"encoding/json"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -302,30 +299,6 @@ func TestGoldenV1JSON(t *testing.T) {
 		}
 		if len(entries) != len(objects)+len(zeros) {
 			t.Fatalf("golden dir has %d files, expected %d", len(entries), len(objects)+len(zeros))
-		}
-	}
-}
-
-// TestV1DoesNotImportV1alpha1 keeps the canonical package free of the
-// deprecated view so the alpha package can be deleted after 1.1.
-func TestV1DoesNotImportV1alpha1(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatalf("read dir: %v", err)
-	}
-	fset := token.NewFileSet()
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, entry.Name(), nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatalf("parse %s: %v", entry.Name(), err)
-		}
-		for _, spec := range file.Imports {
-			if strings.Contains(spec.Path.Value, "api/v1alpha1") {
-				t.Fatalf("%s imports %s; api/v1 must not depend on v1alpha1", entry.Name(), spec.Path.Value)
-			}
 		}
 	}
 }

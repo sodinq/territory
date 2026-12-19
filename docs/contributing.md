@@ -19,9 +19,10 @@ The etcd integration tests live behind the `etcdtest` build tag; `just
 test-etcd` starts a container for them, or point `ETCD_ENDPOINT` at any etcd.
 
 CI (`.github/workflows/ci.yml`) runs `just verify`, `buf lint`, the proto drift
-check and `just docs-build` (strict). The etcd integration tests are not run in
-CI; run `just test-etcd` locally before touching the etcd store. Pushing a `v*`
-tag runs `.github/workflows/release.yml`, which builds the archives with
+check and `just docs-build` (strict), plus an `etcd` job that runs the
+integration suite (`just test-etcd`) against a throwaway etcd container; run
+`just test-etcd` locally before touching the etcd store. Pushing a `v*` tag
+runs `.github/workflows/release.yml`, which builds the archives with
 `just dist <tag>` and publishes them with `SHA256SUMS` to the GitHub release.
 Pushes to `main` that touch the docs, and manual `pages` runs, build the site
 strictly and publish it to GitHub Pages at
@@ -36,7 +37,6 @@ enough to read.
 | --- | --- |
 | `cmd/` | The three binaries. Argument parsing and wiring only. |
 | `api/v1/` | Frozen canonical resource types. Separate Go module. |
-| `api/v1alpha1/` | Deprecated view of v1 plus the hand-written conversion used by dual serving and migration. |
 | `internal/api/` | HTTP surface: routing, encoding, auth, metrics. |
 | `internal/resource/` | Typed access to storage; merges spec and status. |
 | `internal/storage/` | Key layout, `Store` contract, etcd and in-memory implementations. |
@@ -112,15 +112,15 @@ Behaviour changes and documentation changes belong in the same change.
 1. Prefer a new optional field over changing an existing one; never rename or
    remove a v1 field, never make an optional field required, and keep JSON
    names stable. Unknown request fields stay refused with `422`.
-2. Change the types in `api/v1`, update the `api/v1alpha1` alias/conversion
-   arm where applicable, and regenerate golden snapshots deliberately with
-   `UPDATE_GOLDEN=1 go test ./api/v1 -run TestGoldenV1JSON`; review the golden
-   diff in the commit (the snapshot test in `just verify` fails on any change).
-3. Add or update conversion fixtures under `api/v1alpha1/testdata/v0.3/` and
-   round-trip tests when the stored shape moves; run `trctl upgrade
-   --api-version v1` migration tests.
-4. Update `docs/reference/` and the CHANGELOG, and mention breaking changes
-   only in a major release with a migration note. `v1alpha1` is removed in the
-   release after 1.0; the removal switch is `control_plane.legacy_v1alpha1`.
+2. Change the types in `api/v1` and regenerate golden snapshots deliberately
+   with `UPDATE_GOLDEN=1 go test ./api/v1 -run TestGoldenV1JSON`; review the
+   golden diff in the commit (the snapshot test in `just verify` fails on any
+   change).
+3. Update stored-record expectations and tests: since 1.1 there is no
+   conversion package; older records decode with the same JSON shape and are
+   stamped with `apiVersion: io.github.sodinq.territory/v1` on read.
+4. Update `docs/reference/` and the CHANGELOG; a breaking shape needs a new
+   API major version with a conversion and migration note (v1alpha1 was
+   removed in 1.1 as planned).
 5. Run `just verify`, `just docs-build`, `just bench` (updates the performance
    page and checks the envelope) and `just verify-proto` after proto changes.

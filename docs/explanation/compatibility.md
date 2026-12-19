@@ -8,10 +8,11 @@ deployments run matching binaries.
 ## Control plane and agents
 
 A control plane at `vX.Y` accepts agents at `vX.Y.*` and the previous release
-`vX.(Y-1).*`. For 1.0 that window is:
+`vX.(Y-1).*`. For 1.1 that window is:
 
 | Control plane | Accepted agents | Refused example |
 | --- | --- | --- |
+| `v1.1.x` | `v1.0.x` (the previous release) and `v1.1.x` | `v0.3.9` (upgrade the node agent); `v1.2.0` (upgrade the control plane) |
 | `v1.0.x` | `v0.3.x` (the previous release) and `v1.0.x` | `v0.2.0` (upgrade the node agent); `v1.1.0` (upgrade the control plane) |
 | `v0.3.x` | `v0.2.x` and `v0.3.x` | `v1.0.0` (upgrade the control plane or run an agent in the window) |
 
@@ -44,5 +45,6 @@ do not request.
   left to fail in surprising ways.
 - A newer agent against an older control plane is refused; the control plane
   is never expected to understand a future protocol.
-- API versions (`/apis/.../v1` and the deprecated `v1alpha1` view) have their
-  own one-minor window; see [the HTTP API reference](../reference/http-api.md).
+- API versions adopted the same one-minor idea: the deprecated `v1alpha1`
+  view was removed in 1.1 as scheduled by 1.0; see
+  [the HTTP API reference](../reference/http-api.md).

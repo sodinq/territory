@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/sodinq/territory/api/v1"
-	"github.com/sodinq/territory/internal/registry"
 )
 
 // apiPrefix is the built-in group/version. Routes are generic over group and
@@ -36,13 +35,6 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("POST "+apiPrefix+"/extensions/{name}/package", s.handleExtensionPackage)
 	s.mux.HandleFunc("GET "+apiPrefix+"/extensions/{name}/package", s.handleExtensionPackageDownload)
-	if s.opts.Resources.Registry().Legacy() {
-		legacyPrefix := "/apis/" + v1.GroupName + "/" + registry.LegacyVersion
-		s.mux.HandleFunc("POST "+legacyPrefix+"/extensions/{name}/package", s.handleExtensionPackage)
-		s.mux.HandleFunc("GET "+legacyPrefix+"/extensions/{name}/package", s.handleExtensionPackageDownload)
-	}
-
-	s.mux.HandleFunc("POST /upgrade/migrate", s.handleMigrate)
 
 	s.mux.HandleFunc("/", s.handleNotFound)
 }

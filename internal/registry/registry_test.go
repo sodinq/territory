@@ -84,7 +84,7 @@ func TestDefinitionAddsAServedKind(t *testing.T) {
 		t.Errorf("ByResource with wrong version error = %v", err)
 	}
 	groupVersions := r.GroupVersions()
-	if len(groupVersions) != 3 || groupVersions[0].String() != "io.github.sodinq.territory/v1" || groupVersions[1].String() != "io.github.sodinq.territory/v1alpha1" || groupVersions[2].String() != "networking.io.github.sodinq.territory/v1" {
+	if len(groupVersions) != 2 || groupVersions[0].String() != "io.github.sodinq.territory/v1" || groupVersions[1].String() != "networking.io.github.sodinq.territory/v1" {
 		t.Errorf("GroupVersions = %v", groupVersions)
 	}
 	kinds := r.Kinds()
@@ -248,62 +248,5 @@ func TestValidateAppliesTheDefinitionSchema(t *testing.T) {
 	workload, _ := r.Resolve("workloads")
 	if err := r.Validate(workload, &v1.Workload{}); err != nil {
 		t.Errorf("built-in kind validated against a schema: %v", err)
-	}
-}
-
-func TestLegacyV1alpha1View(t *testing.T) {
-	r := New()
-	if !r.Legacy() {
-		t.Fatal("New() should serve the legacy view by default")
-	}
-	canonical, err := r.ByResource(v1.GroupName, v1.Version, "workloads")
-	if err != nil {
-		t.Fatalf("canonical ByResource: %v", err)
-	}
-	legacy, err := r.ByResource(v1.GroupName, LegacyVersion, "workloads")
-	if err != nil {
-		t.Fatalf("legacy ByResource: %v", err)
-	}
-	if legacy.Version != LegacyVersion || legacy.Kind != v1.KindWorkload || !legacy.Builtin {
-		t.Fatalf("legacy kind = %+v", legacy)
-	}
-	if legacy.Prefix() != canonical.Prefix() {
-		t.Fatalf("legacy prefix = %q, canonical = %q", legacy.Prefix(), canonical.Prefix())
-	}
-	if got := r.PreferredVersion(v1.GroupName); got != v1.Version {
-		t.Fatalf("PreferredVersion = %q, want %q", got, v1.Version)
-	}
-	if kinds := r.ForGroupVersion(v1.GroupName, LegacyVersion); len(kinds) != len(v1.Kinds()) {
-		t.Fatalf("ForGroupVersion legacy returned %d kinds, want %d", len(kinds), len(v1.Kinds()))
-	}
-	if resolved, err := r.Resolve("Workload"); err != nil || resolved.Version != v1.Version {
-		t.Fatalf("Resolve returned %q (err %v), want canonical v1", resolved.Version, err)
-	}
-	if _, err := r.ByResource(v1.GroupName, "v2", "workloads"); err == nil {
-		t.Fatal("unknown version resolved")
-	}
-}
-
-func TestLegacyViewCanBeDisabled(t *testing.T) {
-	r := NewWithoutLegacy()
-	if r.Legacy() {
-		t.Fatal("NewWithoutLegacy still serves the legacy view")
-	}
-	if _, err := r.ByResource(v1.GroupName, LegacyVersion, "workloads"); !errors.Is(err, ErrUnknownKind) {
-		t.Fatalf("legacy ByResource err = %v, want ErrUnknownKind", err)
-	}
-	if r.HasGroupVersion(v1.GroupName, LegacyVersion) {
-		t.Fatal("HasGroupVersion reports the legacy version without the view")
-	}
-	for _, gv := range r.GroupVersions() {
-		if gv.Version == LegacyVersion {
-			t.Fatalf("GroupVersions still includes legacy: %+v", r.GroupVersions())
-		}
-	}
-	if got := r.PreferredVersion(v1.GroupName); got != v1.Version {
-		t.Fatalf("PreferredVersion = %q, want %q", got, v1.Version)
-	}
-	if _, err := r.ByResource(v1.GroupName, v1.Version, "workloads"); err != nil {
-		t.Fatalf("canonical ByResource: %v", err)
 	}
 }

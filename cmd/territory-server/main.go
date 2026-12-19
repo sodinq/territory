@@ -35,7 +35,6 @@ import (
 	"github.com/sodinq/territory/internal/logging"
 	"github.com/sodinq/territory/internal/metrics"
 	"github.com/sodinq/territory/internal/pki"
-	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/scheduler"
 	"github.com/sodinq/territory/internal/storage"
@@ -132,11 +131,7 @@ func run(parent context.Context, opts *options) error {
 	}
 	defer closeStore()
 
-	kinds := registry.New()
-	if !cfg.Cluster.ControlPlane.LegacyV1alpha1Enabled() {
-		kinds = registry.NewWithoutLegacy()
-	}
-	resources := resource.NewClient(store).WithRegistry(kinds)
+	resources := resource.NewClient(store)
 	auditRecorder := audit.NewRecorder(resources, audit.Options{Logger: logger})
 	defer auditRecorder.Close()
 	extensionStore, err := openExtensionStore(cfg, opts, logger)

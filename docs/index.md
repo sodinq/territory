@@ -39,8 +39,8 @@ limiting, extension runtimes/controllers, and a documented compatibility and
 performance envelope.
 
 API stability: `io.github.sodinq.territory/v1` is frozen (additive changes
-only; unknown request fields refused); the deprecated `v1alpha1` view is
-served for one minor and removed in the release after 1.0. See
+only; unknown request fields refused); the deprecated `v1alpha1` view was
+removed in 1.1. See
 [compatibility policy](explanation/compatibility.md), the
 [HTTP API reference](reference/http-api.md#api-versions) and the
 [0.3 to 1.0 migration guide](migrations/0.3-to-1.0.md).

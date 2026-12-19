@@ -185,8 +185,6 @@ func (c *Client) Update(ctx context.Context, obj v1.Object, expectRevision int64
 	if err != nil {
 		return nil, err
 	}
-	// A legacy v1alpha1 request decodes with the alpha apiVersion; records
-	// are always stored in the canonical version.
 	obj.GetTypeMeta().APIVersion = info.GroupVersion()
 	obj.GetTypeMeta().Kind = info.Kind
 	if err := c.validate(info, obj); err != nil {

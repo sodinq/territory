@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased - 1.1.0
+
+**Removed**
+
+- The deprecated `v1alpha1` view and everything that existed to serve it:
+  `api/v1alpha1` types/aliases/conversion/fixtures, the registry legacy view
+  and `NewWithoutLegacy`, legacy HTTP routes and extension package routes,
+  `control_plane { legacy_v1alpha1 }`, `POST /upgrade/migrate`, `VerbMigrate`
+  and `trctl apply` acceptance of `v1alpha1` manifest versions. 1.1 serves
+  only `io.github.sodinq.territory/v1`; legacy API paths answer `404`.
+
+**Changed**
+
+- Compatibility window rolls forward: 1.1 accepts agents `1.0.x` and `1.1.x`;
+  `0.3.x` agents are refused at Register with the usual message naming both
+  versions and the accepted window. `trctl upgrade --api-version v1` explains
+  that 0.3 records must be migrated with a 1.0 control plane first, then
+  upgraded to 1.1. Docs (compatibility, HTTP API, cluster, CLI, migration
+  guide, contributing) updated for the removal; dev version `v1.1.0-dev`.
+
 ## v1.0.0 - 2026-12-19
 
 The stable release: the API is frozen at `io.github.sodinq.territory/v1` with

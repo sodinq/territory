@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/sodinq/territory/api/v1"
 	"github.com/sodinq/territory/internal/registry"
 	"github.com/sodinq/territory/internal/version"
 )
@@ -19,7 +18,6 @@ type apiGroup struct {
 type groupVersion struct {
 	GroupVersion string `json:"groupVersion"`
 	Version      string `json:"version"`
-	Deprecated   bool   `json:"deprecated,omitempty"`
 }
 
 type apiGroupList struct {
@@ -54,7 +52,6 @@ func (s *Server) apiGroups() []apiGroup {
 		byGroup[gv.Group] = append(byGroup[gv.Group], groupVersion{
 			GroupVersion: gv.String(),
 			Version:      gv.Version,
-			Deprecated:   gv.Group == v1.GroupName && gv.Version == registry.LegacyVersion,
 		})
 	}
 	names := make([]string, 0, len(byGroup))

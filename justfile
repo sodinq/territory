@@ -1,4 +1,4 @@
-version := "v1.0.0-dev"
+version := "v1.1.0-dev"
 module := "github.com/sodinq/territory"
 commit := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 build_date := `date -u +%Y-%m-%dT%H:%M:%SZ`
@@ -69,7 +69,7 @@ test-etcd:
     sh scripts/test-etcd.sh
 
 # Build release archives and checksums into ./dist.
-dist version="v1.0.0-dev":
+dist version="v1.1.0-dev":
     sh scripts/dist.sh {{version}} {{module}} {{commit}} {{build_date}}
 
 # Build the runtime extension packages into ./dist/extensions/<id>/<version>/.

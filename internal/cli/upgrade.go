@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/sodinq/territory/api/v1"
 )
 
 func newUpgradeCommand(opts *Options) *cobra.Command {
@@ -21,10 +23,9 @@ Without flags this command changes nothing. A rolling upgrade is a manual
 stop-and-restart with the new binary: upgrade the agents first, then the
 control-plane replicas one at a time, taking a trctl backup before starting.
 
-With --api-version v1 it instead rewrites every stored record still using the
-deprecated v1alpha1 format to the canonical v1 format, reports how many
-records of each kind changed, and is safe to run again. Both versions remain
-served while the migration runs.`,
+The --api-version v1 flag was the 0.3-to-1.0 storage migration. 1.1 serves
+only v1, so the flag now explains how to migrate 0.3 data with a 1.0 control
+plane first.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			api, err := clientFor(opts)
@@ -38,26 +39,7 @@ served while the migration runs.`,
 				if apiVersion != "v1" {
 					return fmt.Errorf("unsupported --api-version %q: only v1 is supported", apiVersion)
 				}
-				report, err := api.Migrate(ctx)
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(opts.Out, "migrated stored records to %s\n", report.To)
-				if len(report.Migrated) == 0 {
-					fmt.Fprintln(opts.Out, "  nothing to migrate")
-				} else {
-					kinds := make([]string, 0, len(report.Migrated))
-					for kind := range report.Migrated {
-						kinds = append(kinds, kind)
-					}
-					slices.Sort(kinds)
-					for _, kind := range kinds {
-						fmt.Fprintf(opts.Out, "  %-22s %d\n", kind, report.Migrated[kind])
-					}
-				}
-				fmt.Fprintf(opts.Out, "already current: %d\n", report.AlreadyCurrent)
-				fmt.Fprintf(opts.Out, "skipped:         %d\n", report.Skipped)
-				return nil
+				return fmt.Errorf("storage migration from v1alpha1 was removed in 1.1, which serves only %s; migrate 0.3 data with a 1.0 control plane first (see docs/migrations/0.3-to-1.0.md), then upgrade to 1.1", v1.GroupVersion)
 			}
 
 			versionRaw, err := api.Version(ctx)
@@ -133,6 +115,6 @@ served while the migration runs.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&apiVersion, "api-version", "", `migrate stored records to this API version (currently "v1")`)
+	cmd.Flags().StringVar(&apiVersion, "api-version", "", `only "v1" is accepted; explains the 0.3-to-1.0 migration path`)
 	return cmd
 }

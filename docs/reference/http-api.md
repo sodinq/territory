@@ -1,12 +1,10 @@
 # HTTP API reference
 
 Base path: `/apis/<group>/<version>`. Built-in kinds are served under
-`/apis/io.github.sodinq.territory/v1` (canonical); the deprecated
-`/apis/io.github.sodinq.territory/v1alpha1` view is served from the same
-storage until the release after 1.0, and can be switched off with
-`control_plane { legacy_v1alpha1 = false }`. A kind a `ResourceDefinition`
+`/apis/io.github.sodinq.territory/v1`. A kind a `ResourceDefinition`
 established is served under its own group and version ([Kinds defined at
-runtime](kinds.md)).
+runtime](kinds.md)). 1.1 serves only this version; the deprecated `v1alpha1`
+view, its routes and conversion package were removed in 1.1.
 Transport: HTTPS with JSON bodies, `Content-Type: application/json`. Request
 bodies are capped at 4 MiB.
 
@@ -20,7 +18,6 @@ bodies are capped at 4 MiB.
 | `GET` | `/metrics` | Prometheus text format. |
 | `GET` | `/backup` | Export every record under `/territory` as a backup document. Cluster-admin only. |
 | `POST` | `/backup/restore` | Replace the cluster's records with a backup document; `?force=true` required when not empty. Cluster-admin only. |
-| `POST` | `/upgrade/migrate` | Rewrite stored records from `v1alpha1` to `v1`; reports per-kind counts, already-current and skipped records. Idempotent; not atomic across records. Cluster-admin only. |
 | `GET` | `/apis` | API group list, including groups from `ResourceDefinition` objects. |
 | `GET` | `/apis/<group>` | One API group. |
 | `GET` | `/apis/<group>/<version>` | `APIResourceList`: every kind in that group and version, plus `<plural>/status`. |
@@ -85,23 +82,21 @@ document; re-install extensions after restoring onto a new control plane.
 
 | Version | Status | Notes |
 | --- | --- | --- |
-| `io.github.sodinq.territory/v1` | Canonical | Frozen 1.0 shape. Records are always stored with this `apiVersion`. |
-| `io.github.sodinq.territory/v1alpha1` | Deprecated | View over the same records; removed in the release after 1.0. |
+| `io.github.sodinq.territory/v1` | Current and only served version | Frozen 1.0 shape; records are always stored with this `apiVersion`. |
 
-`GET /apis` marks `v1alpha1` with `"deprecated": true` and names `v1` in
-`preferredVersion`. Writes through `v1alpha1` are converted on the way in and
-stored as `v1`; reads through `v1alpha1` are converted on the way out and
-carry the requested `apiVersion`. `trctl upgrade --api-version v1` rewrites
-existing stored records through `v1alpha1` conversion
-(`POST /upgrade/migrate`); it is idempotent.
+`GET /apis` names `v1` in `preferredVersion`. The deprecated `v1alpha1` view,
+conversion package and `/upgrade/migrate` endpoint were removed in 1.1, as
+scheduled in 1.0; a 0.3 cluster migrates its records with a 1.0 control plane
+before upgrading to 1.1. `trctl upgrade --api-version v1` on 1.1 returns that
+guidance instead of migrating.
 
 **Deprecation and change policy.** The `v1` JSON shape is frozen: fields are
 only added, optional and omitted when unset, never renamed or removed; a new
 request field is refused by older servers (unknown fields are rejected with
 `422`), and new response fields are ignored by older clients. Golden snapshots
 in `api/v1/testdata/golden/` make any tag, name or omission change fail
-`just verify`. `v1alpha1` is removed in the release after 1.0; its removal is
-covered by `control_plane { legacy_v1alpha1 = false }` and disabled in tests.
+`just verify`. A breaking change needs a new API major version with conversion
+and a one-minor compatibility window (planned only for a future 2.0).
 Compatibility between control planes, agents and extensions is one minor
 release, enforced at `Register`/`Describe` and described in
 [compatibility](../explanation/compatibility.md).
@@ -178,9 +173,6 @@ message naming the failing field, e.g. `spec.members: got string, want array`.
 | --- | --- | --- |
 | `POST` | `/apis/io.github.sodinq.territory/v1/extensions/{name}/package` | Install or upgrade one version of an extension. |
 | `GET` | `/apis/io.github.sodinq.territory/v1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
-
-Both routes are also registered under the deprecated `.../v1alpha1/...`
-prefix while the legacy view is enabled.
 
 Request for `POST`: `multipart/form-data` with a `manifest` form field
 holding `extension.hcl`, followed by one file part per package file (the
