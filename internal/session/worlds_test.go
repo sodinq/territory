@@ -316,3 +316,34 @@ func TestSnapshotTransferExceedsFourMegabytes(t *testing.T) {
 		t.Fatalf("server sent a %d-byte chunk, want <= 1 MiB", maxChunk)
 	}
 }
+
+func TestFindWorldSnapshotPicksNewestForWorkloadOrdinal(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	digest := sha256Hex([]byte("snapshot-data"))
+	makeSnapshot := func(name string, ordinal int32) {
+		snapshot := &v1.WorldSnapshot{TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorldSnapshot}}
+		snapshot.ObjectMeta.Name = name
+		snapshot.Spec = v1.WorldSnapshotSpec{WorkloadName: "survival", Ordinal: ordinal, SHA256: digest, SizeBytes: 13, Format: "tar"}
+		if _, err := f.client.Create(t.Context(), snapshot); err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+	}
+	makeSnapshot("snap-a", 0)
+	makeSnapshot("snap-z", 0)
+	makeSnapshot("snap-other-ordinal", 1)
+	response, err := client.FindWorldSnapshot(t.Context(), &agentv1.FindWorldSnapshotRequest{WorkloadName: "survival", Ordinal: 0})
+	if err != nil {
+		t.Fatalf("FindWorldSnapshot: %v", err)
+	}
+	if !response.GetFound() || response.GetName() != "snap-z" || response.GetSha256() != digest || response.GetSizeBytes() != 13 {
+		t.Fatalf("Find response = %+v, want snap-z", response)
+	}
+	missing, err := client.FindWorldSnapshot(t.Context(), &agentv1.FindWorldSnapshotRequest{WorkloadName: "missing", Ordinal: 0})
+	if err != nil || missing.GetFound() {
+		t.Fatalf("missing Find = %+v, err=%v; want not found", missing, err)
+	}
+	if _, err := client.FindWorldSnapshot(t.Context(), &agentv1.FindWorldSnapshotRequest{WorkloadName: "Bad Name", Ordinal: 0}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("invalid workload error = %v, want InvalidArgument", err)
+	}
+}

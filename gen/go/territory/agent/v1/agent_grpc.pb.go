@@ -21,10 +21,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_Register_FullMethodName         = "/territory.agent.v1.AgentService/Register"
-	AgentService_Connect_FullMethodName          = "/territory.agent.v1.AgentService/Connect"
-	AgentService_PutWorldSnapshot_FullMethodName = "/territory.agent.v1.AgentService/PutWorldSnapshot"
-	AgentService_GetWorldSnapshot_FullMethodName = "/territory.agent.v1.AgentService/GetWorldSnapshot"
+	AgentService_Register_FullMethodName          = "/territory.agent.v1.AgentService/Register"
+	AgentService_Connect_FullMethodName           = "/territory.agent.v1.AgentService/Connect"
+	AgentService_PutWorldSnapshot_FullMethodName  = "/territory.agent.v1.AgentService/PutWorldSnapshot"
+	AgentService_GetWorldSnapshot_FullMethodName  = "/territory.agent.v1.AgentService/GetWorldSnapshot"
+	AgentService_FindWorldSnapshot_FullMethodName = "/territory.agent.v1.AgentService/FindWorldSnapshot"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -36,6 +37,7 @@ type AgentServiceClient interface {
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[AgentMessage, ControlPlaneMessage], error)
 	PutWorldSnapshot(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PutWorldSnapshotRequest, PutWorldSnapshotResponse], error)
 	GetWorldSnapshot(ctx context.Context, in *GetWorldSnapshotRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetWorldSnapshotChunk], error)
+	FindWorldSnapshot(ctx context.Context, in *FindWorldSnapshotRequest, opts ...grpc.CallOption) (*FindWorldSnapshotResponse, error)
 }
 
 type agentServiceClient struct {
@@ -101,6 +103,16 @@ func (c *agentServiceClient) GetWorldSnapshot(ctx context.Context, in *GetWorldS
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_GetWorldSnapshotClient = grpc.ServerStreamingClient[GetWorldSnapshotChunk]
 
+func (c *agentServiceClient) FindWorldSnapshot(ctx context.Context, in *FindWorldSnapshotRequest, opts ...grpc.CallOption) (*FindWorldSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FindWorldSnapshotResponse)
+	err := c.cc.Invoke(ctx, AgentService_FindWorldSnapshot_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -110,6 +122,7 @@ type AgentServiceServer interface {
 	Connect(grpc.BidiStreamingServer[AgentMessage, ControlPlaneMessage]) error
 	PutWorldSnapshot(grpc.ClientStreamingServer[PutWorldSnapshotRequest, PutWorldSnapshotResponse]) error
 	GetWorldSnapshot(*GetWorldSnapshotRequest, grpc.ServerStreamingServer[GetWorldSnapshotChunk]) error
+	FindWorldSnapshot(context.Context, *FindWorldSnapshotRequest) (*FindWorldSnapshotResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -131,6 +144,9 @@ func (UnimplementedAgentServiceServer) PutWorldSnapshot(grpc.ClientStreamingServ
 }
 func (UnimplementedAgentServiceServer) GetWorldSnapshot(*GetWorldSnapshotRequest, grpc.ServerStreamingServer[GetWorldSnapshotChunk]) error {
 	return status.Error(codes.Unimplemented, "method GetWorldSnapshot not implemented")
+}
+func (UnimplementedAgentServiceServer) FindWorldSnapshot(context.Context, *FindWorldSnapshotRequest) (*FindWorldSnapshotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method FindWorldSnapshot not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -196,6 +212,24 @@ func _AgentService_GetWorldSnapshot_Handler(srv interface{}, stream grpc.ServerS
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_GetWorldSnapshotServer = grpc.ServerStreamingServer[GetWorldSnapshotChunk]
 
+func _AgentService_FindWorldSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FindWorldSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).FindWorldSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_FindWorldSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).FindWorldSnapshot(ctx, req.(*FindWorldSnapshotRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -206,6 +240,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Register",
 			Handler:    _AgentService_Register_Handler,
+		},
+		{
+			MethodName: "FindWorldSnapshot",
+			Handler:    _AgentService_FindWorldSnapshot_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -4,6 +4,21 @@
 
 **Added**
 
+- World archive/restore (`internal/agent/worldfiles`) covers the complete
+  world payload, not only Anvil region files: `level.dat`, `region/`,
+  `entities/`, `poi/`, `data/`, `playerdata/` (inventory/position),
+  `stats/`, `advancements/`, `datapacks/`, and `<world>_nether` /
+  `<world>_the_end` (level-name resolved from `server.properties`). Server
+  jars, plugins, logs and properties are excluded. Deterministic tar (zero
+  mtimes/modes) makes unchanged worlds content-dedupe; restore verifies
+  SHA-256 and size, rejects absolute/`..`/outside-world/symlink entries,
+  extracts to staging and swaps atomically; existing world data is never
+  clobbered. Agent lifecycle hooks snapshot before a stopped allocation
+  becomes terminal (after graceful stop and on allocation delete) and restore
+  the newest snapshot before `Prepare` (shared-store direct if
+  `--worlds-dir` has the blob, else relayed), with `FindWorldSnapshot` RPC
+  and agent proto transfer updated.
+
 - World snapshot store and transfer foundation: `WorldSnapshot` v1 kind
   (`worldsnapshots`, cluster-scoped, no status subresource; golden snapshots
   updated), content-addressed control-plane world store (`worlds { dir }`,

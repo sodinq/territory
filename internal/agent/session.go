@@ -39,6 +39,8 @@ func (a *Agent) runSession(ctx context.Context, endpoint string) error {
 	if err != nil {
 		return fmt.Errorf("register: %w", err)
 	}
+	a.setSessionClient(client)
+	defer a.setSessionClient(nil)
 	a.log.Info("registered with the control plane",
 		zap.String("node", a.cfg.NodeName),
 		zap.String("nodeUid", response.GetNodeUid()),

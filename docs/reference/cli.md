@@ -319,6 +319,7 @@ territory-agent --control-plane <endpoint>[,<endpoint>...] [--cert <path>] [--ke
 | `--node-name` | hostname | Must match the certificate's `system:node:<name>` identity. |
 | `--labels k=v,...` | — | Node labels; the scheduler uses them. |
 | `--address` | detected non-loopback | Advertised node address (IP or host, no port) other nodes use to reach allocations. Empty auto-detects a non-loopback interface address; explicit `127.0.0.1` is only for single-host clusters. Env `TERRITORY_ADDRESS`. |
+| `--worlds-dir` | - | Shared world-store mount for direct snapshot upload/download (env `TERRITORY_WORLDS_DIR`); same shared store as `worlds.dir`. Empty relays through the control plane. |
 | `--cpu`, `--memory` | detected / unknown | Advertised capacity. |
 | `--heartbeat-interval`, `--lease-duration` | `10s`, `40s` | Lease renewal and expiry. |
 | `--insecure` | `false` | Plaintext gRPC to the control plane. Dev only. |

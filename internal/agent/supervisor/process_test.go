@@ -305,3 +305,82 @@ func TestStatusReadyFollowsReadyAddressProbe(t *testing.T) {
 		t.Fatalf("stopped allocation still Ready: %+v", status)
 	}
 }
+
+func TestBeforePrepareAndAfterStopHooks(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	_ = self
+	spec := helperSpec("sleep")
+	registry := runtime.NewRegistry()
+	if err := registry.Register(&fakeRuntime{spec: spec}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	var before, after int
+	var sup *Supervisor
+	built, err := New(Options{
+		Runtimes:       registry,
+		DataDir:        t.TempDir(),
+		Logger:         zap.NewNop(),
+		StopGrace:      500 * time.Millisecond,
+		RestartBackoff: 20 * time.Millisecond,
+		MaxBackoff:     50 * time.Millisecond,
+		BeforePrepare: func(_ context.Context, allocation *v1.Allocation, workDir string) error {
+			before++
+			if allocation.ObjectMeta.Name != "survival-0" || workDir == "" {
+				t.Errorf("BeforePrepare args = %q %q", allocation.ObjectMeta.Name, workDir)
+			}
+			return nil
+		},
+		AfterStop: func(_ context.Context, allocation *v1.Allocation, _ string) error {
+			after++
+			if status, ok := sup.Status(allocation.ObjectMeta.Name); !ok || status.State != StateStopping {
+				t.Errorf("state during AfterStop = %+v (ok=%v), want Stopping", status, ok)
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	sup = built
+	allocation := testAllocation("survival-0", v1.RestartAlways)
+	if err := sup.Ensure(t.Context(), allocation); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if before != 1 {
+		t.Fatalf("BeforePrepare calls = %d, want 1", before)
+	}
+	if status, ok := sup.Status("survival-0"); !ok || status.State != StateRunning {
+		t.Fatalf("status = %+v, want Running", status)
+	}
+	if err := sup.Stop(t.Context(), allocation); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if after != 1 {
+		t.Fatalf("AfterStop calls = %d, want 1", after)
+	}
+	if status, ok := sup.Status("survival-0"); !ok || status.State != StateStopped {
+		t.Fatalf("final status = %+v, want Stopped", status)
+	}
+
+	failing, err := New(Options{
+		Runtimes:  registry,
+		DataDir:   t.TempDir(),
+		Logger:    zap.NewNop(),
+		StopGrace: 500 * time.Millisecond,
+		BeforePrepare: func(context.Context, *v1.Allocation, string) error {
+			return errors.New("restore failed")
+		},
+	})
+	if err != nil {
+		t.Fatalf("New failing: %v", err)
+	}
+	if err := failing.Ensure(t.Context(), testAllocation("survival-1", v1.RestartAlways)); err == nil {
+		t.Fatal("Ensure succeeded despite BeforePrepare failure")
+	}
+	if status, ok := failing.Status("survival-1"); !ok || status.State != StateFailed || !strings.Contains(status.Message, "restore failed") {
+		t.Fatalf("failed status = %+v (ok=%v)", status, ok)
+	}
+}

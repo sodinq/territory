@@ -11,6 +11,7 @@ service AgentService {
   rpc Connect(stream AgentMessage) returns (stream ControlPlaneMessage);
   rpc PutWorldSnapshot(stream PutWorldSnapshotRequest) returns (PutWorldSnapshotResponse);
   rpc GetWorldSnapshot(GetWorldSnapshotRequest) returns (stream GetWorldSnapshotChunk);
+  rpc FindWorldSnapshot(FindWorldSnapshotRequest) returns (FindWorldSnapshotResponse);
 }
 
 message RegisterRequest {
@@ -168,4 +169,18 @@ message GetWorldSnapshotRequest {
 
 message GetWorldSnapshotChunk {
   bytes chunk = 1;
+}
+
+
+message FindWorldSnapshotRequest {
+  string workload_name = 1;
+  int32 ordinal = 2;
+}
+
+message FindWorldSnapshotResponse {
+  bool found = 1;
+  string name = 2;
+  string sha256 = 3;
+  int64 size_bytes = 4;
+  string format = 5;
 }

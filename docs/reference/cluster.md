@@ -79,6 +79,7 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | --- | --- | --- | --- |
 | `data_dir` | string | `/var/lib/territory` | Node data root: workloads, artifacts, runtimes. |
 | `address` | string | detected non-loopback | Node advertise address (IP or DNS name, no port) other nodes use to reach allocations; an explicit loopback address is allowed only for single-host clusters. The agent flag `--address` overrides detection. |
+| `worlds_dir` | string | - | Shared world-store directory mounted on the node; when set, agents write/read snapshot blobs directly there (direct mode) instead of relaying archives through the control plane. Must be the same shared store as the control plane's `worlds.dir`. |
 | `labels` | map(string) | — | Labels stamped onto the node; these drive scheduling. |
 | `heartbeat_interval_seconds` | number | `10` | Lease renewal interval. |
 | `lease_duration_seconds` | number | `40` | Silence tolerated before the node is marked `NotReady`. Must be at least 3× the heartbeat. |

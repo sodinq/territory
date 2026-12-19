@@ -45,6 +45,10 @@ type Options struct {
 	Now            func() time.Time
 	// Returning nil means "file only".
 	LogWriter func(allocationName string) io.Writer
+	// BeforePrepare restores world data before the runtime prepares the work dir.
+	BeforePrepare func(ctx context.Context, allocation *v1.Allocation, workDir string) error
+	// AfterStop runs after the process stops and before the state becomes Stopped.
+	AfterStop func(ctx context.Context, allocation *v1.Allocation, workDir string) error
 }
 
 type instance struct {
@@ -165,6 +169,12 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 		return fmt.Errorf("supervisor: start %s: %w", name, err)
 	}
 	if launch := inst.launch; launch == nil {
+		if hook := s.opts.BeforePrepare; hook != nil {
+			if err := hook(ctx, inst.allocation.DeepCopy(), s.WorkDir(name)); err != nil {
+				s.markFailed(inst.allocation, fmt.Sprintf("restore world: %v", err))
+				return fmt.Errorf("supervisor: restore %s: %w", name, err)
+			}
+		}
 		prepared, err := rt.Prepare(ctx, runtime.PrepareRequest{
 			Allocation:  inst.allocation,
 			WorkDir:     s.WorkDir(name),
@@ -285,7 +295,6 @@ func (s *Supervisor) wait(inst *instance, cmd *exec.Cmd, done chan struct{}) {
 	policy := inst.allocation.Spec.Restart
 	s.mu.Unlock()
 	if stopping {
-		s.setState(inst, StateStopped)
 		return
 	}
 	if !ShouldRestart(policy.Policy, exitCode) {
@@ -387,6 +396,14 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 	stopped := inst.state == StateStopped
 	s.mu.Unlock()
 	if !stopped {
+		s.mu.Lock()
+		allocation := inst.allocation.DeepCopy()
+		s.mu.Unlock()
+		if hook := s.opts.AfterStop; hook != nil {
+			if err := hook(ctx, allocation, s.WorkDir(name)); err != nil {
+				s.log.Warn("after-stop hook failed", zap.String("allocation", name), zap.Error(err))
+			}
+		}
 		s.setState(inst, StateStopped)
 	}
 	return nil

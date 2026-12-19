@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/audit"
+	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/storage"
 	"github.com/sodinq/territory/internal/worlds"
 	"go.uber.org/zap"
@@ -211,3 +213,48 @@ func (r *snapshotUploadReader) Read(p []byte) (int, error) {
 
 func zapString(key, value string) zap.Field      { return zap.String(key, value) }
 func zapInt64(key string, value int64) zap.Field { return zap.Int64(key, value) }
+
+func (s *Service) FindWorldSnapshot(ctx context.Context, request *agentv1.FindWorldSnapshotRequest) (*agentv1.FindWorldSnapshotResponse, error) {
+	if _, err := identityNodeName(ctx); err != nil {
+		return nil, err
+	}
+	if err := v1.ValidateName(request.GetWorkloadName()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "workload_name: %v", err)
+	}
+	if request.GetOrdinal() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "ordinal must be >= 0")
+	}
+	snapshots, err := s.opts.Resources.List(ctx, v1.KindWorldSnapshot, resource.ListOptions{})
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "list world snapshots: %v", err)
+	}
+	var best *v1.WorldSnapshot
+	for _, snapshot := range snapshots {
+		object, ok := snapshot.Object.(*v1.WorldSnapshot)
+		if !ok || object.Spec.WorkloadName != request.GetWorkloadName() || object.Spec.Ordinal != request.GetOrdinal() {
+			continue
+		}
+		if best == nil || newerSnapshot(object, best) {
+			best = object
+		}
+	}
+	if best == nil {
+		return &agentv1.FindWorldSnapshotResponse{Found: false}, nil
+	}
+	return &agentv1.FindWorldSnapshotResponse{
+		Found:     true,
+		Name:      best.ObjectMeta.Name,
+		Sha256:    best.Spec.SHA256,
+		SizeBytes: best.Spec.SizeBytes,
+		Format:    best.Spec.Format,
+	}, nil
+}
+
+func newerSnapshot(candidate, current *v1.WorldSnapshot) bool {
+	candidateTime := candidate.ObjectMeta.CreationTimestamp
+	currentTime := current.ObjectMeta.CreationTimestamp
+	if candidateTime != nil && currentTime != nil && !candidateTime.Time.Equal(currentTime.Time) {
+		return candidateTime.Time.After(currentTime.Time)
+	}
+	return candidate.ObjectMeta.Name > current.ObjectMeta.Name
+}

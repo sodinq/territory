@@ -35,6 +35,7 @@ type options struct {
 	dataDir           string
 	extensionsDir     string
 	extensionRunAs    string
+	worldsDir         string
 	labels            []string
 	region            string
 	zone              string
@@ -76,6 +77,7 @@ running servers alive while the control plane is unreachable.`,
 	flags.StringVar(&opts.dataDir, "data-dir", agentpkg.DefaultDataDir, "data directory for workloads, artifacts and runtimes")
 	flags.StringVar(&opts.extensionsDir, "extensions-dir", "", "directory holding installed runtime extension packages (default <data-dir>/extensions)")
 	flags.StringVar(&opts.extensionRunAs, "extension-run-as", "", "run runtime extension processes as this unprivileged user (Linux/Unix only; default: current user)")
+	flags.StringVar(&opts.worldsDir, "worlds-dir", envOr("TERRITORY_WORLDS_DIR", ""), "shared world store directory for direct snapshot uploads/downloads (env TERRITORY_WORLDS_DIR); empty relays through the control plane")
 	flags.StringArrayVar(&opts.labels, "labels", nil, "node labels: key=value,key2=value2")
 	flags.StringVar(&opts.region, "region", "", "topology region label")
 	flags.StringVar(&opts.zone, "zone", "", "topology zone label")
@@ -164,6 +166,7 @@ func buildConfig(opts *options) (agentpkg.Config, error) {
 		KeyFile:           opts.key,
 		ExtensionsDir:     opts.extensionsDir,
 		ExtensionRunAs:    opts.extensionRunAs,
+		WorldsDir:         opts.worldsDir,
 		APIServer:         apiServerEndpoint(opts.apiServer, opts.controlPlane, opts.insecure),
 	}, nil
 }

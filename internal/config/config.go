@@ -93,6 +93,7 @@ type RateLimitBlock struct {
 type AgentBlock struct {
 	DataDir                  string            `hcl:"data_dir,optional"`
 	Address                  string            `hcl:"address,optional"`
+	WorldsDir                string            `hcl:"worlds_dir,optional"`
 	Labels                   map[string]string `hcl:"labels,optional"`
 	HeartbeatIntervalSeconds *int              `hcl:"heartbeat_interval_seconds,optional"`
 	LeaseDurationSeconds     *int              `hcl:"lease_duration_seconds,optional"`

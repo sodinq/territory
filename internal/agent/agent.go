@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1"
+	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
 	"github.com/sodinq/territory/internal/version"
@@ -54,6 +55,7 @@ type Config struct {
 	APIServer             string
 	ExtensionSyncInterval time.Duration
 	ExtensionRunAs        string
+	WorldsDir             string
 }
 
 type Options struct {
@@ -78,6 +80,8 @@ type Agent struct {
 	extensionReports chan extensionReport
 	extensionMu      sync.Mutex
 	extensionState   map[string]extensionReport
+	clientMu         sync.RWMutex
+	session          agentv1.AgentServiceClient
 }
 
 func New(cfg Config, opts Options) (*Agent, error) {
@@ -123,6 +127,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		log = zap.NewNop()
 	}
 	logs := make(chan logChunk, 256)
+	var agent *Agent
 	sup := opts.Supervisor
 	if sup == nil {
 		built, err := supervisor.New(supervisor.Options{
@@ -130,6 +135,12 @@ func New(cfg Config, opts Options) (*Agent, error) {
 			DataDir:   cfg.DataDir,
 			Logger:    log,
 			LogWriter: func(allocationName string) io.Writer { return logSink{chunks: logs, allocation: allocationName} },
+			BeforePrepare: func(ctx context.Context, allocation *v1.Allocation, workDir string) error {
+				return agent.restoreBeforePrepare(ctx, allocation, workDir)
+			},
+			AfterStop: func(ctx context.Context, allocation *v1.Allocation, workDir string) error {
+				return agent.snapshotAfterStop(ctx, allocation, workDir)
+			},
 		})
 		if err != nil {
 			return nil, err
@@ -140,7 +151,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Agent{
+	agent = &Agent{
 		instanceID:       newInstanceID(),
 		address:          address,
 		cfg:              cfg,
@@ -152,7 +163,8 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		started:          now(),
 		extensionReports: make(chan extensionReport, 128),
 		extensionState:   map[string]extensionReport{},
-	}, nil
+	}
+	return agent, nil
 }
 
 type logChunk struct {
