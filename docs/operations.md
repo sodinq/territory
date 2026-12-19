@@ -88,6 +88,50 @@ reset node "node-02": deleted 1 allocation(s), removed the node and its lease
    --node-name <name>` — or keep the existing `<data-dir>/pki` and start the
    agent; it registers the Node again on connect.
 
+## World snapshots and recovery
+
+World snapshots are archived copies of a replica's world directories:
+`level.dat`, `region/`, `entities/`, `poi/`, `data/`, `playerdata/`,
+`stats/`, `advancements/`, `datapacks/`, and the `<world>_nether` /
+`<world>_the_end` directories. Server jars, plugins, logs and
+`server.properties` are excluded.
+
+- **When snapshots are taken (1.2):** automatically when an allocation stops
+  gracefully (rollout, drain, scale-down, allocation delete), before the
+  allocation reports its terminal phase. Periodic and on-demand snapshots are
+  not implemented yet; a node that crashes between graceful stops loses
+  changes since its last snapshot. Treat the snapshot interval/on-stop as the
+  RPO.
+- **Where snapshots live:** metadata is a `WorldSnapshot` object in etcd;
+  archive blobs are content-addressed by SHA-256 under `worlds.dir` on the
+  control plane. Agents upload/download over their outbound mTLS gRPC stream
+  by default (1 MiB chunks, uncompressed `tar`), or in **direct mode** when
+  agents mount the same shared `worlds.dir` (`territory-agent --worlds-dir`):
+  then the agent writes/reads the blob directly and only metadata crosses
+  gRPC, which is the recommended path for multi-GB worlds.
+- **HA control planes:** every control-plane replica must see the same
+  `worlds.dir` shared volume; otherwise an upload through one replica cannot
+  be downloaded by another. Agent nodes still need no shared filesystem for
+  relay mode, only for direct mode.
+- **Restores:** a replacement allocation for the same workload and ordinal
+  looks up the newest `WorldSnapshot` before the runtime prepares its work
+  directory. It verifies SHA-256/size, rejects unsafe archive paths
+  (absolute, `..`, symlinks, entries outside world dirs), extracts to staging
+  and swaps atomically. Existing world data on a node is never overwritten.
+  If no snapshot exists the server starts with a fresh world and the workload
+  controller records a `FreshWorld` warning event naming the allocation and
+  ordinal.
+- **Retention:** `worlds { keep = 3 }` keeps the newest N snapshots per
+  workload and ordinal; the leader prunes older `WorldSnapshot` records and
+  deletes payload blobs no remaining snapshot references. `keep = 0` disables
+  pruning. Size `worlds.dir` for `world size x keep x slots` (a 5 GB world
+  with the default keep=3 is ~15 GB per slot).
+- **Inspection:** `trctl world list` / `trctl get worldsnapshots` shows
+  workload, ordinal, size, format, source node, reason and age.
+- **Backup dry run:** `trctl restore --file backup.json --dry-run` validates a
+  backup document and reports record counts and whether `--force` would be
+  needed without writing; full staged/swap etcd restore is still pending.
+
 ## Drain and rollout
 
 Cordoning marks a node unschedulable without touching running allocations:
