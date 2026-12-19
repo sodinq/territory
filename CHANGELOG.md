@@ -11,9 +11,14 @@
   dedupe, permission 0600), and `AgentService.PutWorldSnapshot` /
   `GetWorldSnapshot` chunked mTLS RPCs with node-certificate identity,
   metadata created only after a verified upload, audit record (`snapshot`)
-  and HTTP writes refused (`405`). This makes snapshots portable across nodes
-  through the control plane without shared agent storage or inbound agent
-  ports.
+  and HTTP writes refused (`405`). Relay chunks are 1 MiB and archives default
+  to uncompressed `tar` (world region files are already compressed). Direct
+  mode (`header.direct` / `request.direct`) lets agents sharing a mounted
+  `worlds.dir` write/read blobs directly; only metadata crosses gRPC, so
+  multi-GB worlds never pass through the control plane. This makes snapshots
+  portable across nodes through the control plane without shared agent
+  storage or inbound agent ports, and supports shared-volume deployments for
+  large worlds.
 
 ## v1.1.0 - 2026-12-19
 

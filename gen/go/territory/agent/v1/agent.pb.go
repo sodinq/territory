@@ -1205,14 +1205,16 @@ func (x *Ping) GetNonce() int64 {
 }
 
 type WorldSnapshotHeader struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkloadName  string                 `protobuf:"bytes,1,opt,name=workload_name,json=workloadName,proto3" json:"workload_name,omitempty"`
-	Ordinal       int32                  `protobuf:"varint,2,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
-	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
-	Runtime       string                 `protobuf:"bytes,6,opt,name=runtime,proto3" json:"runtime,omitempty"`
-	Reason        string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	WorkloadName string                 `protobuf:"bytes,1,opt,name=workload_name,json=workloadName,proto3" json:"workload_name,omitempty"`
+	Ordinal      int32                  `protobuf:"varint,2,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Sha256       string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	SizeBytes    int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Format       string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	Runtime      string                 `protobuf:"bytes,6,opt,name=runtime,proto3" json:"runtime,omitempty"`
+	Reason       string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
+	// direct means the agent already wrote the blob to the shared world store.
+	Direct        bool `protobuf:"varint,8,opt,name=direct,proto3" json:"direct,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1296,6 +1298,14 @@ func (x *WorldSnapshotHeader) GetReason() string {
 	return ""
 }
 
+func (x *WorldSnapshotHeader) GetDirect() bool {
+	if x != nil {
+		return x.Direct
+	}
+	return false
+}
+
+// PutWorldSnapshotRequest carries the header once, then chunks of at most 1 MiB.
 type PutWorldSnapshotRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Header        *WorldSnapshotHeader   `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
@@ -1417,8 +1427,10 @@ func (x *PutWorldSnapshotResponse) GetDeduplicated() bool {
 }
 
 type GetWorldSnapshotRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// direct returns no bytes; the caller reads the shared world store.
+	Direct        bool `protobuf:"varint,2,opt,name=direct,proto3" json:"direct,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1458,6 +1470,13 @@ func (x *GetWorldSnapshotRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *GetWorldSnapshotRequest) GetDirect() bool {
+	if x != nil {
+		return x.Direct
+	}
+	return false
 }
 
 type GetWorldSnapshotChunk struct {
@@ -1612,7 +1631,7 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1c\n" +
 	"\x04Ping\x12\x14\n" +
-	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\"\xd5\x01\n" +
+	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\"\xed\x01\n" +
 	"\x13WorldSnapshotHeader\x12#\n" +
 	"\rworkload_name\x18\x01 \x01(\tR\fworkloadName\x12\x18\n" +
 	"\aordinal\x18\x02 \x01(\x05R\aordinal\x12\x16\n" +
@@ -1621,7 +1640,8 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x16\n" +
 	"\x06format\x18\x05 \x01(\tR\x06format\x12\x18\n" +
 	"\aruntime\x18\x06 \x01(\tR\aruntime\x12\x16\n" +
-	"\x06reason\x18\a \x01(\tR\x06reason\"p\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12\x16\n" +
+	"\x06direct\x18\b \x01(\bR\x06direct\"p\n" +
 	"\x17PutWorldSnapshotRequest\x12?\n" +
 	"\x06header\x18\x01 \x01(\v2'.territory.agent.v1.WorldSnapshotHeaderR\x06header\x12\x14\n" +
 	"\x05chunk\x18\x02 \x01(\fR\x05chunk\"\x89\x01\n" +
@@ -1630,9 +1650,10 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\x12\"\n" +
-	"\fdeduplicated\x18\x04 \x01(\bR\fdeduplicated\"-\n" +
+	"\fdeduplicated\x18\x04 \x01(\bR\fdeduplicated\"E\n" +
 	"\x17GetWorldSnapshotRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"-\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06direct\x18\x02 \x01(\bR\x06direct\"-\n" +
 	"\x15GetWorldSnapshotChunk\x12\x14\n" +
 	"\x05chunk\x18\x01 \x01(\fR\x05chunk2\x9e\x03\n" +
 	"\fAgentService\x12U\n" +

@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const snapshotChunkBytes = 64 << 10
+const snapshotChunkBytes = 1 << 20
 
 func (s *Service) PutWorldSnapshot(stream agentv1.AgentService_PutWorldSnapshotServer) error {
 	sourceNode, err := identityNodeName(stream.Context())
@@ -41,7 +41,7 @@ func (s *Service) PutWorldSnapshot(stream agentv1.AgentService_PutWorldSnapshotS
 	}
 	format := header.GetFormat()
 	if format == "" {
-		format = "tar.gz"
+		format = "tar"
 	}
 	snapshot := &v1.WorldSnapshot{
 		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindWorldSnapshot},
@@ -60,19 +60,38 @@ func (s *Service) PutWorldSnapshot(stream agentv1.AgentService_PutWorldSnapshotS
 	if err := snapshot.Validate(); err != nil {
 		return status.Errorf(codes.InvalidArgument, "snapshot header: %v", err)
 	}
-	upload := &snapshotUploadReader{stream: stream, pending: first.GetChunk()}
-	deduplicated, err := s.opts.Worlds.Put(stream.Context(), header.GetSha256(), header.GetSizeBytes(), upload)
-	if err != nil {
-		if st, ok := status.FromError(err); ok && st.Code() != codes.Unknown {
-			return st.Err()
+	var deduplicated bool
+	if header.GetDirect() {
+		if len(first.GetChunk()) > 0 {
+			return status.Error(codes.InvalidArgument, "direct snapshot upload must not carry data chunks")
 		}
-		if errors.Is(err, worlds.ErrDigest) || errors.Is(err, worlds.ErrSize) {
-			return status.Errorf(codes.InvalidArgument, "snapshot upload rejected: %v", err)
+		size, err := s.opts.Worlds.Stat(header.GetSha256())
+		if errors.Is(err, worlds.ErrNotFound) {
+			return status.Errorf(codes.FailedPrecondition, "snapshot payload %s is not present in the shared world store", header.GetSha256())
 		}
-		if stream.Context().Err() != nil {
-			return status.FromContextError(stream.Context().Err()).Err()
+		if err != nil {
+			return status.Errorf(codes.Internal, "check shared snapshot payload: %v", err)
 		}
-		return status.Errorf(codes.Internal, "store snapshot: %v", err)
+		if size != header.GetSizeBytes() {
+			return status.Errorf(codes.InvalidArgument, "shared snapshot payload is %d bytes, header declares %d", size, header.GetSizeBytes())
+		}
+		deduplicated = true
+	} else {
+		upload := &snapshotUploadReader{stream: stream, pending: first.GetChunk()}
+		var err error
+		deduplicated, err = s.opts.Worlds.Put(stream.Context(), header.GetSha256(), header.GetSizeBytes(), upload)
+		if err != nil {
+			if st, ok := status.FromError(err); ok && st.Code() != codes.Unknown {
+				return st.Err()
+			}
+			if errors.Is(err, worlds.ErrDigest) || errors.Is(err, worlds.ErrSize) {
+				return status.Errorf(codes.InvalidArgument, "snapshot upload rejected: %v", err)
+			}
+			if stream.Context().Err() != nil {
+				return status.FromContextError(stream.Context().Err()).Err()
+			}
+			return status.Errorf(codes.Internal, "store snapshot: %v", err)
+		}
 	}
 	if _, err := s.opts.Resources.Create(stream.Context(), snapshot); err != nil {
 		return status.Errorf(codes.Internal, "record snapshot metadata: %v", err)
@@ -112,6 +131,19 @@ func (s *Service) GetWorldSnapshot(request *agentv1.GetWorldSnapshotRequest, str
 	object, ok := snapshot.Object.(*v1.WorldSnapshot)
 	if !ok {
 		return status.Errorf(codes.Internal, "stored %q is not a WorldSnapshot", name)
+	}
+	if request.GetDirect() {
+		size, err := s.opts.Worlds.Stat(object.Spec.SHA256)
+		if errors.Is(err, worlds.ErrNotFound) {
+			return status.Errorf(codes.FailedPrecondition, "world snapshot %q payload is missing from the world store", name)
+		}
+		if err != nil {
+			return status.Errorf(codes.Internal, "check snapshot payload: %v", err)
+		}
+		if size != object.Spec.SizeBytes {
+			return status.Errorf(codes.FailedPrecondition, "world snapshot %q payload is %d bytes, metadata says %d", name, size, object.Spec.SizeBytes)
+		}
+		return nil
 	}
 	reader, _, err := s.opts.Worlds.Open(object.Spec.SHA256)
 	if errors.Is(err, worlds.ErrNotFound) {

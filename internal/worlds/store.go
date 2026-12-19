@@ -142,6 +142,24 @@ func (s *Store) Open(digest string) (io.ReadCloser, int64, error) {
 	return file, info.Size(), nil
 }
 
+func (s *Store) Stat(digest string) (int64, error) {
+	blob, err := s.blobPath(digest)
+	if err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(blob)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, fmt.Errorf("%w: %s", ErrNotFound, digest)
+		}
+		return 0, fmt.Errorf("worlds: stat %s: %w", digest, err)
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("worlds: %s is not a regular file", digest)
+	}
+	return info.Size(), nil
+}
+
 func (s *Store) Contains(digest string) bool {
 	blob, err := s.blobPath(digest)
 	if err != nil {

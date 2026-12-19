@@ -37,6 +37,12 @@ func TestStoreRoundTripAndDedupe(t *testing.T) {
 	if !store.Contains(digest) {
 		t.Fatal("stored blob not found")
 	}
+	if size, err := store.Stat(digest); err != nil || size != int64(len(data)) {
+		t.Fatalf("Stat = %d, %v; want %d", size, err, len(data))
+	}
+	if _, err := store.Stat(digestOf([]byte("never"))); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Stat missing = %v, want ErrNotFound", err)
+	}
 	reader, size, err := store.Open(digest)
 	if err != nil {
 		t.Fatalf("Open: %v", err)

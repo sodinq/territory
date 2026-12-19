@@ -143,8 +143,11 @@ message WorldSnapshotHeader {
   string format = 5;
   string runtime = 6;
   string reason = 7;
+  // direct means the agent already wrote the blob to the shared world store.
+  bool direct = 8;
 }
 
+// PutWorldSnapshotRequest carries the header once, then chunks of at most 1 MiB.
 message PutWorldSnapshotRequest {
   WorldSnapshotHeader header = 1;
   bytes chunk = 2;
@@ -159,6 +162,8 @@ message PutWorldSnapshotResponse {
 
 message GetWorldSnapshotRequest {
   string name = 1;
+  // direct returns no bytes; the caller reads the shared world store.
+  bool direct = 2;
 }
 
 message GetWorldSnapshotChunk {

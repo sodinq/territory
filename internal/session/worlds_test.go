@@ -203,3 +203,116 @@ func TestDownloadSnapshotErrors(t *testing.T) {
 		t.Fatalf("missing payload error = %v, want FailedPrecondition", err)
 	}
 }
+
+func TestDirectSharedStoreSnapshotTransfer(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	data := bytes.Repeat([]byte("shared-world-"), 4096)
+	digest := sha256Hex(data)
+	if err := os.WriteFile(f.worlds.Dir()+"/"+digest, data, 0o600); err != nil {
+		t.Fatalf("seed shared blob: %v", err)
+	}
+	header := &agentv1.WorldSnapshotHeader{
+		WorkloadName: "survival",
+		Ordinal:      0,
+		Sha256:       digest,
+		SizeBytes:    int64(len(data)),
+		Direct:       true,
+	}
+	response, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{{Header: header}})
+	if err != nil {
+		t.Fatalf("direct PutWorldSnapshot: %v", err)
+	}
+	if !response.GetDeduplicated() || response.GetSizeBytes() != int64(len(data)) {
+		t.Fatalf("direct response = %+v", response)
+	}
+	snapshot, err := f.client.Get(t.Context(), v1.KindWorldSnapshot, response.GetName())
+	if err != nil {
+		t.Fatalf("get snapshot: %v", err)
+	}
+	object := snapshot.Object.(*v1.WorldSnapshot)
+	if object.Spec.Format != "tar" || object.Spec.SHA256 != digest {
+		t.Fatalf("direct snapshot spec = %+v", object.Spec)
+	}
+	stream, err := client.GetWorldSnapshot(t.Context(), &agentv1.GetWorldSnapshotRequest{Name: response.GetName(), Direct: true})
+	if err != nil {
+		t.Fatalf("direct GetWorldSnapshot: %v", err)
+	}
+	if chunk, err := stream.Recv(); !errors.Is(err, io.EOF) || chunk != nil {
+		t.Fatalf("direct download sent bytes: chunk=%v err=%v", chunk, err)
+	}
+
+	if _, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+		WorkloadName: "survival", Sha256: digest, SizeBytes: int64(len(data)), Direct: true,
+	}, Chunk: []byte("x")}}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("direct upload with chunk error = %v, want InvalidArgument", err)
+	}
+	missing := sha256Hex([]byte("not-shared"))
+	if _, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+		WorkloadName: "survival", Sha256: missing, SizeBytes: 10, Direct: true,
+	}}}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("direct upload missing blob error = %v, want FailedPrecondition", err)
+	}
+	if _, err := uploadSnapshot(t, client, []*agentv1.PutWorldSnapshotRequest{{Header: &agentv1.WorldSnapshotHeader{
+		WorkloadName: "survival", Sha256: digest, SizeBytes: int64(len(data) + 1), Direct: true,
+	}}}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("direct upload size mismatch error = %v, want InvalidArgument", err)
+	}
+}
+
+func TestSnapshotTransferExceedsFourMegabytes(t *testing.T) {
+	f := newSessionFixture(t)
+	client := f.dial(t, "node-01")
+	data := bytes.Repeat([]byte("0123456789abcdef"), 1<<19)
+	digest := sha256Hex(data)
+	stream, err := client.PutWorldSnapshot(t.Context())
+	if err != nil {
+		t.Fatalf("PutWorldSnapshot: %v", err)
+	}
+	if err := stream.Send(&agentv1.PutWorldSnapshotRequest{Header: &agentv1.WorldSnapshotHeader{
+		WorkloadName: "big-world",
+		Ordinal:      0,
+		Sha256:       digest,
+		SizeBytes:    int64(len(data)),
+	}}); err != nil {
+		t.Fatalf("send header: %v", err)
+	}
+	for offset := 0; offset < len(data); offset += 1 << 20 {
+		end := min(offset+(1<<20), len(data))
+		if err := stream.Send(&agentv1.PutWorldSnapshotRequest{Chunk: data[offset:end]}); err != nil {
+			t.Fatalf("send chunk at %d: %v", offset, err)
+		}
+	}
+	response, err := stream.CloseAndRecv()
+	if err != nil {
+		t.Fatalf("upload %d bytes: %v", len(data), err)
+	}
+	if response.GetSizeBytes() != int64(len(data)) {
+		t.Fatalf("stored size = %d, want %d", response.GetSizeBytes(), len(data))
+	}
+	download, err := client.GetWorldSnapshot(t.Context(), &agentv1.GetWorldSnapshotRequest{Name: response.GetName()})
+	if err != nil {
+		t.Fatalf("GetWorldSnapshot: %v", err)
+	}
+	var got []byte
+	maxChunk := 0
+	for {
+		chunk, recvErr := download.Recv()
+		if errors.Is(recvErr, io.EOF) {
+			break
+		}
+		if recvErr != nil {
+			t.Fatalf("recv: %v", recvErr)
+		}
+		if n := len(chunk.GetChunk()); n > maxChunk {
+			maxChunk = n
+		}
+		got = append(got, chunk.GetChunk()...)
+	}
+	if len(got) != len(data) || sha256Hex(got) != digest {
+		t.Fatalf("downloaded %d bytes digest %s, want %d bytes %s", len(got), sha256Hex(got), len(data), digest)
+	}
+	if maxChunk > 1<<20 {
+		t.Fatalf("server sent a %d-byte chunk, want <= 1 MiB", maxChunk)
+	}
+}
