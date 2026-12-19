@@ -32,3 +32,26 @@ func (c *Client) Restore(ctx context.Context, document []byte, force bool) (int,
 	}
 	return result.Restored, nil
 }
+
+// RestoreReport describes a dry-run restore validation without writing.
+type RestoreReport struct {
+	DryRun       bool `json:"dryRun"`
+	Valid        bool `json:"valid"`
+	Records      int  `json:"records"`
+	Existing     int  `json:"existing"`
+	WouldForce   bool `json:"wouldForce"`
+	WouldReplace bool `json:"wouldReplace"`
+}
+
+// DryRunRestore validates a backup document against the cluster without writing.
+func (c *Client) DryRunRestore(ctx context.Context, document []byte) (*RestoreReport, error) {
+	payload, err := c.do(ctx, http.MethodPost, "/backup/restore?dryRun=true", document)
+	if err != nil {
+		return nil, err
+	}
+	var report RestoreReport
+	if err := json.Unmarshal(payload, &report); err != nil {
+		return nil, fmt.Errorf("client: decode restore dry-run report: %w", err)
+	}
+	return &report, nil
+}

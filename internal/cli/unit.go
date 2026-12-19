@@ -10,11 +10,15 @@ import (
 func unitFile(description, execStart string) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=" + description + "\n")
+	b.WriteString("Description=")
+	b.WriteString(description)
+	b.WriteString("\n")
 	b.WriteString("After=network-online.target\n")
 	b.WriteString("Wants=network-online.target\n\n")
 	b.WriteString("[Service]\n")
-	b.WriteString("ExecStart=" + execStart + "\n")
+	b.WriteString("ExecStart=")
+	b.WriteString(execStart)
+	b.WriteString("\n")
 	b.WriteString("Restart=always\n")
 	b.WriteString("RestartSec=5\n\n")
 	b.WriteString("[Install]\n")

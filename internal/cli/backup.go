@@ -54,8 +54,9 @@ extensions after restoring onto a new control plane.`,
 
 func newRestoreCommand(opts *Options) *cobra.Command {
 	var (
-		file  string
-		force bool
+		file   string
+		force  bool
+		dryRun bool
 	)
 	cmd := &cobra.Command{
 		Use:   "restore",
@@ -81,6 +82,23 @@ backup before forcing a restore.`,
 			}
 			ctx, cancel := requestContext(cmd, opts)
 			defer cancel()
+			if dryRun {
+				report, err := api.DryRunRestore(ctx, data)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(opts.Out, "backup valid: %d record(s); cluster has %d record(s)\n", report.Records, report.Existing)
+				switch {
+				case report.Records > 0 && report.Existing > 0 && !force:
+					fmt.Fprintln(opts.Out, "restore would require --force to replace the existing records")
+				case report.Existing > 0:
+					fmt.Fprintln(opts.Out, "restore would replace the existing records")
+				default:
+					fmt.Fprintln(opts.Out, "restore would write the records into the empty cluster")
+				}
+				fmt.Fprintln(opts.Out, "no changes made")
+				return nil
+			}
 			restored, err := api.Restore(ctx, data, force)
 			if err != nil {
 				return err
@@ -91,5 +109,6 @@ backup before forcing a restore.`,
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "backup file to restore")
 	cmd.Flags().BoolVar(&force, "force", false, "replace the cluster's records even when it is not empty")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "validate the document and report what restore would do without writing")
 	return cmd
 }

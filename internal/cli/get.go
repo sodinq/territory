@@ -384,6 +384,8 @@ func columns(kind string) []string {
 		return []string{"NAME", "RULES", "AGE"}
 	case v1.KindAuditRecord:
 		return []string{"TIME", "USER", "VERB", "KIND", "NAME", "OUTCOME", "CODE", "SOURCE"}
+	case v1.KindWorldSnapshot:
+		return []string{"NAME", "WORKLOAD", "ORDINAL", "SIZE", "FORMAT", "SOURCE", "REASON", "AGE"}
 	default:
 		return []string{"NAME", "AGE"}
 	}
@@ -470,6 +472,21 @@ func row(kind string, obj v1.Object) []string {
 		return []string{
 			typed.ObjectMeta.Name,
 			fmt.Sprintf("%d", len(typed.Spec.Rules)),
+			age,
+		}
+	case *v1.WorldSnapshot:
+		size := "-"
+		if typed.Spec.SizeBytes > 0 {
+			size = fmt.Sprintf("%dMiB", (typed.Spec.SizeBytes+1024*1024-1)/(1024*1024))
+		}
+		return []string{
+			typed.ObjectMeta.Name,
+			typed.Spec.WorkloadName,
+			fmt.Sprint(typed.Spec.Ordinal),
+			size,
+			orDash(typed.Spec.Format),
+			orDash(typed.Spec.SourceNode),
+			orDash(typed.Spec.Reason),
 			age,
 		}
 	case *v1.AuditRecord:

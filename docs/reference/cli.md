@@ -79,6 +79,7 @@ Table columns by kind:
 | Event | `LAST SEEN TYPE REASON OBJECT MESSAGE COUNT` |
 | Role | `NAME RULES AGE` |
 | AuditRecord (`audit`) | `TIME USER VERB KIND NAME OUTCOME CODE SOURCE` |
+| WorldSnapshot (`worldsnapshots`) | `NAME WORKLOAD ORDINAL SIZE FORMAT SOURCE REASON AGE` |
 
 `READY` is `readyReplicas/replicas`. `CPU` and `MEMORY` are the node's
 allocated total, in cores and GiB. A missing value prints `-`.
@@ -256,7 +257,7 @@ until world snapshots ship (1.2).
 
 ```
 trctl backup --file <path>
-trctl restore --file <path> [--force]
+trctl restore --file <path> [--force] [--dry-run]
 ```
 
 `backup` writes every record under `/territory` to a JSON document (format
@@ -274,6 +275,7 @@ plane.
 | --- | --- | --- |
 | `--file, -f <path>` | - (required) | Backup file to write (`backup`) or read (`restore`). |
 | `--force` | `false` | `restore` only: replace the cluster's records even when it is not empty. |
+| `--dry-run` | `false` | `restore` only: validate the document and report record counts, whether the cluster is non-empty and whether `--force` would be required; writes nothing. |
 
 ## `trctl join`
 

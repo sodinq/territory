@@ -46,6 +46,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := r.URL.Query().Get("force") == "true"
+	dryRun := r.URL.Query().Get("dryRun") == "true"
 	r.Body = http.MaxBytesReader(w, r.Body, maxBackupBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -60,6 +61,17 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 	existing, err := backupStore.Dump(r.Context())
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if dryRun {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"dryRun":       true,
+			"valid":        true,
+			"records":      len(document.Records),
+			"existing":     len(existing),
+			"wouldForce":   len(existing) > 0 && !force,
+			"wouldReplace": len(existing) > 0 && force,
+		})
 		return
 	}
 	if len(existing) > 0 && !force {
