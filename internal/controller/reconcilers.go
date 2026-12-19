@@ -115,6 +115,7 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 
 func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload, allocations []*v1.Allocation, now time.Time) (remaining, created []*v1.Allocation, rejected []scheduler.Rejection, candidates int, pending bool, err error) {
 	replicas := workload.Spec.Replicas
+	hadAllocations := len(allocations) > 0
 	maxUnavailable, maxSurge, minReady := workload.RolloutSettings()
 	byName := make(map[string]*v1.Allocation, len(allocations))
 	for _, allocation := range allocations {
@@ -248,6 +249,17 @@ func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload,
 			return nil, nil, nil, 0, false, bindErr
 		} else if err := addCreated(bound); err != nil {
 			return nil, nil, nil, 0, false, err
+		} else if hadAllocations && w.Events != nil {
+			for _, allocation := range bound {
+				if allocation.Spec.Ordinal >= replicas {
+					continue
+				}
+				if hasSnapshotFor(ctx, w.Resources, workload.ObjectMeta.Name, allocation.Spec.Ordinal) {
+					continue
+				}
+				w.Events.Warning(ctx, "workload-controller", workload, "FreshWorld",
+					fmt.Sprintf("%s started with a fresh world: no world snapshot exists for ordinal %d", allocation.ObjectMeta.Name, allocation.Spec.Ordinal))
+			}
 		}
 	}
 	if maxSurge > 0 && hasOldInRange() {
@@ -721,4 +733,18 @@ func objectOf(ev resource.Event) v1.Object {
 		return ev.Snapshot.Object
 	}
 	return ev.Prev
+}
+
+func hasSnapshotFor(ctx context.Context, resources *resource.Client, workloadName string, ordinal int32) bool {
+	snapshots, err := resources.List(ctx, v1.KindWorldSnapshot, resource.ListOptions{})
+	if err != nil {
+		return true
+	}
+	for _, snapshot := range snapshots {
+		object, ok := snapshot.Object.(*v1.WorldSnapshot)
+		if ok && object.Spec.WorkloadName == workloadName && object.Spec.Ordinal == ordinal {
+			return true
+		}
+	}
+	return false
 }

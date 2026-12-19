@@ -64,6 +64,7 @@ Setting none of `ca_cert`/`cert`/`key` connects to etcd without TLS.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `dir` | string | `/var/lib/territory/worlds` (dev: temp dir) | World snapshot archive directory, content-addressed by SHA-256. With several control-plane replicas it must be shared storage visible to all of them. If agents also mount it (agent `--worlds-dir`), they use direct mode: blobs go to the shared directory and only metadata crosses gRPC, avoiding control-plane transfer for multi-GB worlds; otherwise agents relay chunks (1 MiB, default `tar`) through the control plane. |
+| `keep` | number | `3` | Snapshots kept per Workload and ordinal; the leader prunes older `WorldSnapshot` records and deletes payload blobs no remaining snapshot references. `0` disables pruning. |
 
 ## `audit`
 

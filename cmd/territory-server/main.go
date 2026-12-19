@@ -163,6 +163,9 @@ func run(parent context.Context, opts *options) error {
 	if retention > 0 {
 		reconcilerList = append(reconcilerList, controller.NewAuditPruner(resources, retention, logger))
 	}
+	if keep := cfg.Cluster.WorldKeep(); keep > 0 {
+		reconcilerList = append(reconcilerList, controller.NewWorldSnapshotPruner(resources, worldStore, keep, logger))
+	}
 	manager, err := controller.NewManager(controller.Options{Resources: resources, Logger: logger, Metrics: instruments})
 	if err != nil {
 		return err

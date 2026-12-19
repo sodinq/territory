@@ -18,6 +18,13 @@
   the newest snapshot before `Prepare` (shared-store direct if
   `--worlds-dir` has the blob, else relayed), with `FindWorldSnapshot` RPC
   and agent proto transfer updated.
+- Snapshot retention and fresh-world visibility: `worlds { keep = 3 }`
+  (default 3, 0 disables) drives a leader-only pruner that removes older
+  `WorldSnapshot` metadata per workload/ordinal and deletes only payload blobs
+  no remaining snapshot references. When a replacement allocation is created
+  for an existing workload and no snapshot exists for its ordinal, the
+  workload controller records a `FreshWorld` warning event naming the
+  allocation and ordinal.
 
 - World snapshot store and transfer foundation: `WorldSnapshot` v1 kind
   (`worldsnapshots`, cluster-scoped, no status subresource; golden snapshots

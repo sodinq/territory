@@ -21,7 +21,8 @@ cluster "prod" {
   }
 
   worlds {
-    dir = "/var/lib/territory/worlds"
+    dir  = "/var/lib/territory/worlds"
+    keep = 3
   }
 
   server {

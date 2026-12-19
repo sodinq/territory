@@ -27,7 +27,15 @@ type ClusterBlock struct {
 }
 
 type WorldsBlock struct {
-	Dir string `hcl:"dir,optional"`
+	Dir  string `hcl:"dir,optional"`
+	Keep *int   `hcl:"keep,optional"`
+}
+
+func (c *ClusterBlock) WorldKeep() int {
+	if c == nil || c.Worlds == nil || c.Worlds.Keep == nil {
+		return 3
+	}
+	return *c.Worlds.Keep
 }
 
 func (c *ClusterBlock) WorldsDir() string {
@@ -168,6 +176,9 @@ func (c *Cluster) Validate() error {
 	}
 	if _, err := c.Cluster.AuditRetention(); err != nil {
 		return fmt.Errorf("cluster %q: %w", name, err)
+	}
+	if c.Cluster.Worlds != nil && c.Cluster.Worlds.Keep != nil && *c.Cluster.Worlds.Keep < 0 {
+		return fmt.Errorf("cluster %q: worlds.keep must not be negative", name)
 	}
 	if c.Cluster.Agent != nil {
 		lease := c.Cluster.Agent.LeaseDurationSeconds

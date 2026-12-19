@@ -213,6 +213,22 @@ func TestWorldsConfig(t *testing.T) {
 	if def := Default(); def.Cluster.WorldsDir() == "" {
 		t.Fatal("Default config has no worlds dir")
 	}
+	if got := cfg.Cluster.WorldKeep(); got != 3 {
+		t.Fatalf("default WorldKeep = %d, want 3", got)
+	}
+	withKeep := filepath.Join(dir, "keep.hcl")
+	if err := os.WriteFile(withKeep, []byte("cluster \"c\" {\n  worlds {\n    keep = 2\n  }\n}\n"), 0o600); err != nil {
+		t.Fatalf("write keep config: %v", err)
+	}
+	cfg, err = Load(withKeep)
+	if err != nil || cfg.Cluster.WorldKeep() != 2 {
+		t.Fatalf("WorldKeep = %d, err=%v", cfg.Cluster.WorldKeep(), err)
+	}
+	badKeep := filepath.Join(dir, "bad-keep.hcl")
+	_ = os.WriteFile(badKeep, []byte("cluster \"c\" {\n  worlds {\n    keep = -1\n  }\n}\n"), 0o600)
+	if _, err := Load(badKeep); err == nil {
+		t.Fatal("negative worlds.keep accepted")
+	}
 	if got := (&ClusterBlock{}).WorldsDir(); got != "" {
 		t.Fatalf("empty cluster WorldsDir = %q", got)
 	}
