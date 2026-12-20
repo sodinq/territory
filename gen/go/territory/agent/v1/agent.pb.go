@@ -538,20 +538,23 @@ func (x *StatusReport) GetAvailable() *Capacity {
 }
 
 type AllocationStatus struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	AllocationName      string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
-	Phase               string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
-	ObservedGeneration  int64                  `protobuf:"varint,3,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
-	Pid                 int32                  `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
-	WorkDir             string                 `protobuf:"bytes,5,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
-	RestartCount        int32                  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
-	LastExitCode        int32                  `protobuf:"varint,7,opt,name=last_exit_code,json=lastExitCode,proto3" json:"last_exit_code,omitempty"`
-	LastExitReason      string                 `protobuf:"bytes,8,opt,name=last_exit_reason,json=lastExitReason,proto3" json:"last_exit_reason,omitempty"`
-	Message             string                 `protobuf:"bytes,9,opt,name=message,proto3" json:"message,omitempty"`
-	StartedAtUnixMillis int64                  `protobuf:"varint,10,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
-	Ready               *bool                  `protobuf:"varint,11,opt,name=ready,proto3,oneof" json:"ready,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	AllocationName         string                 `protobuf:"bytes,1,opt,name=allocation_name,json=allocationName,proto3" json:"allocation_name,omitempty"`
+	Phase                  string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
+	ObservedGeneration     int64                  `protobuf:"varint,3,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
+	Pid                    int32                  `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
+	WorkDir                string                 `protobuf:"bytes,5,opt,name=work_dir,json=workDir,proto3" json:"work_dir,omitempty"`
+	RestartCount           int32                  `protobuf:"varint,6,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
+	LastExitCode           int32                  `protobuf:"varint,7,opt,name=last_exit_code,json=lastExitCode,proto3" json:"last_exit_code,omitempty"`
+	LastExitReason         string                 `protobuf:"bytes,8,opt,name=last_exit_reason,json=lastExitReason,proto3" json:"last_exit_reason,omitempty"`
+	Message                string                 `protobuf:"bytes,9,opt,name=message,proto3" json:"message,omitempty"`
+	StartedAtUnixMillis    int64                  `protobuf:"varint,10,opt,name=started_at_unix_millis,json=startedAtUnixMillis,proto3" json:"started_at_unix_millis,omitempty"`
+	Ready                  *bool                  `protobuf:"varint,11,opt,name=ready,proto3,oneof" json:"ready,omitempty"`
+	RestoredSnapshot       string                 `protobuf:"bytes,12,opt,name=restored_snapshot,json=restoredSnapshot,proto3" json:"restored_snapshot,omitempty"`
+	RestoredSnapshotSource string                 `protobuf:"bytes,13,opt,name=restored_snapshot_source,json=restoredSnapshotSource,proto3" json:"restored_snapshot_source,omitempty"`
+	FreshWorld             bool                   `protobuf:"varint,14,opt,name=fresh_world,json=freshWorld,proto3" json:"fresh_world,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AllocationStatus) Reset() {
@@ -657,6 +660,27 @@ func (x *AllocationStatus) GetStartedAtUnixMillis() int64 {
 func (x *AllocationStatus) GetReady() bool {
 	if x != nil && x.Ready != nil {
 		return *x.Ready
+	}
+	return false
+}
+
+func (x *AllocationStatus) GetRestoredSnapshot() string {
+	if x != nil {
+		return x.RestoredSnapshot
+	}
+	return ""
+}
+
+func (x *AllocationStatus) GetRestoredSnapshotSource() string {
+	if x != nil {
+		return x.RestoredSnapshotSource
+	}
+	return ""
+}
+
+func (x *AllocationStatus) GetFreshWorld() bool {
+	if x != nil {
+		return x.FreshWorld
 	}
 	return false
 }
@@ -1590,6 +1614,7 @@ type FindWorldSnapshotResponse struct {
 	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	Format        string                 `protobuf:"bytes,5,opt,name=format,proto3" json:"format,omitempty"`
+	SourceNode    string                 `protobuf:"bytes,6,opt,name=source_node,json=sourceNode,proto3" json:"source_node,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1659,6 +1684,13 @@ func (x *FindWorldSnapshotResponse) GetFormat() string {
 	return ""
 }
 
+func (x *FindWorldSnapshotResponse) GetSourceNode() string {
+	if x != nil {
+		return x.SourceNode
+	}
+	return ""
+}
+
 var File_territory_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_territory_agent_v1_agent_proto_rawDesc = "" +
@@ -1708,7 +1740,7 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"generation\"\x92\x01\n" +
 	"\fStatusReport\x12F\n" +
 	"\vallocations\x18\x01 \x03(\v2$.territory.agent.v1.AllocationStatusR\vallocations\x12:\n" +
-	"\tavailable\x18\x02 \x01(\v2\x1c.territory.agent.v1.CapacityR\tavailable\"\x98\x03\n" +
+	"\tavailable\x18\x02 \x01(\v2\x1c.territory.agent.v1.CapacityR\tavailable\"\xa0\x04\n" +
 	"\x10AllocationStatus\x12'\n" +
 	"\x0fallocation_name\x18\x01 \x01(\tR\x0eallocationName\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12/\n" +
@@ -1721,7 +1753,11 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\t \x01(\tR\amessage\x123\n" +
 	"\x16started_at_unix_millis\x18\n" +
 	" \x01(\x03R\x13startedAtUnixMillis\x12\x19\n" +
-	"\x05ready\x18\v \x01(\bH\x00R\x05ready\x88\x01\x01B\b\n" +
+	"\x05ready\x18\v \x01(\bH\x00R\x05ready\x88\x01\x01\x12+\n" +
+	"\x11restored_snapshot\x18\f \x01(\tR\x10restoredSnapshot\x128\n" +
+	"\x18restored_snapshot_source\x18\r \x01(\tR\x16restoredSnapshotSource\x12\x1f\n" +
+	"\vfresh_world\x18\x0e \x01(\bR\n" +
+	"freshWorldB\b\n" +
 	"\x06_ready\"\xcd\x01\n" +
 	"\x0fExtensionStatus\x12!\n" +
 	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12\x18\n" +
@@ -1795,14 +1831,16 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x18FindWorldSnapshotRequest\x12#\n" +
 	"\rworkload_name\x18\x01 \x01(\tR\fworkloadName\x12\x18\n" +
 	"\aordinal\x18\x02 \x01(\x05R\aordinal\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\"\x94\x01\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\xb5\x01\n" +
 	"\x19FindWorldSnapshotResponse\x12\x14\n" +
 	"\x05found\x18\x01 \x01(\bR\x05found\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x16\n" +
-	"\x06format\x18\x05 \x01(\tR\x06format2\x90\x04\n" +
+	"\x06format\x18\x05 \x01(\tR\x06format\x12\x1f\n" +
+	"\vsource_node\x18\x06 \x01(\tR\n" +
+	"sourceNode2\x90\x04\n" +
 	"\fAgentService\x12U\n" +
 	"\bRegister\x12#.territory.agent.v1.RegisterRequest\x1a$.territory.agent.v1.RegisterResponse\x12X\n" +
 	"\aConnect\x12 .territory.agent.v1.AgentMessage\x1a'.territory.agent.v1.ControlPlaneMessage(\x010\x01\x12o\n" +

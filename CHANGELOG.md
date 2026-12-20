@@ -1,72 +1,89 @@
 # Changelog
 
-## Unreleased - 1.2.0
+## v1.2.0 - 2026-12-20
 
-- Compatibility window rolls forward: 1.2 accepts agents `1.1.x` and `1.2.x`
-  (1.0 agents are refused with upgrade guidance); dev version `v1.2.0-dev`.
-  Benchmarks refreshed (`docs/explanation/performance.md`).
+The recovery release: server worlds survive node loss through control-plane
+snapshots, replacements restore automatically on another node, explicit
+snapshot restore rolls a world back, backups dry-run before writing and roll
+back on failure.
+
 **Added**
 
+- `WorldSnapshot` v1 kind (`worldsnapshots`, cluster-scoped, no status
+  subresource; golden snapshots updated), content-addressed control-plane
+  world store (`worlds { dir }`, `--worlds-dir`; atomic temp+fsync+rename,
+  streaming SHA-256/size verification, dedupe, 0600), and
+  `AgentService.PutWorldSnapshot` / `GetWorldSnapshot` chunked mTLS RPCs with
+  node-certificate identity. Metadata is created only after a verified upload;
+  audit record `snapshot`, HTTP writes refused (`405`). Relay chunks are 1 MiB
+  and archives are uncompressed `tar`; direct mode (`header.direct` /
+  `request.direct`) lets agents sharing a mounted `worlds.dir` write/read
+  blobs directly and sends only metadata over gRPC.
 - World archive/restore (`internal/agent/worldfiles`) covers the complete
-  world payload, not only Anvil region files: `level.dat`, `region/`,
-  `entities/`, `poi/`, `data/`, `playerdata/` (inventory/position),
-  `stats/`, `advancements/`, `datapacks/`, and `<world>_nether` /
-  `<world>_the_end` (level-name resolved from `server.properties`). Server
-  jars, plugins, logs and properties are excluded. Deterministic tar (zero
-  mtimes/modes) makes unchanged worlds content-dedupe; restore verifies
-  SHA-256 and size, rejects absolute/`..`/outside-world/symlink entries,
-  extracts to staging and swaps atomically; existing world data is never
-  clobbered. Agent lifecycle hooks snapshot before a stopped allocation
-  becomes terminal (after graceful stop and on allocation delete) and restore
-  the newest snapshot before `Prepare` (shared-store direct if
-  `--worlds-dir` has the blob, else relayed), with `FindWorldSnapshot` RPC
-  and agent proto transfer updated.
-- `trctl world list` (alias `ls`) lists world snapshots with the snapshot
-  columns and `trctl world export <snapshot> --file <path>` streams an archive
-  through the cluster-admin-only `GET .../worldsnapshots/{name}/archive`
-  endpoint to a 0600 atomic temp+rename file; `trctl world import`
-  hashes/streams an archive to `POST .../worldsnapshots/archive` with
-  declared SHA-256/size, verified server-side before metadata creation;
-- `trctl world snapshot <workload> [--ordinal]` stops the replica gracefully,
-  waits for the stop snapshot and lets the controller replace it;
-  `trctl world restore <snapshot>` stops/recreates the snapshot's replica with
-  restore annotations; the agent purges its old world dirs and restores the
-  exact named snapshot before `Prepare` (with a safety stop snapshot first);
-  `FindWorldSnapshot` accepts an optional exact snapshot name. `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
-  backup document and reports record counts, existing cluster records and
-  whether `--force` would be required, writing nothing; a failed restore write
-  now rolls back to the pre-restore records (via a fresh 30s timeout) and
-  reports that the previous cluster state was restored; `trctl get
-  worldsnapshots` now has snapshot-specific columns (workload, ordinal, size,
-  format, source node, reason).
-- Node-loss recovery fix: the workload controller now removes a replica's
-  `Failed` allocation when its `Ready` condition reason is `NodeLost` and
-  schedules the replacement (other transient Failed states during supervisor
-  restart backoff are left alone); regression test moves the replica to a
-  surviving node.
-- Snapshot retention and fresh-world visibility: `worlds { keep = 3 }`
-  (default 3, 0 disables) drives a leader-only pruner that removes older
-  `WorldSnapshot` metadata per workload/ordinal and deletes only payload blobs
-  no remaining snapshot references. When a replacement allocation is created
-  for an existing workload and no snapshot exists for its ordinal, the
-  workload controller records a `FreshWorld` warning event naming the
+  world payload: `level.dat`, `region/`, `entities/`, `poi/`, `data/`,
+  `playerdata/`, `stats/`, `advancements/`, `datapacks/`, and
+  `<world>_nether` / `<world>_the_end` (level-name from `server.properties`).
+  Server jars, plugins, logs and properties are excluded. Deterministic tar
+  (zero mtimes/modes) enables content dedupe; restore verifies SHA-256/size,
+  rejects absolute/`..`/outside-world/symlink entries, extracts to staging and
+  swaps atomically without clobbering existing world data.
+- Agent lifecycle hooks snapshot before a gracefully stopped allocation becomes
+  terminal (stop/delete/drain/rollout) and restore the newest snapshot before
+  `Prepare` (shared direct store or relayed), with `FindWorldSnapshot` RPC
+  (also exact-name lookup) and agent proto updated. `FindWorldSnapshotResponse`
+  reports the snapshot `source_node`.
+- `trctl world list` (alias `ls`) with snapshot columns and
+  `trctl world export <snapshot> --file` streaming through cluster-admin-only
+  `GET .../worldsnapshots/{name}/archive` to a 0600 atomic temp+rename file;
+  `trctl world import` hashes/streams to `POST .../worldsnapshots/archive`
+  with declared SHA-256/size verified server-side; `trctl world snapshot
+  <workload> [--ordinal]` stops the replica gracefully and waits for the new
+  snapshot; `trctl world restore <snapshot>` recreates the replica with
+  restore annotations and waits until Ready. `trctl get worldsnapshots` has
+  snapshot-specific columns.
+- Allocation status records restore provenance: `restoredSnapshot`,
+  `restoredSnapshotSource`, and `freshWorld`; session status writes emit a
+  `RestoredSnapshot` event when a restored allocation becomes Running.
+- Snapshot retention: `worlds { keep = 3 }` (default 3, 0 disables) drives a
+  leader-only pruner that removes older snapshots per workload/ordinal and
+  deletes only payload blobs no snapshot references. A replacement with no
+  snapshot records `freshWorld: true` and a `FreshWorld` warning event naming
   allocation and ordinal.
+- Backup/restore hardening: `trctl restore --dry-run` (`POST
+  /backup/restore?dryRun=true`) validates and reports counts/`--force`
+  without writing; a failed restore write rolls back to pre-restore records
+  with a bounded timeout and reports rollback failure.
+- Node-loss recovery fix: the workload controller removes a `Failed`
+  allocation whose Ready condition reason is `NodeLost` and schedules its
+  replacement on a surviving node while leaving transient restart-backoff
+  `Failed` states alone.
+- Tests: world store, session transfer/direct mode, worldfiles path/truncation,
+  agent restore exact snapshot/purge and fresh-world status, retention/shared
+  blobs, CLI snapshot/restore/import/export, backup dry-run/rollback, and a
+  two-node fake-runtime node-loss restore E2E. Compatibility window rolls
+  forward: 1.2 accepts agents `1.1.x` and `1.2.x` (1.0 agents refused with
+  guidance).
 
-- World snapshot store and transfer foundation: `WorldSnapshot` v1 kind
-  (`worldsnapshots`, cluster-scoped, no status subresource; golden snapshots
-  updated), content-addressed control-plane world store (`worlds { dir }`,
-  `--worlds-dir`; atomic temp+fsync+rename, streaming SHA-256/size verify,
-  dedupe, permission 0600), and `AgentService.PutWorldSnapshot` /
-  `GetWorldSnapshot` chunked mTLS RPCs with node-certificate identity,
-  metadata created only after a verified upload, audit record (`snapshot`)
-  and HTTP writes refused (`405`). Relay chunks are 1 MiB and archives default
-  to uncompressed `tar` (world region files are already compressed). Direct
-  mode (`header.direct` / `request.direct`) lets agents sharing a mounted
-  `worlds.dir` write/read blobs directly; only metadata crosses gRPC, so
-  multi-GB worlds never pass through the control plane. This makes snapshots
-  portable across nodes through the control plane without shared agent
-  storage or inbound agent ports, and supports shared-volume deployments for
-  large worlds.
+**Fixed**
+
+- Minecraft runtimes stop gracefully on every platform: the supervisor sends
+  `stop` on the server's stdin, waits for the JVM to exit within the grace
+  timeout, and only kills if it hangs. This fixes Windows snapshots missing
+  world region saves (Paper is no longer hard-killed during snapshot stops).
+- Node registration now records the control plane's configured lease duration
+  instead of a hardcoded 40s, so failover/recovery timing matches configuration.
+- Allocation status-delete events no longer enqueue `Workload/` with an empty
+  name and retry-loop the workload reconciler.
+
+**Notes**
+
+- Cut from 1.2: scheduled periodic snapshots (RPO is the last graceful stop,
+  on-demand snapshot, or explicit restore) and optional package/CA backup
+  bundling (preserve extension packages and the CA separately; keep the CA
+  private key secret). The spec cut line allows both before release.
+- `world restore` is allowed while running by stopping/recreating the replica
+  (documented flow); it first takes a safety stop-snapshot of the current
+  world.
 
 ## v1.1.0 - 2026-12-19
 

@@ -275,8 +275,10 @@ The node stays cordoned; run `trctl uncordon node <name>` after maintenance.
 | `--force` | `false` | Evict the node's allocations and return without waiting for replacements. |
 
 `drain` is safe to rerun: once the node has no allocations it reports success.
-It moves processes, not worlds; a drained survival server starts a fresh world
-until world snapshots ship (1.2).
+It stops each allocation gracefully; the agent snapshots its world and the
+replacement restores the latest snapshot for that workload/ordinal. A drained
+survival server thus keeps its world when a snapshot exists and records a
+`FreshWorld` warning when none does.
 
 ## `trctl backup` and `trctl restore`
 
@@ -290,11 +292,13 @@ version 1: `formatVersion`, `createdAt`, `recordCount`, and `records` entries
 of `{key, data}`). The file is written to a temporary name and renamed,
 and is created 0600. Only cluster-admin certificates may back up or restore.
 `restore` refuses a cluster that already holds records unless `--force` is
-given, in which case existing records are deleted first; a failure part way
-through leaves a partial restore, so take a fresh backup before forcing one.
-Extension package directories live on the control plane's disk and are not
-part of the document: re-install extensions after restoring onto a new control
-plane.
+given, in which case existing records are deleted first. The whole document is
+validated before deleting anything, and a failed write rolls back to the
+pre-restore records (the error reports if rollback itself fails); take a fresh
+backup before forcing a restore. Extension package directories and the cluster
+CA are not part of the document: preserve them separately (keep the CA private
+key secret), re-install extensions with `trctl extension install`, and restore
+the CA before starting a replacement control plane.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |

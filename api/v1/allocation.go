@@ -67,5 +67,8 @@ type AllocationStatus struct {
 	Conditions         []Condition     `json:"conditions,omitempty"`
 	AgentMessage       string          `json:"agentMessage,omitempty"`
 	// Empty until the node address and port are known.
-	Endpoint string `json:"endpoint,omitempty"`
+	Endpoint               string `json:"endpoint,omitempty"`
+	RestoredSnapshot       string `json:"restoredSnapshot,omitempty"`
+	RestoredSnapshotSource string `json:"restoredSnapshotSource,omitempty"`
+	FreshWorld             bool   `json:"freshWorld,omitempty"`
 }

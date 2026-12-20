@@ -235,7 +235,7 @@ func (s *Service) FindWorldSnapshot(ctx context.Context, request *agentv1.FindWo
 		}
 		return &agentv1.FindWorldSnapshotResponse{
 			Found: true, Name: object.ObjectMeta.Name, Sha256: object.Spec.SHA256,
-			SizeBytes: object.Spec.SizeBytes, Format: object.Spec.Format,
+			SizeBytes: object.Spec.SizeBytes, Format: object.Spec.Format, SourceNode: object.Spec.SourceNode,
 		}, nil
 	}
 	if err := v1.ValidateName(request.GetWorkloadName()); err != nil {
@@ -262,11 +262,12 @@ func (s *Service) FindWorldSnapshot(ctx context.Context, request *agentv1.FindWo
 		return &agentv1.FindWorldSnapshotResponse{Found: false}, nil
 	}
 	return &agentv1.FindWorldSnapshotResponse{
-		Found:     true,
-		Name:      best.ObjectMeta.Name,
-		Sha256:    best.Spec.SHA256,
-		SizeBytes: best.Spec.SizeBytes,
-		Format:    best.Spec.Format,
+		Found:      true,
+		Name:       best.ObjectMeta.Name,
+		Sha256:     best.Spec.SHA256,
+		SizeBytes:  best.Spec.SizeBytes,
+		Format:     best.Spec.Format,
+		SourceNode: best.Spec.SourceNode,
 	}, nil
 }
 

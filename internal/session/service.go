@@ -124,7 +124,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 	if errors.Is(err, storage.ErrNotFound) {
 		node := &v1.Node{}
 		node.ObjectMeta.Name = name
-		applyRegistration(node, request)
+		applyRegistration(node, request, int32(s.opts.LeaseDuration.Seconds()))
 		created, err := s.opts.Resources.Create(ctx, node)
 		if err != nil {
 			return nil, err
@@ -132,7 +132,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 		return s.writeAgentStatus(ctx, node, request, created.StatusRevision)
 	}
 	node := existing.Object.(*v1.Node)
-	applyRegistration(node, request)
+	applyRegistration(node, request, int32(s.opts.LeaseDuration.Seconds()))
 	updated, err := s.opts.Resources.Update(ctx, node, existing.Revision)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		return nil, err
@@ -140,7 +140,7 @@ func (s *Service) registerNode(ctx context.Context, request *agentv1.RegisterReq
 	if errors.Is(err, storage.ErrNotFound) {
 		node = &v1.Node{}
 		node.ObjectMeta.Name = name
-		applyRegistration(node, request)
+		applyRegistration(node, request, int32(s.opts.LeaseDuration.Seconds()))
 		created, err := s.opts.Resources.Create(ctx, node)
 		if err != nil {
 			return nil, err
@@ -172,7 +172,7 @@ func (s *Service) writeAgentStatus(ctx context.Context, node *v1.Node, request *
 	return updated.Object.(*v1.Node), nil
 }
 
-func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
+func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest, leaseSeconds ...int32) {
 	if len(request.Labels) > 0 {
 		labels := node.ObjectMeta.Labels
 		if labels == nil {
@@ -187,6 +187,9 @@ func applyRegistration(node *v1.Node, request *agentv1.RegisterRequest) {
 		node.Spec.Address = request.GetAddress()
 	}
 	node.Spec.LeaseDurationSeconds = 40
+	if len(leaseSeconds) > 0 && leaseSeconds[0] > 0 {
+		node.Spec.LeaseDurationSeconds = leaseSeconds[0]
+	}
 	node.Spec.Capacity = v1.NodeCapacity{
 		CPUMillicores: request.GetCapacity().GetCpuMillicores(),
 		MemoryBytes:   request.GetCapacity().GetMemoryBytes(),
@@ -375,6 +378,7 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 			continue
 		}
 		previous := allocation.Status.Phase
+		previousRestored := allocation.Status.RestoredSnapshot
 		allocation.Status = allocationStatus(reported)
 		if nodeAddress != "" {
 			allocation.Status.Endpoint = net.JoinHostPort(nodeAddress, strconv.Itoa(int(allocation.Spec.EffectivePort())))
@@ -385,6 +389,14 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 			} else {
 				s.opts.Events.Normal(ctx, "agent-session", allocation, string(allocation.Status.Phase), allocation.Status.AgentMessage)
 			}
+		}
+		if s.opts.Events != nil && allocation.Status.Phase == v1.AllocationPhaseRunning &&
+			allocation.Status.RestoredSnapshot != "" && allocation.Status.RestoredSnapshot != previousRestored {
+			message := "restored snapshot " + allocation.Status.RestoredSnapshot
+			if allocation.Status.RestoredSnapshotSource != "" {
+				message += " from node " + allocation.Status.RestoredSnapshotSource
+			}
+			s.opts.Events.Normal(ctx, "agent-session", allocation, "RestoredSnapshot", message)
 		}
 		_, err = s.opts.Resources.UpdateStatus(ctx, allocation, snapshot.StatusRevision)
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -404,14 +416,17 @@ func (s *Service) applyStatus(ctx context.Context, nodeName string, report *agen
 
 func allocationStatus(reported *agentv1.AllocationStatus) v1.AllocationStatus {
 	out := v1.AllocationStatus{
-		Phase:              v1.AllocationPhase(reported.GetPhase()),
-		ObservedGeneration: reported.GetObservedGeneration(),
-		PID:                reported.GetPid(),
-		WorkDir:            reported.GetWorkDir(),
-		RestartCount:       reported.GetRestartCount(),
-		LastExitCode:       reported.GetLastExitCode(),
-		LastExitReason:     reported.GetLastExitReason(),
-		AgentMessage:       reported.GetMessage(),
+		Phase:                  v1.AllocationPhase(reported.GetPhase()),
+		ObservedGeneration:     reported.GetObservedGeneration(),
+		PID:                    reported.GetPid(),
+		WorkDir:                reported.GetWorkDir(),
+		RestartCount:           reported.GetRestartCount(),
+		LastExitCode:           reported.GetLastExitCode(),
+		LastExitReason:         reported.GetLastExitReason(),
+		AgentMessage:           reported.GetMessage(),
+		RestoredSnapshot:       reported.GetRestoredSnapshot(),
+		RestoredSnapshotSource: reported.GetRestoredSnapshotSource(),
+		FreshWorld:             reported.GetFreshWorld(),
 	}
 	if reported.GetStartedAtUnixMillis() != 0 {
 		out.StartedAt = v1.NewTimestamp(time.UnixMilli(reported.GetStartedAtUnixMillis()))

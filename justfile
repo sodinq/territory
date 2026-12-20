@@ -1,4 +1,4 @@
-version := "v1.2.0-dev"
+version := "v1.2.0"
 module := "github.com/sodinq/territory"
 commit := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 build_date := `date -u +%Y-%m-%dT%H:%M:%SZ`
@@ -54,7 +54,7 @@ bench:
 test-etcd:
     sh scripts/test-etcd.sh
 
-dist version="v1.2.0-dev":
+dist version="v1.2.0":
     sh scripts/dist.sh {{version}} {{module}} {{commit}} {{build_date}}
 
 extension-packages:

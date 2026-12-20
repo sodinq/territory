@@ -95,6 +95,28 @@ func TestApplyStatusWritesEndpointAndReady(t *testing.T) {
 	if got := snapshot.Object.(*v1.Allocation).Status.Endpoint; got != "10.0.0.12:25565" {
 		t.Errorf("default port endpoint = %q, want 10.0.0.12:25565", got)
 	}
+	f.service.applyStatus(t.Context(), "node-01", &agentv1.StatusReport{Allocations: []*agentv1.AllocationStatus{{
+		AllocationName: "survival-0", Phase: "Running", Ready: new(true),
+		RestoredSnapshot: "snap-1", RestoredSnapshotSource: "node-01",
+	}}})
+	snapshot, err = f.client.Get(t.Context(), v1.KindAllocation, "survival-0")
+	if err != nil {
+		t.Fatalf("get restored allocation: %v", err)
+	}
+	restored := snapshot.Object.(*v1.Allocation).Status
+	if restored.RestoredSnapshot != "snap-1" || restored.RestoredSnapshotSource != "node-01" || restored.FreshWorld {
+		t.Errorf("restored snapshot status = %+v", restored)
+	}
+	f.service.applyStatus(t.Context(), "node-01", &agentv1.StatusReport{Allocations: []*agentv1.AllocationStatus{{
+		AllocationName: "survival-0", Phase: "Running", Ready: new(true), FreshWorld: true,
+	}}})
+	snapshot, err = f.client.Get(t.Context(), v1.KindAllocation, "survival-0")
+	if err != nil {
+		t.Fatalf("get fresh allocation: %v", err)
+	}
+	if !snapshot.Object.(*v1.Allocation).Status.FreshWorld {
+		t.Errorf("fresh world flag not recorded in status: %+v", snapshot.Object.(*v1.Allocation).Status)
+	}
 }
 
 func TestRegisterRejectsInvalidAddress(t *testing.T) {

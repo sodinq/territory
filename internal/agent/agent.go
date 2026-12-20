@@ -82,6 +82,14 @@ type Agent struct {
 	extensionState   map[string]extensionReport
 	clientMu         sync.RWMutex
 	session          agentv1.AgentServiceClient
+	worldMu          sync.Mutex
+	worldReports     map[string]allocationWorldReport
+}
+
+type allocationWorldReport struct {
+	restoredSnapshot       string
+	restoredSnapshotSource string
+	freshWorld             bool
 }
 
 func New(cfg Config, opts Options) (*Agent, error) {

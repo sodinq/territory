@@ -105,6 +105,9 @@ One replica bound to one node, named `<workload>-<ordinal>`. Cluster-scoped.
 | `conditions` | list | `Ready` for this replica: `True`/`Ready` once the runtime accepts connections on its ready address, `False`/`NotReady` while Running but not yet accepting, `False` with the phase as reason otherwise. 1.0 agents that do not report readiness are treated as ready once Running. |
 | `agentMessage` | string | Progress note or last error. |
 | `endpoint` | string | Routable `host:port` other nodes reach this allocation on, derived from the Node's `spec.address` and the effective server port (default 25565). Empty until the node address is known; only set for allocations whose node has reported one. |
+| `restoredSnapshot` | string | Snapshot restored into this allocation's work directory before `Prepare`, if any. |
+| `restoredSnapshotSource` | string | `sourceNode` recorded on that snapshot, when known. |
+| `freshWorld` | bool | True when no snapshot existed for this workload/ordinal and the runtime started with a new world. |
 
 | `phase` | Meaning |
 | --- | --- |

@@ -74,6 +74,20 @@ servers plus the Velocity proxy, alert rules and the
 - One minor version of compatibility for agents and extensions.
 - A documented performance envelope.
 
+## 1.2 - Recovery
+
+**Demo:** kill the node running `survival`; a replacement allocation on
+another node restores the latest world snapshot automatically, and
+`trctl world restore` rolls back to a chosen snapshot.
+
+Current state: shipped as v1.2.0 - control-plane world store and
+`WorldSnapshot` v1 metadata, chunked mTLS snapshot upload/download with direct
+shared-store mode, full world archives (regions, playerdata, stats,
+advancements, nether/end), stop/delete/on-demand snapshots, automatic restore
+of the newest snapshot on replacement, explicit restore, retention pruning
+with `FreshWorld` warnings, `trctl world snapshot|list|restore|import|export`,
+backup restore dry-run and rollback, and updated operations runbook.
+
 ## Not planned
 
 - **Live migration** of a running server. Moving a world means stopping the

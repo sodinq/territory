@@ -80,6 +80,9 @@ message AllocationStatus {
   string message = 9;
   int64 started_at_unix_millis = 10;
   optional bool ready = 11;
+  string restored_snapshot = 12;
+  string restored_snapshot_source = 13;
+  bool fresh_world = 14;
 }
 
 message ExtensionStatus {
@@ -184,4 +187,5 @@ message FindWorldSnapshotResponse {
   string sha256 = 3;
   int64 size_bytes = 4;
   string format = 5;
+  string source_node = 6;
 }

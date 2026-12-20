@@ -78,7 +78,7 @@ func TestRestoreBeforePrepareUsesRequestedSnapshotAndPurgesExistingWorld(t *test
 		t.Fatalf("write stale region: %v", err)
 	}
 	client := &restoreSnapshotClient{found: &agentv1.FindWorldSnapshotResponse{
-		Found: true, Name: "snap-1", Sha256: digest, SizeBytes: size, Format: "tar",
+		Found: true, Name: "snap-1", Sha256: digest, SizeBytes: size, Format: "tar", SourceNode: "node-01",
 	}}
 	agent := &Agent{cfg: Config{WorldsDir: worldsDir}, log: zap.NewNop()}
 	agent.setSessionClient(client)
@@ -91,6 +91,10 @@ func TestRestoreBeforePrepareUsesRequestedSnapshotAndPurgesExistingWorld(t *test
 	}
 	if len(client.requests) != 1 || client.requests[0].GetName() != "snap-1" {
 		t.Fatalf("find requests = %v, want exact name snap-1", client.requests)
+	}
+	report := agent.worldReport("survival-0")
+	if report.restoredSnapshot != "snap-1" || report.restoredSnapshotSource != "node-01" || report.freshWorld {
+		t.Fatalf("world report = %+v, want restored snap-1 from node-01", report)
 	}
 	if got, _ := os.ReadFile(filepath.Join(target, "world", "level.dat")); string(got) != "new-level" {
 		t.Fatalf("restored level.dat = %q", got)
@@ -117,5 +121,21 @@ func TestRestoreBeforePrepareRejectsMissingRequestedSnapshot(t *testing.T) {
 	err := agent.restoreBeforePrepare(context.Background(), allocation, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "gone-snap") {
 		t.Fatalf("restore error = %v, want missing snapshot name", err)
+	}
+}
+
+func TestRestoreBeforePrepareRecordsFreshWorldWhenNoSnapshot(t *testing.T) {
+	client := &restoreSnapshotClient{found: &agentv1.FindWorldSnapshotResponse{Found: false}}
+	agent := &Agent{cfg: Config{}, log: zap.NewNop()}
+	agent.setSessionClient(client)
+	allocation := &v1.Allocation{}
+	allocation.ObjectMeta.Name = "survival-0"
+	allocation.Spec = v1.AllocationSpec{WorkloadName: "survival", Ordinal: 0, Server: v1.ServerSpec{WorldName: "world"}}
+	if err := agent.restoreBeforePrepare(context.Background(), allocation, t.TempDir()); err != nil {
+		t.Fatalf("restoreBeforePrepare: %v", err)
+	}
+	report := agent.worldReport("survival-0")
+	if !report.freshWorld || report.restoredSnapshot != "" {
+		t.Fatalf("world report = %+v, want fresh world", report)
 	}
 }

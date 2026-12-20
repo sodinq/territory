@@ -98,10 +98,11 @@ World snapshots are archived copies of a replica's world directories:
 
 - **When snapshots are taken (1.2):** automatically when an allocation stops
   gracefully (rollout, drain, scale-down, allocation delete), before the
-  allocation reports its terminal phase. Periodic and on-demand snapshots are
-  not implemented yet; a node that crashes between graceful stops loses
-  changes since its last snapshot. Treat the snapshot interval/on-stop as the
-  RPO.
+  allocation reports its terminal phase; on demand with `trctl world snapshot`;
+  and as a safety snapshot before an explicit `trctl world restore`. Scheduled
+  periodic snapshots were cut from 1.2, so a node crash or kill between
+  snapshots loses changes since the last snapshot. The RPO is the last
+  graceful stop, on-demand snapshot or explicit restore.
 - **Where snapshots live:** metadata is a `WorldSnapshot` object in etcd;
   archive blobs are content-addressed by SHA-256 under `worlds.dir` on the
   control plane. Agents upload/download over their outbound mTLS gRPC stream
@@ -132,9 +133,13 @@ World snapshots are archived copies of a replica's world directories:
   directory. It verifies SHA-256/size, rejects unsafe archive paths
   (absolute, `..`, symlinks, entries outside world dirs), extracts to staging
   and swaps atomically. Existing world data on a node is never overwritten.
-  If no snapshot exists the server starts with a fresh world and the workload
-  controller records a `FreshWorld` warning event naming the allocation and
-  ordinal.
+  The allocation status records `restoredSnapshot` and
+  `restoredSnapshotSource`; a `RestoredSnapshot` event is emitted when the
+  restored allocation becomes Running. If no snapshot exists the server starts
+  with a fresh world, allocation status records `freshWorld: true`, and the
+  workload controller records a `FreshWorld` warning event naming the
+  allocation and ordinal. Corrupt or path-unsafe archives fail the allocation
+  with the error in status and a Failed event.
 - **Retention:** `worlds { keep = 3 }` keeps the newest N snapshots per
   workload and ordinal; the leader prunes older `WorldSnapshot` records and
   deletes payload blobs no remaining snapshot references. `keep = 0` disables
@@ -144,10 +149,18 @@ World snapshots are archived copies of a replica's world directories:
   workload, ordinal, size, format, source node, reason and age.
 - **Backup dry run:** `trctl restore --file backup.json --dry-run` validates a
   backup document and reports record counts and whether `--force` would be
-  needed without writing. A failed restore write now rolls back to the
-  pre-restore records (best-effort with a bounded timeout) instead of leaving
-  partial state; a rollback failure is reported explicitly. Full staged/swap
-  etcd restore is still pending.
+  needed without writing. A restore validates the whole document before
+  deleting anything; a failed write rolls back to the pre-restore records
+  (bounded 30s timeout) instead of leaving partial state, and reports rollback
+  failure explicitly. Take a fresh backup before a forced restore.
+- **Backup scope:** documents contain etcd records under `/territory`, not
+  extension package directories or the cluster CA. Preserve the control
+  plane's extension store directory and its PKI directory (`ca.crt`/`ca.key`,
+  server and admin certificates) separately; treat the CA private key as a
+  secret, store any copy encrypted/access-controlled, and never put it in a
+  shared world or backup artifact. Optional `--with-ca`/`--with-packages`
+  bundling was cut from 1.2; restore packages with `trctl extension install`
+  and restore the CA before starting a replacement control plane.
 
 ## Drain and rollout
 
@@ -173,9 +186,10 @@ $ trctl drain node node-02 --timeout 2m
   reports success) or `trctl uncordon` once the node is healthy again.
 - `--force` evicts allocations and returns without waiting; use only when
   replacements are not expected (for example decommissioning).
-- Eviction stops the agent process for each allocation; it does not move
-  world data yet (world snapshots arrive in 1.2), so a survival server starts
-  a fresh world on its replacement node.
+- Eviction stops the agent process gracefully; the agent snapshots its world
+  before stopping, and a replacement allocation on another node restores the
+  newest snapshot for that workload/ordinal before `Prepare`. A `FreshWorld`
+  warning is recorded when no snapshot exists.
 
 Rolling a replicated workload over a spec change uses the workload's
 `strategy` budgets (defaults: one replica unavailable at a time, no surge):
@@ -316,5 +330,5 @@ are not running.
    find the endpoint, then at the control plane log around those requests
    (`encode response`, `storage failure`).
 2. Storage faults usually show up as `TerritoryStorageUnavailable` first;
-   failure part way through a forced restore leaves partial state and needs a
-   restore from backup.
+   a failed restore write rolls back to the pre-restore records and reports a
+   rollback failure explicitly; if both fail, restore from the latest backup.

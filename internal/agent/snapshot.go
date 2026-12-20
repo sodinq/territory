@@ -147,6 +147,7 @@ func (a *Agent) uploadWorldSnapshot(ctx context.Context, client agentv1.AgentSer
 }
 
 func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocation, workDir string) error {
+	a.setWorldReport(allocation.ObjectMeta.Name, allocationWorldReport{})
 	requested := allocation.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot]
 	exists, err := worldfiles.HasWorldData(workDir, allocation.Spec)
 	if err != nil {
@@ -176,6 +177,7 @@ func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocat
 			return fmt.Errorf("restore snapshot %q: not found", requested)
 		}
 		a.log.Info("no world snapshot found; starting with a fresh world", zap.String("allocation", allocation.ObjectMeta.Name))
+		a.setWorldReport(allocation.ObjectMeta.Name, allocationWorldReport{freshWorld: true})
 		return nil
 	}
 	if requested != "" && exists {
@@ -199,6 +201,7 @@ func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocat
 				return fmt.Errorf("restore shared snapshot %q: %w", found.GetName(), restoreErr)
 			}
 			a.log.Info("world restored from shared snapshot", zap.String("allocation", allocation.ObjectMeta.Name), zap.String("snapshot", found.GetName()))
+			a.setWorldReport(allocation.ObjectMeta.Name, allocationWorldReport{restoredSnapshot: found.GetName(), restoredSnapshotSource: found.GetSourceNode()})
 			return nil
 		}
 	}
@@ -211,6 +214,7 @@ func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocat
 		return fmt.Errorf("restore snapshot %q: %w", found.GetName(), err)
 	}
 	a.log.Info("world restored from snapshot", zap.String("allocation", allocation.ObjectMeta.Name), zap.String("snapshot", found.GetName()))
+	a.setWorldReport(allocation.ObjectMeta.Name, allocationWorldReport{restoredSnapshot: found.GetName(), restoredSnapshotSource: found.GetSourceNode()})
 	return nil
 }
 
@@ -264,4 +268,19 @@ func purgeWorldDirs(workDir string, spec v1.AllocationSpec) error {
 		}
 	}
 	return nil
+}
+
+func (a *Agent) setWorldReport(allocationName string, report allocationWorldReport) {
+	a.worldMu.Lock()
+	defer a.worldMu.Unlock()
+	if a.worldReports == nil {
+		a.worldReports = map[string]allocationWorldReport{}
+	}
+	a.worldReports[allocationName] = report
+}
+
+func (a *Agent) worldReport(allocationName string) allocationWorldReport {
+	a.worldMu.Lock()
+	defer a.worldMu.Unlock()
+	return a.worldReports[allocationName]
 }

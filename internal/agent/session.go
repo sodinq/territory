@@ -294,15 +294,19 @@ func (a *Agent) statusReport() *agentv1.StatusReport {
 			continue
 		}
 		ready := state.Ready
+		world := a.worldReport(name)
 		reported := &agentv1.AllocationStatus{
-			AllocationName: name,
-			Phase:          string(allocationPhase(state.State)),
-			Ready:          &ready,
-			Pid:            state.PID,
-			WorkDir:        a.super.WorkDir(name),
-			RestartCount:   state.RestartCount,
-			LastExitCode:   state.ExitCode,
-			Message:        state.Message,
+			AllocationName:         name,
+			Phase:                  string(allocationPhase(state.State)),
+			Ready:                  &ready,
+			Pid:                    state.PID,
+			WorkDir:                a.super.WorkDir(name),
+			RestartCount:           state.RestartCount,
+			LastExitCode:           state.ExitCode,
+			Message:                state.Message,
+			RestoredSnapshot:       world.restoredSnapshot,
+			RestoredSnapshotSource: world.restoredSnapshotSource,
+			FreshWorld:             world.freshWorld,
 		}
 		if !state.StartedAt.IsZero() {
 			reported.StartedAtUnixMillis = state.StartedAt.UnixMilli()
