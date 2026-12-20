@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,7 +10,9 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,6 +25,11 @@ import (
 
 func extensionServer(t *testing.T) (*Server, *resource.Client, *extension.Store) {
 	t.Helper()
+	return extensionServerWithPolicy(t, nil)
+}
+
+func extensionServerWithPolicy(t *testing.T, policy *extension.Verification) (*Server, *resource.Client, *extension.Store) {
+	t.Helper()
 	store := storage.NewMemStore()
 	t.Cleanup(func() { _ = store.Close() })
 	client := resource.NewClient(store)
@@ -30,10 +38,11 @@ func extensionServer(t *testing.T) (*Server, *resource.Client, *extension.Store)
 		t.Fatalf("NewStore: %v", err)
 	}
 	server, err := New(Options{
-		Addr:       "127.0.0.1:0",
-		Resources:  client,
-		Insecure:   true,
-		Extensions: extensions,
+		Addr:                  "127.0.0.1:0",
+		Resources:             client,
+		Insecure:              true,
+		Extensions:            extensions,
+		ExtensionVerification: policy,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -60,6 +69,11 @@ type packagePart struct {
 
 func packageUpload(t *testing.T, manifest any, files []packagePart) ([]byte, string) {
 	t.Helper()
+	return packageUploadSigned(t, manifest, files, "")
+}
+
+func packageUploadSigned(t *testing.T, manifest any, files []packagePart, signature string) ([]byte, string) {
+	t.Helper()
 	var buffer bytes.Buffer
 	writer := multipart.NewWriter(&buffer)
 	if manifest != nil {
@@ -74,10 +88,19 @@ func packageUpload(t *testing.T, manifest any, files []packagePart) ([]byte, str
 			_, _ = part.Write(typed)
 		}
 	}
+	if signature != "" {
+		if err := writer.WriteField("signature", signature); err != nil {
+			t.Fatalf("create signature part: %v", err)
+		}
+	}
 	for _, file := range files {
-		part, err := writer.CreateFormFile("file", file.name)
+		header := make(textproto.MIMEHeader)
+		header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": pathpkg.Base(file.name)}))
+		header.Set("Content-Type", "application/octet-stream")
+		header.Set("X-Territory-Path", file.name)
+		part, err := writer.CreatePart(header)
 		if err != nil {
-			t.Fatalf("create file part: %v", err)
+			t.Fatalf("create file part %s: %v", file.name, err)
 		}
 		_, _ = part.Write([]byte(file.content))
 	}
@@ -89,7 +112,12 @@ func packageUpload(t *testing.T, manifest any, files []packagePart) ([]byte, str
 
 func uploadPackage(t *testing.T, handler http.Handler, id string, manifest any, files []packagePart) *httptest.ResponseRecorder {
 	t.Helper()
-	body, contentType := packageUpload(t, manifest, files)
+	return uploadPackageSigned(t, handler, id, manifest, files, "")
+}
+
+func uploadPackageSigned(t *testing.T, handler http.Handler, id string, manifest any, files []packagePart, signature string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, contentType := packageUploadSigned(t, manifest, files, signature)
 	req := httptest.NewRequest(http.MethodPost, apiPrefix+"/extensions/"+id+"/package", bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
@@ -310,7 +338,11 @@ func TestExtensionPackageDownload(t *testing.T) {
 			case part.FormName() == "manifest":
 				manifest = string(data)
 			case part.FileName() != "":
-				files[part.FileName()] = string(data)
+				name := part.Header.Get("X-Territory-Path")
+				if name == "" {
+					name = part.FileName()
+				}
+				files[name] = string(data)
 			}
 			_ = part.Close()
 		}
@@ -415,5 +447,135 @@ func TestExtensionDeleteRefusedWhileInUse(t *testing.T) {
 	}
 	if rec := do(t, handler, http.MethodDelete, apiPrefix+"/extensions/minecraft.test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("delete after dependents gone = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestExtensionNestedPackageUploadDownload(t *testing.T) {
+	server, _, store := extensionServer(t)
+	handler := server.Handler()
+	manifest := extensionManifestHCL("minecraft.test", "0.1.0", "bin/test-ext")
+	rec := uploadPackage(t, handler, "minecraft.test", manifest, []packagePart{
+		{name: "bin/test-ext", content: "#!/bin/sh\necho nested\n"},
+		{name: "lib/data.txt", content: "data"},
+		{name: "schemas/a.json", content: "{}"},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("install nested = %d: %s", rec.Code, rec.Body.String())
+	}
+	installed := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
+	if installed.Spec.ExecutablePath != "bin/test-ext" || installed.Spec.Checksum == "" {
+		t.Errorf("installed spec = %+v", installed.Spec)
+	}
+	for _, name := range []string{"bin/test-ext", "lib/data.txt", "schemas/a.json"} {
+		if _, err := os.Stat(filepath.Join(store.VersionDir("minecraft.test", "0.1.0"), filepath.FromSlash(name))); err != nil {
+			t.Errorf("installed nested file %s: %v", name, err)
+		}
+	}
+	rec = do(t, handler, http.MethodGet, apiPrefix+"/extensions/minecraft.test/package", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("download = %d: %s", rec.Code, rec.Body.String())
+	}
+	mediaType, params, err := mime.ParseMediaType(rec.Header().Get("Content-Type"))
+	if err != nil || mediaType != "multipart/form-data" {
+		t.Fatalf("content type = %q (%v)", rec.Header().Get("Content-Type"), err)
+	}
+	files := map[string]string{}
+	reader := multipart.NewReader(bytes.NewReader(rec.Body.Bytes()), params["boundary"])
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("read part: %v", err)
+		}
+		if part.FileName() != "" {
+			name := part.Header.Get("X-Territory-Path")
+			if name == "" {
+				name = part.FileName()
+			}
+			data, _ := io.ReadAll(part)
+			files[name] = string(data)
+		}
+		_ = part.Close()
+	}
+	for name, want := range map[string]string{"bin/test-ext": "#!/bin/sh\necho nested\n", "lib/data.txt": "data", "schemas/a.json": "{}"} {
+		if files[name] != want {
+			t.Errorf("downloaded %s = %q, want %q", name, files[name], want)
+		}
+	}
+}
+
+func TestExtensionSignaturePolicy(t *testing.T) {
+	privateKey, publicKey, err := extension.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPrivate, _, err := extension.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := &extension.Verification{RequireSignature: true, TrustedKeys: []ed25519.PublicKey{publicKey}}
+	server, _, store := extensionServerWithPolicy(t, policy)
+	handler := server.Handler()
+	manifest := extensionManifestHCL("minecraft.test", "0.1.0", "test-ext")
+	files := []packagePart{{name: "test-ext", content: "#!/bin/sh\necho signed\n"}, {name: "lib/data.txt", content: "data"}}
+	rec := uploadPackage(t, handler, "minecraft.test", manifest, files)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "unsigned") {
+		t.Fatalf("strict unsigned = %d: %s", rec.Code, rec.Body.String())
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, extension.ManifestFileName), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(file.name)), []byte(file.content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digest, err := extension.DigestDirectory(dir)
+	if err != nil {
+		t.Fatalf("DigestDirectory: %v", err)
+	}
+	rec = uploadPackageSigned(t, handler, "minecraft.test", manifest, files, extension.SignPackage(otherPrivate, digest))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "trusted_keys") {
+		t.Fatalf("strict unknown key = %d: %s", rec.Code, rec.Body.String())
+	}
+	rec = uploadPackageSigned(t, handler, "minecraft.test", manifest, files, extension.SignPackage(privateKey, digest))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("strict valid signature = %d: %s", rec.Code, rec.Body.String())
+	}
+	installed := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
+	if !installed.Spec.Signed || installed.Spec.SignerKey != extension.PublicKeySpec(publicKey) {
+		t.Errorf("installed signature fields = %+v", installed.Spec)
+	}
+	if installed.Spec.Checksum != digest {
+		t.Errorf("checksum = %q, want %q", installed.Spec.Checksum, digest)
+	}
+	pkg, err := store.Read("minecraft.test", "0.1.0")
+	if err != nil || pkg.Signature != extension.SignPackage(privateKey, digest) {
+		t.Errorf("stored signature = %q err=%v", pkg.Signature, err)
+	}
+
+	loose, _, _ := extensionServerWithPolicy(t, &extension.Verification{TrustedKeys: []ed25519.PublicKey{publicKey}})
+	looseHandler := loose.Handler()
+	rec = uploadPackage(t, looseHandler, "minecraft.test", manifest, files)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("loose unsigned = %d: %s", rec.Code, rec.Body.String())
+	}
+	unsigned := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
+	if unsigned.Spec.Signed || unsigned.Spec.SignerKey != "" {
+		t.Errorf("loose unsigned signature fields = %+v", unsigned.Spec)
+	}
+	rec = uploadPackageSigned(t, looseHandler, "minecraft.other", extensionManifestHCL("minecraft.other", "0.1.0", "test-ext"), files, extension.SignPackage(otherPrivate, digest))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("loose unknown key = %d: %s", rec.Code, rec.Body.String())
+	}
+	unknown := decodeBodyInto[v1.Extension](t, rec.Body.Bytes())
+	if !unknown.Spec.Signed || unknown.Spec.SignerKey != "" {
+		t.Errorf("loose unknown signature fields = %+v", unknown.Spec)
 	}
 }

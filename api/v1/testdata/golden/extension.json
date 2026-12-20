@@ -52,6 +52,8 @@
     },
     "executablePath": "territory-runtime",
     "checksum": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "signed": true,
+    "signerKey": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "nodeNames": [
       "node-01",
       "node-02"

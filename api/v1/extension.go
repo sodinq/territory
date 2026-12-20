@@ -26,6 +26,8 @@ type ExtensionSpec struct {
 	Manifest       *ExtensionManifest `json:"manifest,omitempty"`
 	ExecutablePath string             `json:"executablePath,omitempty"`
 	Checksum       string             `json:"checksum,omitempty"`
+	Signed         bool               `json:"signed,omitempty"`
+	SignerKey      string             `json:"signerKey,omitempty"`
 	NodeNames      []string           `json:"nodeNames,omitempty"`
 }
 

@@ -25,23 +25,24 @@ import (
 const DefaultAddr = ":9443"
 
 type Options struct {
-	Addr                string
-	Resources           *resource.Client
-	Authorizer          Authorizer
-	Logger              *zap.Logger
-	Insecure            bool
-	AllowInsecureRemote bool
-	TLS                 *TLSConfig
-	Registry            *prometheus.Registry
-	Logs                LogSource
-	PKI                 *pki.CA
-	Extensions          *extension.Store
-	Worlds              *worlds.Store
-	Audit               *audit.Recorder
-	RateLimit           *RateLimit
-	Now                 func() time.Time
-	ReadHeaderTimeout   time.Duration
-	ShutdownGrace       time.Duration
+	Addr                  string
+	Resources             *resource.Client
+	Authorizer            Authorizer
+	Logger                *zap.Logger
+	Insecure              bool
+	AllowInsecureRemote   bool
+	TLS                   *TLSConfig
+	Registry              *prometheus.Registry
+	Logs                  LogSource
+	PKI                   *pki.CA
+	Extensions            *extension.Store
+	ExtensionVerification *extension.Verification
+	Worlds                *worlds.Store
+	Audit                 *audit.Recorder
+	RateLimit             *RateLimit
+	Now                   func() time.Time
+	ReadHeaderTimeout     time.Duration
+	ShutdownGrace         time.Duration
 }
 
 type TLSConfig struct {

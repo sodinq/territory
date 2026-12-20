@@ -10,7 +10,10 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	pathpkg "path"
+	"strings"
 
 	"github.com/sodinq/territory/internal/extension"
 )
@@ -21,8 +24,9 @@ type PackageFile struct {
 }
 
 type ExtensionPackage struct {
-	Manifest []byte
-	Files    []PackageFile
+	Manifest  []byte
+	Signature string
+	Files     []PackageFile
 }
 
 func (c *Client) DownloadExtension(ctx context.Context, id, version string) (*ExtensionPackage, error) {
@@ -67,16 +71,26 @@ func (c *Client) DownloadExtension(ctx context.Context, id, version string) (*Ex
 				return nil, fmt.Errorf("client: read manifest: %w", err)
 			}
 			pkg.Manifest = data
+		case part.FormName() == "signature":
+			data, err := io.ReadAll(io.LimitReader(part, 4096))
+			if err != nil {
+				return nil, fmt.Errorf("client: read signature: %w", err)
+			}
+			pkg.Signature = string(bytes.TrimSpace(data))
 		case part.FileName() != "":
+			name := part.Header.Get("X-Territory-Path")
+			if name == "" {
+				name = part.FileName()
+			}
 			data, err := io.ReadAll(io.LimitReader(part, int64(extension.MaxPackageBytes-total)+1))
 			if err != nil {
-				return nil, fmt.Errorf("client: read %s: %w", part.FileName(), err)
+				return nil, fmt.Errorf("client: read %s: %w", name, err)
 			}
 			total += len(data)
 			if total > extension.MaxPackageBytes {
 				return nil, fmt.Errorf("client: extension package %s is larger than %d bytes", id, extension.MaxPackageBytes)
 			}
-			pkg.Files = append(pkg.Files, PackageFile{Name: part.FileName(), Content: data})
+			pkg.Files = append(pkg.Files, PackageFile{Name: name, Content: data})
 		}
 		_ = part.Close()
 	}
@@ -87,6 +101,10 @@ func (c *Client) DownloadExtension(ctx context.Context, id, version string) (*Ex
 }
 
 func (c *Client) InstallExtension(ctx context.Context, id string, manifest []byte, files []PackageFile) (json.RawMessage, int, error) {
+	return c.InstallExtensionWithSignature(ctx, id, manifest, files, "")
+}
+
+func (c *Client) InstallExtensionWithSignature(ctx context.Context, id string, manifest []byte, files []PackageFile, signature string) (json.RawMessage, int, error) {
 	path, err := c.pathFor(ctx, "extensions", id, "package")
 	if err != nil {
 		return nil, 0, err
@@ -100,8 +118,18 @@ func (c *Client) InstallExtension(ctx context.Context, id string, manifest []byt
 	if _, err := part.Write(manifest); err != nil {
 		return nil, 0, err
 	}
+	if signature != "" {
+		if err := writer.WriteField("signature", strings.TrimSpace(signature)); err != nil {
+			return nil, 0, err
+		}
+	}
 	for _, file := range files {
-		part, err := writer.CreateFormFile("file", file.Name)
+		header := make(textproto.MIMEHeader)
+		disposition := mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": pathpkg.Base(file.Name)})
+		header.Set("Content-Disposition", disposition)
+		header.Set("Content-Type", "application/octet-stream")
+		header.Set("X-Territory-Path", file.Name)
+		part, err := writer.CreatePart(header)
 		if err != nil {
 			return nil, 0, err
 		}

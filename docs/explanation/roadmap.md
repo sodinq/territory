@@ -88,6 +88,21 @@ of the newest snapshot on replacement, explicit restore, retention pruning
 with `FreshWorld` warnings, `trctl world snapshot|list|restore|import|export`,
 backup restore dry-run and rollback, and updated operations runbook.
 
+## 1.3 - Content
+
+**Demo:** a Workload manifest declares a Paper plugin (URL + SHA-256), a
+`server.properties` overlay and a config file; after `trctl apply` the server
+starts with the plugin loaded from the artifact cache; an extension package
+with a subdirectory installs only if its ed25519 signature verifies when
+`require_signature = true`.
+
+Current state: shipped as v1.3.0 - declarative Workload `files`/`plugins`
+(remote SHA-256 required, inline/remote limits, artifact cache, symlink-safe
+staging before `Prepare`), nested extension packages with package-wide digest
+and ed25519 signing (`trctl extension sign`, `extensions { require_signature,
+trusted_keys }`, signature state in API/list), and positional world import
+alongside the 1.2 snapshot export/import store.
+
 ## Not planned
 
 - **Live migration** of a running server. Moving a world means stopping the

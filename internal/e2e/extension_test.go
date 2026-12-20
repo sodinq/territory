@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"crypto/ed25519"
 	"fmt"
 	"net/http/httptest"
 	"os"
@@ -57,7 +58,11 @@ func writePackage(t *testing.T, dir, manifest string, files map[string]string) s
 		t.Fatalf("write manifest: %v", err)
 	}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir for %s: %v", name, err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
@@ -173,12 +178,6 @@ func TestExtensionInstallRejectsBadPackages(t *testing.T) {
 	noEntrypoint := writePackage(t, filepath.Join(dir, "no-entrypoint"), extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"), map[string]string{
 		"something-else": "x",
 	})
-	withSubdir := writePackage(t, filepath.Join(dir, "subdir"), extensionManifestHCL("minecraft.test", "0.1.0", "test-ext"), map[string]string{
-		"test-ext": "#!/bin/sh\n",
-	})
-	if err := os.MkdirAll(filepath.Join(withSubdir, "schemas"), 0o755); err != nil {
-		t.Fatalf("mkdir subdir: %v", err)
-	}
 	tests := []struct {
 		name   string
 		id     string
@@ -188,7 +187,6 @@ func TestExtensionInstallRejectsBadPackages(t *testing.T) {
 		{"missing manifest", "minecraft.test", missingManifest, "has no extension.hcl"},
 		{"manifest id mismatch", "minecraft.test", wrongID, `declares extension "minecraft.other", not "minecraft.test"`},
 		{"missing entrypoint", "minecraft.test", noEntrypoint, `has no entrypoint file "test-ext"`},
-		{"subdirectory", "minecraft.test", withSubdir, "subdirectories are not supported"},
 		{"no source flag", "minecraft.test", "", "--source is required"},
 	}
 	for _, tc := range tests {
@@ -205,5 +203,81 @@ func TestExtensionInstallRejectsBadPackages(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestExtensionNestedPackageAndSignatureThroughCLI(t *testing.T) {
+	server, store := extensionControlPlane(t)
+	dir := t.TempDir()
+	manifest := `
+extension "minecraft.nested" {
+  version      = "0.1.0"
+  platform     = "agent"
+  entrypoint   = "bin/test-ext"
+  capabilities = ["runtime.minecraft.nested"]
+  requires     = ["filesystem.workload-dirs"]
+}
+`
+	pkgDir := writePackage(t, filepath.Join(dir, "pkg"), manifest, map[string]string{
+		"bin/test-ext":   "#!/bin/sh\necho nested\n",
+		"lib/data.txt":   "data",
+		"schemas/a.json": "{}",
+	})
+	keyPath := filepath.Join(dir, "signing.key")
+	out, err := runCLI(t, server, dir, "extension", "sign", pkgDir, "--key", keyPath)
+	if err != nil {
+		t.Fatalf("extension sign: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "public key: base64:") || !strings.Contains(out, "signed minecraft.nested 0.1.0") {
+		t.Fatalf("sign output = %q", out)
+	}
+	keyData, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatalf("read signing key: %v", err)
+	}
+	privateKey, err := extension.ParsePrivateKeyPEM(keyData)
+	if err != nil {
+		t.Fatalf("parse signing key: %v", err)
+	}
+	publicKey := privateKey.Public().(ed25519.PublicKey)
+	digest, err := extension.DigestDirectory(pkgDir)
+	if err != nil {
+		t.Fatalf("DigestDirectory: %v", err)
+	}
+	sigPath := filepath.Join(pkgDir, extension.SignatureFileName)
+	sigData, err := os.ReadFile(sigPath)
+	if err != nil {
+		t.Fatalf("read signature: %v", err)
+	}
+	if signed, signer, err := extension.CheckPackage(&extension.Verification{RequireSignature: true, TrustedKeys: []ed25519.PublicKey{publicKey}}, digest, strings.TrimSpace(string(sigData))); err != nil || !signed || signer != extension.PublicKeySpec(publicKey) {
+		t.Fatalf("signature check = signed %v signer %q err %v", signed, signer, err)
+	}
+	out, err = runCLI(t, server, dir, "extension", "install", "minecraft.nested", "--source", pkgDir)
+	if err != nil {
+		t.Fatalf("install nested signed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "extension/minecraft.nested installed (0.1.0)") {
+		t.Errorf("install output = %q", out)
+	}
+	for _, name := range []string{"bin/test-ext", "lib/data.txt", "schemas/a.json", extension.SignatureFileName} {
+		if _, err := os.Stat(filepath.Join(store.VersionDir("minecraft.nested", "0.1.0"), filepath.FromSlash(name))); err != nil {
+			t.Errorf("installed %s missing: %v", name, err)
+		}
+	}
+	out, err = runCLI(t, server, dir, "get", "extension", "minecraft.nested", "-o", "json")
+	if err != nil {
+		t.Fatalf("get extension: %v\n%s", err, out)
+	}
+	for _, want := range []string{`"signed": true`, `"executablePath": "bin/test-ext"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("extension json lacks %s:\n%s", want, out)
+		}
+	}
+	out, err = runCLI(t, server, dir, "extension", "list")
+	if err != nil {
+		t.Fatalf("extension list: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "SIGNED") || !strings.Contains(out, "unverified") {
+		t.Errorf("list output lacks signature state:\n%s", out)
 	}
 }

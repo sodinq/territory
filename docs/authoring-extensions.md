@@ -10,8 +10,9 @@ Prerequisites: the Go toolchain, `just`, and a cluster reached with `trctl`
 
 ## Package layout
 
-An extension package is a flat directory holding `extension.hcl` and the files
-it names. `just extension-packages` shows the shape:
+An extension package is a directory holding `extension.hcl` and the files it
+names; files may be flat or nested in subdirectories. `just extension-packages`
+shows the shape:
 
 ```console
 $ just extension-packages
@@ -20,9 +21,12 @@ packaged minecraft.vanilla 0.1.0 -> dist/extensions/minecraft.vanilla/0.1.0
 packaged networking.proxy 0.1.0 -> dist/extensions/networking.proxy/0.1.0
 ```
 
-Each directory holds `extension.hcl` and an entrypoint binary. Subdirectories
-are refused in 0.2, and the entrypoint must be a plain file name
-(no path separators).
+Each directory holds `extension.hcl` and an entrypoint binary. Files may live
+in subdirectories (portable slash-separated relative paths; hidden, `..`,
+backslash, colon and NUL segments are refused), and `entrypoint` is a relative
+package path to one regular file. Package files can be signed with
+`trctl extension sign <dir> --key <private-key.pem>`; see
+[Extensions](reference/extensions.md#signing-and-trusted-keys).
 
 ## 1. Write a runtime extension
 

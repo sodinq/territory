@@ -8,6 +8,8 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
+	"path"
 	"slices"
 	"strings"
 
@@ -49,12 +51,13 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 		writeError(w, ErrInvalid("extension packages are uploaded as multipart/form-data: a manifest part, then one part per file"))
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, extension.MaxPackageBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, extension.MaxPackageBytes+(1<<20))
 	reader := multipart.NewReader(r.Body, params["boundary"])
 	var (
 		manifestSrc []byte
 		manifest    *extension.Manifest
 		staging     *extension.Staging
+		signature   string
 	)
 	defer func() {
 		if staging != nil {
@@ -96,12 +99,27 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 				writeError(w, packageError(err))
 				return
 			}
+		case part.FormName() == "signature":
+			data, err := io.ReadAll(io.LimitReader(part, 4096))
+			if err != nil {
+				writeError(w, ErrInvalid("read signature: "+err.Error()))
+				return
+			}
+			signature = strings.TrimSpace(string(data))
+			if len(signature) > 1024 {
+				writeError(w, ErrInvalid("signature is too long"))
+				return
+			}
 		case part.FileName() != "":
 			if staging == nil {
 				writeError(w, ErrInvalid("send the manifest part before the file parts"))
 				return
 			}
-			if err := staging.WriteFile(part.FileName(), part, 0o644); err != nil {
+			fileName := part.Header.Get("X-Territory-Path")
+			if fileName == "" {
+				fileName = part.FileName()
+			}
+			if err := staging.WriteFile(fileName, part, 0o644); err != nil {
 				writeError(w, packageError(err))
 				return
 			}
@@ -115,13 +133,23 @@ func (s *Server) handleExtensionPackage(w http.ResponseWriter, r *http.Request) 
 		writeError(w, ErrInvalid("the upload has no manifest part"))
 		return
 	}
-	installed, err := staging.Commit(manifestSrc, manifest.Entrypoint)
+	digest, err := staging.Digest(manifestSrc)
+	if err != nil {
+		writeError(w, packageError(err))
+		return
+	}
+	_, signerKey, err := extension.CheckPackage(s.opts.ExtensionVerification, digest, signature)
+	if err != nil {
+		writeError(w, ErrInvalid(err.Error()))
+		return
+	}
+	installed, err := staging.CommitSigned(manifestSrc, manifest.Entrypoint, signature)
 	if err != nil {
 		writeError(w, packageError(err))
 		return
 	}
 	staging = nil
-	object, err := s.recordInstalledExtension(r.Context(), existing, manifest, installed)
+	object, err := s.recordInstalledExtension(r.Context(), existing, manifest, installed, signerKey)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -185,8 +213,18 @@ func (s *Server) handleExtensionPackageDownload(w http.ResponseWriter, r *http.R
 		s.log.Warn("stream extension package manifest", zap.String("extension", name), zap.Error(err))
 		return
 	}
+	if pkg.Signature != "" {
+		if err := writer.WriteField("signature", pkg.Signature); err != nil {
+			return
+		}
+	}
 	for _, file := range pkg.Files {
-		part, err := writer.CreateFormFile("file", file.Name)
+		header := make(textproto.MIMEHeader)
+		disposition := mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": path.Base(file.Name)})
+		header.Set("Content-Disposition", disposition)
+		header.Set("Content-Type", "application/octet-stream")
+		header.Set("X-Territory-Path", file.Name)
+		part, err := writer.CreatePart(header)
 		if err != nil {
 			return
 		}
@@ -208,7 +246,7 @@ func packageError(err error) error {
 	}
 }
 
-func (s *Server) recordInstalledExtension(ctx context.Context, existing *resource.Snapshot, manifest *extension.Manifest, installed extension.Installed) (*v1.Extension, error) {
+func (s *Server) recordInstalledExtension(ctx context.Context, existing *resource.Snapshot, manifest *extension.Manifest, installed extension.Installed, signerKey string) (*v1.Extension, error) {
 	manifestAPI := manifest.ToAPI()
 	object := &v1.Extension{
 		TypeMeta: v1.TypeMeta{APIVersion: v1.GroupVersion, Kind: v1.KindExtension},
@@ -219,6 +257,8 @@ func (s *Server) recordInstalledExtension(ctx context.Context, existing *resourc
 			Manifest:       manifestAPI,
 			ExecutablePath: installed.Entrypoint,
 			Checksum:       installed.Checksum,
+			Signed:         installed.Signature != "",
+			SignerKey:      signerKey,
 		},
 	}
 	object.ObjectMeta.Name = manifest.ID

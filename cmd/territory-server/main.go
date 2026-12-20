@@ -132,6 +132,10 @@ func run(parent context.Context, opts *options) error {
 	if err != nil {
 		return err
 	}
+	extensionVerification, err := extensionVerificationPolicy(cfg)
+	if err != nil {
+		return err
+	}
 	worldStore, closeWorlds, err := openWorldsStore(cfg, opts, logger)
 	if err != nil {
 		return err
@@ -241,18 +245,19 @@ func run(parent context.Context, opts *options) error {
 			return err
 		}
 		server, err := api.New(api.Options{
-			Addr:       listenAddr(cfg, opts),
-			Resources:  resources,
-			Logger:     logger,
-			Audit:      auditRecorder,
-			RateLimit:  apiRateLimit(cfg),
-			Insecure:   isPlaintext(cfg, opts),
-			TLS:        tlsOptions(cfg, opts),
-			PKI:        ca,
-			Logs:       agentLogs,
-			Registry:   instruments.Registry,
-			Extensions: extensionStore,
-			Worlds:     worldStore,
+			Addr:                  listenAddr(cfg, opts),
+			Resources:             resources,
+			Logger:                logger,
+			Audit:                 auditRecorder,
+			RateLimit:             apiRateLimit(cfg),
+			Insecure:              isPlaintext(cfg, opts),
+			TLS:                   tlsOptions(cfg, opts),
+			PKI:                   ca,
+			Logs:                  agentLogs,
+			Registry:              instruments.Registry,
+			Extensions:            extensionStore,
+			ExtensionVerification: extensionVerification,
+			Worlds:                worldStore,
 		})
 		if err != nil {
 			return err
@@ -453,6 +458,21 @@ func openWorldsStore(cfg *config.Cluster, opts *options, logger *zap.Logger) (*w
 	}
 	logger.Info("world snapshot store", zap.String("dir", store.Dir()))
 	return store, cleanup, nil
+}
+
+func extensionVerificationPolicy(cfg *config.Cluster) (*extension.Verification, error) {
+	if cfg == nil || cfg.Cluster.Extensions == nil {
+		return nil, nil
+	}
+	block := cfg.Cluster.Extensions
+	if !block.RequireSignature && len(block.TrustedKeys) == 0 {
+		return nil, nil
+	}
+	keys, err := extension.LoadTrustedKeys(block.TrustedKeys)
+	if err != nil {
+		return nil, err
+	}
+	return &extension.Verification{RequireSignature: block.RequireSignature, TrustedKeys: keys}, nil
 }
 
 func extensionRunAs(cfg *config.Cluster) string {

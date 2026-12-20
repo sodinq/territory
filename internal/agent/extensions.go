@@ -298,7 +298,7 @@ func (m *extensionManager) install(ctx context.Context, id, version string) (hos
 			return host.Installed{}, err
 		}
 	}
-	committed, err := staging.Commit(pkg.Manifest, manifest.Entrypoint)
+	committed, err := staging.CommitSigned(pkg.Manifest, manifest.Entrypoint, pkg.Signature)
 	if err != nil {
 		return host.Installed{}, err
 	}

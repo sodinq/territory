@@ -1,4 +1,4 @@
-version := "v1.3.0-dev"
+version := "v1.3.0"
 module := "github.com/sodinq/territory"
 commit := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 build_date := `date -u +%Y-%m-%dT%H:%M:%SZ`

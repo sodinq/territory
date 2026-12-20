@@ -164,6 +164,8 @@ func goldenObjects() map[string]Object {
 				},
 				ExecutablePath: "territory-runtime",
 				Checksum:       "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				Signed:         true,
+				SignerKey:      "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 				NodeNames:      []string{"node-01", "node-02"},
 			},
 			Status: ExtensionStatus{

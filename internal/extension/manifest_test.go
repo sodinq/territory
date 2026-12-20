@@ -45,8 +45,25 @@ func TestDecodeValidates(t *testing.T) {
 			src:  `extension "a" { entrypoint = "x" }`,
 		},
 		{
-			name: "entrypoint is a path",
-			src:  `extension "a" { version = "1" entrypoint = "bin/x" }`,
+			name: "entrypoint traversal",
+			src: `extension "a" {
+  version    = "1"
+  entrypoint = "../x"
+}`,
+		},
+		{
+			name: "entrypoint absolute",
+			src: `extension "a" {
+  version    = "1"
+  entrypoint = "/bin/x"
+}`,
+		},
+		{
+			name: "entrypoint reserved",
+			src: `extension "a" {
+  version    = "1"
+  entrypoint = "extension.hcl"
+}`,
 		},
 		{
 			name: "unknown platform",

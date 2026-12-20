@@ -64,8 +64,10 @@ func (c *ClusterBlock) AuditRetention() (time.Duration, error) {
 }
 
 type ExtensionsBlock struct {
-	Dir   string `hcl:"dir,optional"`
-	RunAs string `hcl:"run_as,optional"`
+	Dir              string   `hcl:"dir,optional"`
+	RunAs            string   `hcl:"run_as,optional"`
+	RequireSignature bool     `hcl:"require_signature,optional"`
+	TrustedKeys      []string `hcl:"trusted_keys,optional"`
 }
 
 type ControlPlaneBlock struct {
@@ -179,6 +181,16 @@ func (c *Cluster) Validate() error {
 	}
 	if c.Cluster.Worlds != nil && c.Cluster.Worlds.Keep != nil && *c.Cluster.Worlds.Keep < 0 {
 		return fmt.Errorf("cluster %q: worlds.keep must not be negative", name)
+	}
+	if ext := c.Cluster.Extensions; ext != nil {
+		if ext.RequireSignature && len(ext.TrustedKeys) == 0 {
+			return fmt.Errorf("cluster %q: extensions.require_signature needs at least one extensions.trusted_keys entry", name)
+		}
+		for _, key := range ext.TrustedKeys {
+			if strings.TrimSpace(key) == "" {
+				return fmt.Errorf("cluster %q: extensions.trusted_keys must not contain empty entries", name)
+			}
+		}
 	}
 	if c.Cluster.Agent != nil {
 		lease := c.Cluster.Agent.LeaseDurationSeconds

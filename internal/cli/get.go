@@ -373,7 +373,7 @@ func columns(kind string) []string {
 	case v1.KindAllocation:
 		return []string{"NAME", "WORKLOAD", "NODE", "PHASE", "ORDINAL", "PID", "AGE"}
 	case v1.KindExtension:
-		return []string{"NAME", "VERSION", "PLATFORM", "PHASE", "AGE"}
+		return []string{"NAME", "VERSION", "PLATFORM", "PHASE", "SIGNED", "AGE"}
 	case v1.KindBootstrapToken:
 		return []string{"NAME", "USES", "EXPIRES", "REVOKED", "AGE"}
 	case v1.KindResourceDefinition:
@@ -428,11 +428,19 @@ func row(kind string, obj v1.Object) []string {
 			age,
 		}
 	case *v1.Extension:
+		signed := "no"
+		if typed.Spec.Signed {
+			signed = "unverified"
+			if typed.Spec.SignerKey != "" {
+				signed = "yes"
+			}
+		}
 		return []string{
 			typed.ObjectMeta.Name,
 			typed.Spec.Version,
 			string(typed.Spec.Platform),
 			statusOr(typed.Status.Phase),
+			signed,
 			age,
 		}
 	case *v1.BootstrapToken:

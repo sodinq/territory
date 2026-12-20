@@ -130,7 +130,9 @@ An installed package. Cluster-scoped.
 | `capabilities` | list(string) | Capability IDs it provides. |
 | `manifest` | object | The parsed `extension.hcl` at install time. |
 | `executablePath` | string | Entrypoint relative to the version directory. |
-| `checksum` | string | SHA-256 of the entrypoint binary. |
+| `checksum` | string | SHA-256 package digest over `extension.hcl` and every package file (excluding `extension.sig`), in sorted path order. |
+| `signed` | bool | True when the installed package carried an ed25519 signature. |
+| `signerKey` | string | `base64:<raw public key>` when the signature verified against `extensions.trusted_keys`; empty if unsigned or signed by an untrusted key in non-strict mode. |
 | `nodeNames` | list(string) | Restrict an agent extension to specific nodes; empty means all eligible. |
 
 | `status` field | Type | Meaning |

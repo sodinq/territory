@@ -10,15 +10,61 @@ manifest id.
 ```
 <extensions_dir>/<id>/<version>/
 |-- extension.hcl
-|-- <entrypoint>          executable, named by manifest.entrypoint
-`-- <other files>         flat: no subdirectories
+|-- extension.sig         optional ed25519 signature (not part of the digest)
+|-- bin/<entrypoint>      executable, named by manifest.entrypoint (subdirs allowed)
+`-- <other files>         recursive; flat packages remain accepted
 ```
 
 - Version directories are kept after an upgrade; installing an older version
   again rolls back to what is on disk.
 - Uploads are `multipart/form-data` via `trctl extension install`, capped at
-  64 MiB; the entrypoint is marked executable and its SHA-256 is recorded on
-  the `Extension` object.
+  64 MiB; files may be nested in subdirectories (portable slash-separated
+  relative paths, no hidden/`..`/empty/backslash/colon/NUL segments, no
+  symlinks). The entrypoint is a relative package path to one regular file and
+  is marked executable.
+- `spec.checksum` is the SHA-256 package digest over `extension.hcl` and every
+  package file (excluding `extension.sig`), in sorted path order with encoded
+  sizes/content delimiters. Changing any file, manifest or nested resource
+  changes the digest; reinstalling the same version with a different digest or
+  signature is refused (`409`).
+
+## Signing and trusted keys
+
+```console
+$ trctl extension sign ./my-extension --key ./release.key
+public key: base64:<raw 32-byte key>
+signed my-extension 0.1.0: ./my-extension/extension.sig
+```
+
+`sign` creates the PEM PKCS#8 ed25519 private key if `--key` does not exist;
+keep it secret. `extension.sig` holds the base64 64-byte ed25519 signature over
+`territory-extension-v1\n<package digest>` (same digest as `spec.checksum`).
+
+```hcl
+cluster "prod" {
+  extensions {
+    require_signature = true
+    trusted_keys = [
+      "/etc/territory/keys/release.pub",
+      "base64:<raw 32-byte base64 public key>",
+    ]
+  }
+}
+```
+
+`trusted_keys` entries are file paths (PEM `PUBLIC KEY` or a base64 raw 32-byte
+key file) or `base64:`-prefixed raw public keys. Multiple keys support
+rotation: add the new key, sign and install packages, then remove the old key.
+With `require_signature = true` (enabled at the control plane API), uploads of
+unsigned packages fail `422` with an unsigned message and packages signed by a
+key outside `trusted_keys` fail `422` naming `extensions.trusted_keys`.
+Without strict mode, unsigned and signed-by-unknown-key packages install;
+signatures are verified when keys are configured and recorded on the
+`Extension` (`spec.signed`, `spec.signerKey` when verified), and `extension
+list` shows `SIGNED` as `no`, `yes`, or `unverified`. Agents receive the
+signature with the package download and preserve `extension.sig` on disk;
+enforcement is central at upload/install. Flat/unsigned 1.0 packages remain
+installable with strict mode off (`host_api = "v1"` unchanged).
 
 ## `extension.hcl`
 
@@ -38,7 +84,7 @@ extension "minecraft.paper" {
 | label | Extension id: DNS-1123 name, also the runtime id for runtime extensions. |
 | `version` | Letters, digits, dots, `+`, `-`; must match the version directory. |
 | `platform` | `agent` (default) or `control-plane`. |
-| `entrypoint` | File name inside the package; no path separators. |
+| `entrypoint` | Relative package path to one regular file (subdirectories allowed, portable slash path; no traversal/symlinks). |
 | `host_api` | `v1` or empty. |
 | `capabilities` | What the binary provides: `runtime.<name>` or `controller.<name>`. |
 | `requires` | Grants it needs, drawn from the catalogue below. |
@@ -275,10 +321,13 @@ storage access; `run_as` is defence in depth on top of them. The default in 1.0
 is unchanged (current user) so existing installations keep working until they
 opt in.
 
-## Limitations in 1.0
+## Limitations in 1.3
 
 - Default extension processes run as the host user; set `run_as` (Linux/Unix)
   for a separate unprivileged account.
-- Subdirectories inside a package are refused.
+- Packages may use subdirectories and are signed with a detached ed25519
+  signature; strict signature enforcement is opt-in (`require_signature`).
 - Extensions have no filesystem sandbox beyond the granted workload/cache
   directories; process user isolation is opt-in.
+- Signing keys are managed locally (`trctl extension sign`); there is no key
+  server or automatic key rotation.

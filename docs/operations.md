@@ -186,6 +186,21 @@ under the configured strategy; runtimes read the new files on process start
 automatically in 1.3; remove unused digests only while no allocation on that
 node may start with them, or size node data disks for the plugin set you run.
 
+## Extension signing and strict installs
+
+Sign a package directory with a local ed25519 key and add the printed public
+key to the control plane's `extensions { trusted_keys = [...] }` list; set
+`require_signature = true` to refuse unsigned or unknown-key packages at
+upload/install. Multiple trusted keys allow rotation: add the new key, sign and
+install packages, remove the old key. Keys can be PEM public key file paths or
+`base64:` raw 32-byte values; private keys stay on the signing workstation
+(`0600`, never in `cluster.hcl` or backups). `trctl extension list` shows a
+`SIGNED` column (`no`, `yes`, `unverified`) and `trctl get extension -o json`
+shows `spec.signed`, `spec.signerKey` and the package digest; unsigned packages
+remain accepted when strict mode is off. Agents copy the signature file with
+the package, while enforcement happens centrally at upload. See
+[Extensions](reference/extensions.md#signing-and-trusted-keys).
+
 ## Drain and rollout
 
 Cordoning marks a node unschedulable without touching running allocations:

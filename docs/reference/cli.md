@@ -89,7 +89,7 @@ allocated total, in cores and GiB. A missing value prints `-`.
 ```
 trctl world list
 trctl world export <snapshot> --file <path>
-trctl world import --file <path> --workload <name> [--ordinal <n>] [--format tar] [--reason import]
+trctl world import [<workload> <archive>] --file <path> --workload <name> [--ordinal <n>] [--format tar] [--reason import]
 trctl world snapshot <workload> [--ordinal <n>] [--timeout 10m]
 trctl world restore <snapshot> [--timeout 10m]
 ```
@@ -101,7 +101,7 @@ AGE`.
 `world export` streams one snapshot archive to a local file (atomic temp+rename,
 0600, no 30s request timeout so multi-GB snapshots stream through) through the
 cluster-admin-only endpoint `GET /apis/io.github.sodinq.territory/v1/worldsnapshots/{name}/archive`.
-`world import` hashes the local file, streams it to the cluster-admin-only `POST .../worldsnapshots/archive` endpoint with `X-Snapshot-Sha256`/`X-Snapshot-Size`, verifies digest/size server-side and records `WorldSnapshot` metadata (deduplicates existing blobs). `world snapshot` stops the allocation gracefully so its agent archives and uploads the
+`world import` accepts either `<workload> <archive>` positionally or `--workload`/`--file`; it hashes the local file, streams it to the cluster-admin-only `POST .../worldsnapshots/archive` endpoint with `X-Snapshot-Sha256`/`X-Snapshot-Size`, verifies digest/size server-side and records `WorldSnapshot` metadata (deduplicates existing blobs). `world snapshot` stops the allocation gracefully so its agent archives and uploads the
 world, then waits for the new `WorldSnapshot`; the controller replaces the stopped
 replica so the server comes back on the fresh snapshot. `world restore` annotates the
 workload with the chosen snapshot and ordinal; the controller stops and recreates
@@ -218,14 +218,21 @@ bootstrap token. Pin one to a node when it should not be.
 ```
 trctl extension install <id> --source <dir>
 trctl extension upgrade <id> --source <dir>
+trctl extension sign <dir> --key <private-key.pem>
 trctl extension list
 trctl extension uninstall <id>
 ```
 
 `--source` is a package directory holding `extension.hcl` and every file it
-names; the directory is flat (no subdirectories). The manifest `id` must equal
-`<id>`. The package is uploaded to the control plane, which installs it under
-its extensions directory and creates or updates the `Extension` object:
+names; files may live in subdirectories (portable relative slash paths, no
+hidden/`..`/backslash/colon components). The manifest `id` must equal `<id>`.
+The package is uploaded to the control plane, which installs it under its
+extensions directory and creates or updates the `Extension` object. `sign`
+computes the package digest and writes `extension.sig` (ed25519 over
+`territory-extension-v1\n<digest>`), creating the PEM private key if missing
+and printing the public key for `extensions.trusted_keys`. `extension list`
+shows a `SIGNED` column: `no`, `yes` (verified against a trusted key), or
+`unverified` (signed but no trusted key matched in non-strict mode):
 
 | Command | Result |
 | --- | --- |

@@ -64,8 +64,11 @@ func (m *Manifest) Validate() error {
 	if strings.TrimSpace(m.Entrypoint) == "" {
 		return fmt.Errorf("entrypoint is required")
 	}
-	if strings.ContainsAny(m.Entrypoint, `/\`) {
-		return fmt.Errorf("entrypoint %q must be a file name inside the package, not a path", m.Entrypoint)
+	if err := ValidatePackagePath(m.Entrypoint); err != nil {
+		return fmt.Errorf("entrypoint %q: %w", m.Entrypoint, err)
+	}
+	if m.Entrypoint == ManifestFileName || m.Entrypoint == SignatureFileName {
+		return fmt.Errorf("entrypoint %q is reserved", m.Entrypoint)
 	}
 	if m.HostAPI != "" && m.HostAPI != HostAPIVersion {
 		return fmt.Errorf("host_api %q is not supported by this build (%s)", m.HostAPI, HostAPIVersion)

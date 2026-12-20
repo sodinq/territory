@@ -111,10 +111,20 @@ func newWorldImportCommand(opts *Options) *cobra.Command {
 		reason   string
 	)
 	cmd := &cobra.Command{
-		Use:   "import --file <path> --workload <name> --ordinal <n>",
+		Use:   "import [<workload> <archive>] --file <path> --workload <name> [--ordinal <n>]",
 		Short: "Upload a world snapshot archive",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  cobra.MaximumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 2 {
+				if workload == "" {
+					workload = args[0]
+				}
+				if file == "" {
+					file = args[1]
+				}
+			} else if len(args) != 0 {
+				return usagef("world import takes either <workload> <archive> or --workload and --file")
+			}
 			if file == "" || workload == "" {
 				return usagef("--file and --workload are required")
 			}

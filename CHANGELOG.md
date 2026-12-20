@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased - 1.3.0
+## v1.3.0 - 2026-12-20
 
 **Added**
 
@@ -24,6 +24,34 @@
   rollback on failed download and end-to-end staging before runtime.
 - Compatibility window rolls to 1.3: accepts agents `1.2.x` and `1.3.x`,
   refuses 1.1.x with upgrade guidance.
+- Extension packages now support subdirectories: recursive read/install/upload
+  and download with explicit `X-Territory-Path` portable slash paths (legacy
+  flat multipart packages remain accepted), path/symlink/duplication checks,
+  nested entrypoints, and a package digest covering `extension.hcl` plus every
+  file excluding `extension.sig`; re-installing the same version with changed
+  files is refused.
+- Extension signing: deterministic ed25519 signatures over
+  `territory-extension-v1\n<package digest>`, `extension.sig` storage,
+  `trctl extension sign <dir> --key <pem>` (creates a new PKCS#8 key and prints
+  the public key if missing), signature-preserving package download/agent
+  install, `extensions { require_signature, trusted_keys }` config (file paths
+  or `base64:` raw keys, multiple keys for rotation), strict enforcement
+  refusing unsigned/untrusted uploads with 422, custom error messages naming
+  `extensions.trusted_keys`, and `spec.signed`/`spec.signerKey` plus `SIGNED`
+  (`no`/`yes`/`unverified`) in `trctl extension list`.
+- `trctl world import` also accepts positional `<workload> <archive>` alongside
+  `--workload`/`--file`; the snapshot-based import/export workflow remains
+  covered by E2E tests and docs.
+
+**Notes**
+
+- The artifact cache is content-addressed and has no automatic GC in 1.3;
+  size node data disks for the plugin set and remove unused digests manually
+  while no allocation on that node can start from them.
+- Extension signing enforcement is opt-in (`extensions.require_signature`);
+  unsigned 1.0 packages remain installable when strict mode is off. Private
+  signing keys stay on the signing workstation; `trusted_keys` accepts file
+  paths or `base64:` raw public keys.
 
 ## v1.2.0 - 2026-12-20
 

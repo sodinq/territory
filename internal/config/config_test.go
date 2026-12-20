@@ -233,3 +233,33 @@ func TestWorldsConfig(t *testing.T) {
 		t.Fatalf("empty cluster WorldsDir = %q", got)
 	}
 }
+
+func TestExtensionsSignatureConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "extensions.hcl")
+	if err := os.WriteFile(path, []byte(`
+cluster "c" {
+  extensions {
+    require_signature = true
+    trusted_keys      = ["base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "/etc/territory/release.pub"]
+  }
+}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if cfg.Cluster.Extensions == nil || !cfg.Cluster.Extensions.RequireSignature {
+		t.Fatalf("extensions = %+v", cfg.Cluster.Extensions)
+	}
+	if len(cfg.Cluster.Extensions.TrustedKeys) != 2 {
+		t.Fatalf("trusted_keys = %v", cfg.Cluster.Extensions.TrustedKeys)
+	}
+	invalid := &Cluster{Cluster: ClusterBlock{
+		Name:       "c",
+		Extensions: &ExtensionsBlock{RequireSignature: true},
+	}}
+	if err := invalid.Validate(); err == nil || !strings.Contains(err.Error(), "require_signature") {
+		t.Fatalf("missing trusted_keys error = %v", err)
+	}
+}

@@ -33,7 +33,7 @@ func TestWorldImportExportCLI(t *testing.T) {
 	if err := os.WriteFile(archive, payload, 0o600); err != nil {
 		t.Fatalf("write archive: %v", err)
 	}
-	out, err := runCLI(t, httpServer.URL, dir, "world", "import", "--file", archive, "--workload", "survival", "--ordinal", "0")
+	out, err := runCLI(t, httpServer.URL, dir, "world", "import", "survival", archive, "--ordinal", "0")
 	if err != nil {
 		t.Fatalf("world import: %v\n%s", err, out)
 	}

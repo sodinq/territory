@@ -94,6 +94,8 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | --- | --- | --- | --- |
 | `dir` | string | `/var/lib/territory/extensions` | Where uploaded extension packages are installed, one directory per extension and version. `territory-server --extensions-dir` overrides it; `--dev` defaults to a temporary directory. |
 | `run_as` | string | current user | Linux/Unix only: unprivileged user for control-plane extension processes; the host creates or resolves it, gives it package/socket directories, launches with that credential and restricts sockets to `0600`. An unknown uncreatable user or unwritable directory fails startup. On Windows setting it is refused with an actionable error. |
+| `require_signature` | bool | `false` | Refuse uploads/installs of unsigned packages or signatures not matching `trusted_keys`. Requires at least one `trusted_keys` entry. |
+| `trusted_keys` | list(string) | - | Ed25519 public keys for package signature verification: a path to a PEM `PUBLIC KEY` or base64 raw-key file, or `base64:<raw 32-byte key>` inline. Multiple keys allow rotation; remove the old key after re-signing/re-installing. |
 
 ## `defaults`
 

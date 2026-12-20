@@ -117,8 +117,23 @@ func TestStoreRejectsUnsafePackages(t *testing.T) {
 		name string
 		try  func(staging *Staging) error
 	}{
-		{"subdirectory name", func(staging *Staging) error {
-			return staging.WriteFile("bin/test-ext", strings.NewReader("x"), 0o644)
+		{"hidden directory", func(staging *Staging) error {
+			return staging.WriteFile(".git/hook", strings.NewReader("x"), 0o644)
+		}},
+		{"nested traversal", func(staging *Staging) error {
+			return staging.WriteFile("bin/../escape", strings.NewReader("x"), 0o644)
+		}},
+		{"absolute path", func(staging *Staging) error {
+			return staging.WriteFile("/etc/passwd", strings.NewReader("x"), 0o644)
+		}},
+		{"colon in name", func(staging *Staging) error {
+			return staging.WriteFile("bin/a:b", strings.NewReader("x"), 0o644)
+		}},
+		{"empty path segment", func(staging *Staging) error {
+			return staging.WriteFile("bin//test-ext", strings.NewReader("x"), 0o644)
+		}},
+		{"reserved signature file", func(staging *Staging) error {
+			return staging.WriteFile(SignatureFileName, strings.NewReader("x"), 0o644)
 		}},
 		{"parent traversal", func(staging *Staging) error {
 			return staging.WriteFile("../escape", strings.NewReader("x"), 0o644)
@@ -248,5 +263,143 @@ func TestStoreAbortAndRemove(t *testing.T) {
 	}
 	if versions, _ := store.Versions("minecraft.test"); len(versions) != 0 {
 		t.Errorf("versions after Remove = %v", versions)
+	}
+}
+
+func TestStoreNestedPackageAndDigest(t *testing.T) {
+	store := newStore(t)
+	manifest := `
+extension "minecraft.test" {
+  version    = "0.1.0"
+  platform   = "agent"
+  entrypoint = "bin/test-ext"
+}
+`
+	stageNested := func(extra string) (*Staging, error) {
+		staging, err := store.Begin("minecraft.test", "0.1.0")
+		if err != nil {
+			return nil, err
+		}
+		files := map[string]string{
+			"bin/test-ext":      "#!/bin/sh\necho nested\n",
+			"lib/data.txt":      extra,
+			"schemas/a.json":    "{}",
+			"assets/icon/1.png": "png",
+		}
+		for name, content := range files {
+			if err := staging.WriteFile(name, strings.NewReader(content), 0o644); err != nil {
+				staging.Abort()
+				return nil, err
+			}
+		}
+		return staging, nil
+	}
+	staging, err := stageNested("v1")
+	if err != nil {
+		t.Fatalf("stage nested: %v", err)
+	}
+	installed, err := staging.Commit([]byte(manifest), "bin/test-ext")
+	if err != nil {
+		t.Fatalf("Commit nested: %v", err)
+	}
+	entrypoint := filepath.Join(installed.Dir, "bin", "test-ext")
+	info, err := os.Stat(entrypoint)
+	if err != nil {
+		t.Fatalf("stat nested entrypoint: %v", err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
+		t.Errorf("nested entrypoint not executable: %v", info.Mode())
+	}
+	pkg, err := store.Read("minecraft.test", "0.1.0")
+	if err != nil {
+		t.Fatalf("Read nested: %v", err)
+	}
+	wantNames := []string{"assets/icon/1.png", "bin/test-ext", "lib/data.txt", "schemas/a.json"}
+	if len(pkg.Files) != len(wantNames) {
+		t.Fatalf("files = %+v", pkg.Files)
+	}
+	for i, want := range wantNames {
+		if pkg.Files[i].Name != want {
+			t.Errorf("files[%d] = %q, want %q", i, pkg.Files[i].Name, want)
+		}
+	}
+	again, err := stageNested("v1")
+	if err != nil {
+		t.Fatalf("stage again: %v", err)
+	}
+	second, err := again.Commit([]byte(manifest), "bin/test-ext")
+	if err != nil || !second.Identical || second.Checksum != installed.Checksum {
+		t.Fatalf("reinstall = %+v err=%v", second, err)
+	}
+	changed, err := stageNested("changed-extra-file")
+	if err != nil {
+		t.Fatalf("stage changed: %v", err)
+	}
+	if _, err := changed.Commit([]byte(manifest), "bin/test-ext"); !errors.Is(err, ErrVersionExists) {
+		t.Fatalf("changed extra file Commit error = %v, want ErrVersionExists", err)
+	}
+	if missing, err := store.Begin("minecraft.test", "0.2.0"); err == nil {
+		_ = missing.WriteFile("bin/entry", strings.NewReader("x"), 0o644)
+		if _, err := missing.Commit([]byte(manifest), "bin/missing"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("missing nested entrypoint error = %v, want ErrInvalid", err)
+		}
+	} else {
+		t.Fatalf("Begin 0.2.0: %v", err)
+	}
+}
+
+func TestStoreSignedPackagePreservesSignature(t *testing.T) {
+	store := newStore(t)
+	privateKey, _, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", map[string]string{"lib/data.txt": "data"})
+	if err != nil {
+		t.Fatalf("stage: %v", err)
+	}
+	digest, err := staging.Digest([]byte(storeManifest))
+	if err != nil {
+		t.Fatalf("Digest: %v", err)
+	}
+	signature := SignPackage(privateKey, digest)
+	installed, err := staging.CommitSigned([]byte(storeManifest), "test-ext", signature)
+	if err != nil {
+		t.Fatalf("CommitSigned: %v", err)
+	}
+	if installed.Signature != signature || installed.Checksum != digest {
+		t.Fatalf("installed = %+v, digest=%s", installed, digest)
+	}
+	pkg, err := store.Read("minecraft.test", "0.1.0")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if pkg.Signature != signature {
+		t.Errorf("signature = %q, want %q", pkg.Signature, signature)
+	}
+	for _, file := range pkg.Files {
+		if file.Name == SignatureFileName {
+			t.Error("signature leaked into package files")
+		}
+	}
+	// Same payload with a different signature is a different version install.
+	otherKey, _, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	re, err := stagePackage(t, store, "minecraft.test", "0.1.0", storeManifest, "test-ext", "#!/bin/sh\n", map[string]string{"lib/data.txt": "data"})
+	if err != nil {
+		t.Fatalf("restage: %v", err)
+	}
+	if _, err := re.CommitSigned([]byte(storeManifest), "test-ext", SignPackage(otherKey, digest)); !errors.Is(err, ErrVersionExists) {
+		t.Fatalf("different signature error = %v, want ErrVersionExists", err)
+	}
+	invalidSignature, err := stagePackage(t, store, "minecraft.test", "0.2.0", storeManifest, "test-ext", "#!/bin/sh\n", nil)
+	if err != nil {
+		t.Fatalf("stage invalid signature package: %v", err)
+	}
+	defer invalidSignature.Abort()
+	if _, err := invalidSignature.CommitSigned([]byte(storeManifest), "test-ext", "not-base64"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid signature CommitSigned error = %v, want ErrInvalid", err)
 	}
 }

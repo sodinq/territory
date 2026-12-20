@@ -177,19 +177,26 @@ message naming the failing field, e.g. `spec.members: got string, want array`.
 | `GET` | `/apis/io.github.sodinq.territory/v1/extensions/{name}/package` | Download an installed version; `?version=` picks one, default is the Extension object's `spec.version`. |
 
 Request for `POST`: `multipart/form-data` with a `manifest` form field
-holding `extension.hcl`, followed by one file part per package file (the
-part's filename is the file name inside the version directory; a flat layout,
-no subdirectories). The upload is capped at 64 MiB.
+holding `extension.hcl`, an optional `signature` form field (base64 ed25519
+over the package digest), followed by one file part per package file. Each
+file part carries its portable relative path in `X-Territory-Path` (the
+multipart filename falls back to the base name for legacy flat packages).
+Paths may contain subdirectories, are rejected if absolute/hidden/`..`/empty/
+backslash/colon/NUL, and the package is capped at 64 MiB.
 
-The `GET` response is `200` with the same multipart layout: a `manifest` part
-and one part per file, byte-for-byte what was uploaded.
+The `GET` response is `200` with the same multipart layout: a `manifest` part,
+a `signature` part when present, and one part per file with `X-Territory-Path`,
+byte-for-byte what was uploaded. With `extensions.require_signature = true`,
+unsigned uploads and signatures not matching `extensions.trusted_keys` are
+rejected with `422`; successful installs record `spec.signed`, `spec.signerKey`
+when verified, and the package digest in `spec.checksum`.
 
 | Response | Meaning |
 | --- | --- |
 | `201` | Extension object created, phase `Installed`. |
 | `200` | Existing Extension object updated: a new version, or a re-install of a version already present. |
-| `409 AlreadyExists` | The version already exists with a different entrypoint checksum. |
-| `422 Invalid` | Manifest invalid, manifest id not matching `{name}`, manifest part missing or sent late, unsafe file name, entrypoint file missing. |
+| `409 AlreadyExists` | The version already exists with a different package digest or signature. |
+| `422 Invalid` | Manifest invalid, manifest id not matching `{name}`, manifest part missing or sent late, unsafe file name/path, entrypoint file missing, unsigned package or untrusted signature in strict mode, malformed signature. |
 | `404 NotFound` | No extension directory is configured on this control plane, the extension is not installed, or the requested version is not on disk. |
 
 Node certificates (`system:nodes`) may list extensions and download packages;
