@@ -18,6 +18,8 @@ bodies are capped at 4 MiB.
 | `GET` | `/metrics` | Prometheus text format. |
 | `GET` | `/backup` | Export every record under `/territory` as a backup document. Cluster-admin only. |
 | `POST` | `/backup/restore` | Replace the cluster's records with a backup document; `?force=true` required when not empty. Cluster-admin only. |
+| `GET` | `/apis/io.github.sodinq.territory/v1/worldsnapshots/{name}/archive` | Stream one snapshot archive (`application/x-tar`, `Content-Length`, attachment filename). Cluster-admin only (`backup` verb). |
+| `POST` | `/apis/io.github.sodinq.territory/v1/worldsnapshots/archive` | Import an archive stream with `X-Snapshot-Sha256`/`X-Snapshot-Size` and `workload`, `ordinal`, optional `format`/`reason`; verifies digest/size, dedupes blobs, creates metadata. Cluster-admin only (`restore` verb). |
 | `GET` | `/apis` | API group list, including groups from `ResourceDefinition` objects. |
 | `GET` | `/apis/<group>` | One API group. |
 | `GET` | `/apis/<group>/<version>` | `APIResourceList`: every kind in that group and version, plus `<plural>/status`. |

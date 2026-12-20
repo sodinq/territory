@@ -2,7 +2,10 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -16,6 +19,7 @@ func newWorldCommand(opts *Options) *cobra.Command {
 		Short: "Inspect and manage world snapshots",
 	}
 	cmd.AddCommand(newWorldExportCommand(opts))
+	cmd.AddCommand(newWorldImportCommand(opts))
 	cmd.AddCommand(&cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
@@ -90,5 +94,59 @@ func newWorldExportCommand(opts *Options) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "file to write the snapshot archive to")
+	return cmd
+}
+
+func newWorldImportCommand(opts *Options) *cobra.Command {
+	var (
+		file     string
+		workload string
+		ordinal  int32
+		format   string
+		reason   string
+	)
+	cmd := &cobra.Command{
+		Use:   "import --file <path> --workload <name> --ordinal <n>",
+		Short: "Upload a world snapshot archive",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if file == "" || workload == "" {
+				return usagef("--file and --workload are required")
+			}
+			api, err := clientFor(opts)
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			source, err := os.Open(file)
+			if err != nil {
+				return fmt.Errorf("open import file: %w", err)
+			}
+			defer source.Close()
+			hasher := sha256.New()
+			size, err := io.Copy(hasher, source)
+			if err != nil {
+				return fmt.Errorf("hash import file: %w", err)
+			}
+			if _, err := source.Seek(0, io.SeekStart); err != nil {
+				return fmt.Errorf("rewind import file: %w", err)
+			}
+			digest := hex.EncodeToString(hasher.Sum(nil))
+			report, err := api.ImportWorldSnapshot(ctx, workload, ordinal, format, reason, digest, size, source)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(opts.Out, "imported %d bytes as snapshot %q (deduplicated=%v)\n", report.SizeBytes, report.Name, report.Deduplicated)
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&file, "file", "f", "", "archive file to upload")
+	cmd.Flags().StringVar(&workload, "workload", "", "workload name the snapshot belongs to")
+	cmd.Flags().Int32Var(&ordinal, "ordinal", 0, "replica ordinal the snapshot belongs to")
+	cmd.Flags().StringVar(&format, "format", "tar", "archive format recorded on the snapshot")
+	cmd.Flags().StringVar(&reason, "reason", "import", "reason recorded on the snapshot")
 	return cmd
 }

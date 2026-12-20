@@ -204,6 +204,28 @@ count. Sources that report events: `workload-controller` (`Scheduled`,
 `Unschedulable`), `allocation-controller` (`NodeLost`, `Stopped`),
 `agent-session` (`Registered`, allocation phase names, `Failed`).
 
+## WorldSnapshot
+
+Archive metadata for one workload replica's world directories (cluster-scoped,
+`worldsnapshots`, short name `ws`). The payload lives in `worlds.dir`,
+content-addressed by SHA-256; records are immutable and written by the agent
+snapshot protocol or import endpoint.
+
+| `spec` field | Type | Meaning |
+| --- | --- | --- |
+| `workloadName`, `ordinal` | string, int32 | The replica slot this archive belongs to. |
+| `sha256` | string | 64 lowercase hex SHA-256 of the archive bytes. |
+| `sizeBytes` | int64 | Archive size in bytes. |
+| `format` | string | Archive format, default `tar` (uncompressed). |
+| `sourceNode` | string | Node that uploaded the snapshot. |
+| `runtime` | string | Runtime id copied from the allocation. |
+| `reason` | string | Why it was taken (`stop`, `manual`, `import`). |
+
+Archive payload is the world directories (`level.dat`, `region/`, `entities/`,
+`poi/`, `data/`, `playerdata/`, `stats/`, `advancements/`, `datapacks/`, and
+the `_nether`/`_the_end` dirs). HTTP writes are refused `405`; download/import
+endpoints are cluster-admin only (see [HTTP API](http-api.md)).
+
 ## Role
 
 `spec.rules[]` each carries `verbs` (`get`, `list`, `watch`, `create`,
