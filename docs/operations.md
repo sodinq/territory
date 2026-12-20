@@ -113,6 +113,10 @@ World snapshots are archived copies of a replica's world directories:
   `worlds.dir` shared volume; otherwise an upload through one replica cannot
   be downloaded by another. Agent nodes still need no shared filesystem for
   relay mode, only for direct mode.
+- **Node loss:** the allocation controller marks allocations on a NotReady or
+  gone node `Failed` with reason `NodeLost`; the workload controller deletes
+  that allocation and schedules a replacement on a ready node (other transient
+  Failed states during supervisor restart backoff are kept).
 - **Restores:** a replacement allocation for the same workload and ordinal
   looks up the newest `WorldSnapshot` before the runtime prepares its work
   directory. It verifies SHA-256/size, rejects unsafe archive paths

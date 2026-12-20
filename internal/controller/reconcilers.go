@@ -171,6 +171,19 @@ func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload,
 		}
 		return nil
 	}
+	for _, allocation := range sorted() {
+		if allocation.Spec.Ordinal >= replicas || !allocationMatchesWorkload(allocation, workload) || allocation.Status.Phase != v1.AllocationPhaseFailed || allocation.Spec.Stop {
+			continue
+		}
+		condition, ok := v1.GetCondition(allocation.Status.Conditions, v1.ConditionReady)
+		if !ok || condition.Reason != "NodeLost" {
+			continue
+		}
+		if err := remove(allocation); err != nil {
+			return nil, nil, nil, 0, false, err
+		}
+		pending = true
+	}
 	hasOldInRange := func() bool {
 		for _, allocation := range byName {
 			if allocation.Spec.Ordinal < replicas && !allocationMatchesWorkload(allocation, workload) {

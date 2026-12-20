@@ -30,6 +30,11 @@
   reports that the previous cluster state was restored; `trctl get
   worldsnapshots` now has snapshot-specific columns (workload, ordinal, size,
   format, source node, reason).
+- Node-loss recovery fix: the workload controller now removes a replica's
+  `Failed` allocation when its `Ready` condition reason is `NodeLost` and
+  schedules the replacement (other transient Failed states during supervisor
+  restart backoff are left alone); regression test moves the replica to a
+  surviving node.
 - Snapshot retention and fresh-world visibility: `worlds { keep = 3 }`
   (default 3, 0 disables) drives a leader-only pruner that removes older
   `WorldSnapshot` metadata per workload/ordinal and deletes only payload blobs

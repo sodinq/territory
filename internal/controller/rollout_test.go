@@ -257,3 +257,34 @@ func TestMinReadySecondsDelaysNextStop(t *testing.T) {
 		t.Fatalf("old allocation not stopped after minReadySeconds elapsed")
 	}
 }
+
+func TestFailedAllocationIsReplacedOnAnotherNode(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 16000, nil)
+	f.addNode(t, "node-b", 16000, nil)
+	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
+	reconciler := f.workloadReconciler()
+	f.reconcileWorkload(t, reconciler)
+	first := f.allocationByName(t, "survival-0")
+	f.setAllocationPhase(t, "survival-0", v1.AllocationPhaseFailed, v1.Condition{
+		Type: v1.ConditionReady, Status: v1.ConditionFalse, Reason: "NodeLost", Message: "node node-a is not ready",
+	})
+	// Node-a not ready, as after a node loss.
+	snapshot, err := f.client.Get(t.Context(), v1.KindNode, "node-a")
+	if err != nil {
+		t.Fatalf("get node: %v", err)
+	}
+	node := snapshot.Object.(*v1.Node)
+	node.Status.Phase = v1.NodePhaseNotReady
+	if _, err := f.client.UpdateStatus(t.Context(), node, snapshot.StatusRevision); err != nil {
+		t.Fatalf("mark node not ready: %v", err)
+	}
+	f.reconcileWorkload(t, reconciler)
+	replacement := f.allocationByName(t, "survival-0")
+	if replacement.Spec.NodeName == "node-a" || replacement.Spec.NodeName != "node-b" {
+		t.Fatalf("replacement node = %q (first %q), want node-b", replacement.Spec.NodeName, first.Spec.NodeName)
+	}
+	if replacement.Status.Phase != v1.AllocationPhasePending {
+		t.Fatalf("replacement phase = %q, want Pending", replacement.Status.Phase)
+	}
+}
