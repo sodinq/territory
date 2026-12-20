@@ -162,6 +162,30 @@ World snapshots are archived copies of a replica's world directories:
   bundling was cut from 1.2; restore packages with `trctl extension install`
   and restore the CA before starting a replacement control plane.
 
+## Workload content
+
+`spec.files` and `spec.plugins` stage declarative files before the runtime's
+`Prepare`. Remote entries require a lowercase SHA-256 and are downloaded into
+the node's shared artifact cache under `<agent data-dir>/artifacts/content/`
+keyed by digest; repeated allocations and replicas reuse the cached file
+without another download. Inline `text` entries are bounded (256 KiB per
+entry, 1 MiB total per workload) and written directly. All remote entries in
+a workload are fetched and checksum-verified before any target file is
+replaced, so a failed download or checksum mismatch leaves the previous
+content in place and fails the allocation with `prepare: stage content: ...`
+in status/events.
+
+The agent rechecks path safety while staging: absolute paths, `..`, `\`, `:`,
+NUL, duplicate destinations and file/directory prefix collisions are rejected
+at API validation, and symlinked target directories or files are refused at
+staging. Files are replaced atomically per file; `file { path =
+"server.properties" }` merges with the runtime-generated port/world keys.
+Changing a content entry changes the Workload generation and rolls replicas
+under the configured strategy; runtimes read the new files on process start
+(no live reload). The artifact cache is content-addressed and never evicted
+automatically in 1.3; remove unused digests only while no allocation on that
+node may start with them, or size node data disks for the plugin set you run.
+
 ## Drain and rollout
 
 Cordoning marks a node unschedulable without touching running allocations:

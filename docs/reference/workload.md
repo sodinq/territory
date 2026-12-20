@@ -5,7 +5,8 @@ Workloads are HCL. One file may contain any number of `workload` blocks:
 ```hcl
 workload "<name>" {
   # attributes
-  # blocks: java, server, resources, scheduling, restart, network, extensions
+  # blocks: java, server, resources, scheduling, restart, network, extensions,
+  #         file, plugin
 }
 ```
 
@@ -97,6 +98,48 @@ extensions {
 }
 ```
 
+## `file` and `plugin`
+
+Declarative content staged into the allocation work directory before the runtime's
+`Prepare`. `file` entries target paths relative to the work directory; `plugin`
+entries target `plugins/<path>` (for runtimes that load plugins from `plugins/`).
+Files are cached by SHA-256 in the node's shared artifact cache and copied in
+before the runtime writes generated files, so `file { path = "server.properties" }`
+acts as an overlay merged with the generated server port/world settings.
+
+```hcl
+file {
+  path = "server.properties"
+  text = "motd=Hello\nview-distance=8\n"
+}
+
+file {
+  path = "config/custom.yml"
+  text = "enabled: true\n"
+}
+
+plugin {
+  path   = "LuckPerms.jar"
+  url    = "https://example.invalid/LuckPerms-5.4.0.jar"
+  sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `path` | string | Required. Portable slash-separated relative path; no leading `/`, `..`, `.`, empty segments, backslash, colon or NUL. `plugin.path` is relative to `plugins/`. |
+| `url` | string | HTTP/HTTPS URL to download. Requires `sha256`. Mutually exclusive with `text`. |
+| `text` | string | Inline file contents, at most 256 KiB per entry and 1 MiB total inline content per workload. Mutually exclusive with `url`. |
+| `sha256` | string | 64 lowercase hex characters. Required for `url`; optional verification for `text`. Remote downloads are capped at 128 MiB. |
+
+At most 128 entries are allowed across `file` and `plugin`. Duplicate targets
+and a file/directory prefix collision (for example `config` and `config/a.yml`,
+or `file.path = "plugins/x.jar"` and `plugin.path = "x.jar"`) are rejected.
+Changing content changes the Workload generation and rolls replicas with the
+configured `strategy`; files are replaced on the next process start, not
+hot-reloaded. Path safety is rechecked by the agent when staging, including
+refusing symlinked destinations.
+
 ## `strategy`
 
 Rolling update budgets for allocation changes (spec edits that replace the
@@ -129,6 +172,8 @@ the API server with `422 Invalid`:
 | `server.port` is within 0–65535 | `spec.server.port` |
 | `restart.policy` is `Always`, `OnFailure` or `Never` | `spec.restart.policy` |
 | `strategy` values are 0-10000 and `max_unavailable`/`max_surge` are not both 0 with replicas > 0 | `spec.strategy` |
+| content paths are relative and clean (no `..`, `.`, empty segments, `\`, `:`, NUL) | `path` |
+| each content entry has exactly one of `url` or `text`; remote URLs are HTTP(S) with `sha256`; inline sizes and entry count stay within limits | `spec.files`, `spec.plugins`, `sha256`, `text`, `url` |
 | `cpu`, `memory`, `disk` parse as quantities | the field path |
 | `java.memory <= resources.memory` when both are set | both fields |
 

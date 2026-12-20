@@ -145,3 +145,43 @@ func TestNormalizeRuntime(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkloadContentBlocks(t *testing.T) {
+	workloads, err := DecodeWorkloads("test.hcl", []byte(`
+workload "content" {
+  runtime = "paper"
+  server {
+    version = "1.21.11"
+    eula    = true
+  }
+  file {
+    path = "server.properties"
+    text = "motd=Hello\\n"
+  }
+  file {
+    path = "config/custom.yml"
+    text = "enabled: true\\n"
+  }
+  plugin {
+    path   = "LuckPerms.jar"
+    url    = "https://example.invalid/LuckPerms.jar"
+    sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}`))
+	if err != nil {
+		t.Fatalf("DecodeWorkloads: %v", err)
+	}
+	w := workloads[0]
+	if len(w.Spec.Files) != 2 || w.Spec.Files[0].Path != "server.properties" || w.Spec.Files[1].Path != "config/custom.yml" {
+		t.Errorf("files = %+v", w.Spec.Files)
+	}
+	if len(w.Spec.Plugins) != 1 || w.Spec.Plugins[0].Path != "LuckPerms.jar" || w.Spec.Plugins[0].URL == "" || w.Spec.Plugins[0].SHA256 == "" {
+		t.Errorf("plugins = %+v", w.Spec.Plugins)
+	}
+	if err := w.Validate(); err != nil {
+		t.Fatalf("decoded workload invalid: %v", err)
+	}
+	if workloads, err := LoadWorkloads(filepath.Join("..", "..", "examples", "workload-content.hcl")); err != nil || len(workloads) != 1 {
+		t.Fatalf("load content example: %v (%d)", err, len(workloads))
+	}
+}

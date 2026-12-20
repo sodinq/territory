@@ -173,8 +173,8 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	if launch := inst.launch; launch == nil {
 		if hook := s.opts.BeforePrepare; hook != nil {
 			if err := hook(ctx, inst.allocation.DeepCopy(), s.WorkDir(name)); err != nil {
-				s.markFailed(inst.allocation, fmt.Sprintf("restore world: %v", err))
-				return fmt.Errorf("supervisor: restore %s: %w", name, err)
+				s.markFailed(inst.allocation, fmt.Sprintf("prepare: %v", err))
+				return fmt.Errorf("supervisor: prepare %s: %w", name, err)
 			}
 		}
 		prepared, err := rt.Prepare(ctx, runtime.PrepareRequest{

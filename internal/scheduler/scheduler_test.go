@@ -142,6 +142,8 @@ func TestNewAllocationCopiesWorkloadSpec(t *testing.T) {
 	wl.ObjectMeta.UID = "uid-1"
 	wl.ObjectMeta.Generation = 3
 	wl.Spec.Server = v1.ServerSpec{Version: "1.21.11", Port: 25565, EULA: true}
+	wl.Spec.Files = []v1.ContentFile{{Path: "server.properties", Text: "view-distance=8\n"}}
+	wl.Spec.Plugins = []v1.ContentFile{{Path: "LuckPerms.jar", URL: "https://example.invalid/LuckPerms.jar", SHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}
 	node := readyNode("node-a", 8000, 16, nil)
 	allocation := NewAllocation(wl, Decision{Ordinal: 1, Node: node.Node})
 	if allocation.ObjectMeta.Name != "survival-1" {
@@ -152,6 +154,16 @@ func TestNewAllocationCopiesWorkloadSpec(t *testing.T) {
 	}
 	if allocation.Spec.Server.Version != "1.21.11" {
 		t.Errorf("server version = %q, want 1.21.11", allocation.Spec.Server.Version)
+	}
+	if len(allocation.Spec.Files) != 1 || allocation.Spec.Files[0].Path != "server.properties" {
+		t.Errorf("files = %+v", allocation.Spec.Files)
+	}
+	if len(allocation.Spec.Plugins) != 1 || allocation.Spec.Plugins[0].Path != "LuckPerms.jar" {
+		t.Errorf("plugins = %+v", allocation.Spec.Plugins)
+	}
+	allocation.Spec.Files[0].Path = "changed"
+	if wl.Spec.Files[0].Path != "server.properties" {
+		t.Error("allocation files alias workload files")
 	}
 	if allocation.Spec.WorkloadGeneration != 3 {
 		t.Errorf("workloadGeneration = %d, want 3", allocation.Spec.WorkloadGeneration)

@@ -122,7 +122,7 @@ func mustKeyPair(t *testing.T, certificate *pki.Certificate) tls.Certificate {
 func registerRequest(nodeName string) *agentv1.RegisterRequest {
 	return &agentv1.RegisterRequest{
 		NodeName:     nodeName,
-		AgentVersion: "v1.1.0",
+		AgentVersion: "v1.2.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Region:       "cn",
@@ -367,7 +367,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	}
 	request := &agentv1.RegisterRequest{
 		NodeName:     "node-01",
-		AgentVersion: "v1.1.0",
+		AgentVersion: "v1.2.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Runtimes:     []string{"minecraft.paper"},
@@ -381,7 +381,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 		t.Fatalf("get node: %v", err)
 	}
 	current := snapshot.Object.(*v1.Node)
-	if current.Status.Agent.Version != "v1.1.0" || len(current.Status.Agent.Runtimes) != 1 {
+	if current.Status.Agent.Version != "v1.2.0" || len(current.Status.Agent.Runtimes) != 1 {
 		t.Errorf("agent status lost: %+v", current.Status.Agent)
 	}
 	if current.Status.Phase != v1.NodePhaseReady {

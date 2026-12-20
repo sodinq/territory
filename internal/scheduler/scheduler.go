@@ -4,6 +4,7 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -233,6 +234,8 @@ func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 		Network:            workload.Spec.Network,
 		Restart:            workload.Spec.Restart,
 		Extensions:         workload.Spec.Extensions,
+		Files:              slices.Clone(workload.Spec.Files),
+		Plugins:            slices.Clone(workload.Spec.Plugins),
 	}
 	if annotations := workload.GetObjectMeta().Annotations; annotations != nil {
 		if name := annotations[v1.AnnotationRestoreSnapshot]; name != "" && annotations[v1.AnnotationRestoreOrdinal] == strconv.Itoa(int(decision.Ordinal)) {

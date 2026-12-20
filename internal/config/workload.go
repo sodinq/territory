@@ -78,6 +78,15 @@ type workloadBlock struct {
 	Restart              *restartBlock     `hcl:"restart,block"`
 	Network              *networkBlock     `hcl:"network,block"`
 	Extensions           *extensionsBlock  `hcl:"extensions,block"`
+	Files                []contentBlock    `hcl:"file,block"`
+	Plugins              []contentBlock    `hcl:"plugin,block"`
+}
+
+type contentBlock struct {
+	Path   string `hcl:"path"`
+	URL    string `hcl:"url,optional"`
+	Text   string `hcl:"text,optional"`
+	SHA256 string `hcl:"sha256,optional"`
 }
 
 type javaBlock struct {
@@ -194,7 +203,20 @@ func (b *workloadBlock) toObject() (*v1.Workload, error) {
 		return nil, err
 	}
 	spec.Extensions = extensions
+	spec.Files = contentFiles(b.Files)
+	spec.Plugins = contentFiles(b.Plugins)
 	return workload, nil
+}
+
+func contentFiles(blocks []contentBlock) []v1.ContentFile {
+	if len(blocks) == 0 {
+		return nil
+	}
+	out := make([]v1.ContentFile, 0, len(blocks))
+	for _, block := range blocks {
+		out = append(out, v1.ContentFile{Path: block.Path, URL: block.URL, Text: block.Text, SHA256: block.SHA256})
+	}
+	return out
 }
 
 func decodeExtensions(workloadName string, block *extensionsBlock) (map[string]v1.ExtensionRequirement, error) {

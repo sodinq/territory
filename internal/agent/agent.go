@@ -15,6 +15,7 @@ import (
 
 	"github.com/sodinq/territory/api/v1"
 	agentv1 "github.com/sodinq/territory/gen/go/territory/agent/v1"
+	agentcontent "github.com/sodinq/territory/internal/agent/content"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
 	"github.com/sodinq/territory/internal/version"
@@ -84,6 +85,7 @@ type Agent struct {
 	session          agentv1.AgentServiceClient
 	worldMu          sync.Mutex
 	worldReports     map[string]allocationWorldReport
+	content          *agentcontent.Stager
 }
 
 type allocationWorldReport struct {
@@ -144,7 +146,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 			Logger:    log,
 			LogWriter: func(allocationName string) io.Writer { return logSink{chunks: logs, allocation: allocationName} },
 			BeforePrepare: func(ctx context.Context, allocation *v1.Allocation, workDir string) error {
-				return agent.restoreBeforePrepare(ctx, allocation, workDir)
+				return agent.prepareBeforeStart(ctx, allocation, workDir)
 			},
 			AfterStop: func(ctx context.Context, allocation *v1.Allocation, workDir string) error {
 				return agent.snapshotAfterStop(ctx, allocation, workDir)
@@ -171,6 +173,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		started:          now(),
 		extensionReports: make(chan extensionReport, 128),
 		extensionState:   map[string]extensionReport{},
+		content:          agentcontent.New(),
 	}
 	return agent, nil
 }

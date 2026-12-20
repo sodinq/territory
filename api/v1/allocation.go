@@ -25,6 +25,8 @@ type AllocationSpec struct {
 	Network            NetworkSpec                     `json:"network,omitempty"`
 	Restart            RestartPolicy                   `json:"restart,omitempty"`
 	Extensions         map[string]ExtensionRequirement `json:"extensions,omitempty"`
+	Files              []ContentFile                   `json:"files,omitempty"`
+	Plugins            []ContentFile                   `json:"plugins,omitempty"`
 	Stop               bool                            `json:"stop,omitzero"`
 }
 

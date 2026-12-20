@@ -571,6 +571,8 @@ func allocationMatchesWorkload(allocation *v1.Allocation, workload *v1.Workload)
 		Network:        workload.Spec.Network,
 		Restart:        workload.Spec.Restart,
 		Extensions:     workload.Spec.Extensions,
+		Files:          workload.Spec.Files,
+		Plugins:        workload.Spec.Plugins,
 	}
 	actual := allocation.Spec
 	actual.WorkloadName = ""

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased - 1.3.0
+
+**Added**
+
+- Workload v1 declarative content: `spec.files` and `spec.plugins`
+  (`path`, `url` or `text`, `sha256`), HCL `file`/`plugin` blocks. Remote URLs
+  require a lowercase SHA-256; inline text is capped at 256 KiB per entry and
+  1 MiB per workload; at most 128 entries. Validation rejects absolute paths,
+  `..`/`.`/empty segments, backslashes, colons, NUL, duplicate destinations,
+  and file/directory prefix collisions. Scheduler copies the entries onto
+  Allocations; golden fixtures and `Workload.Validate` cover the new fields.
+- Agent content delivery: shared artifact cache at
+  `<agent data-dir>/artifacts/content/<sha256>` with digest verification,
+  temp+rename writes, dedupe/reuse across replicas and allocations, and
+  concurrent-fetch locking. All remote entries are prefetched before staging;
+  staging runs after world restore and before runtime `Prepare`, writes atomically
+  per file, refuses symlinked target paths/files, and never replaces an
+  allocation's content with a failed checksum/size download.
+- Content changes are part of allocation template comparison and roll out via
+  the existing strategy; config overlays (`server.properties`) merge with
+  runtime-generated settings; tests cover cache reuse, path/symlink escapes,
+  rollback on failed download and end-to-end staging before runtime.
+- Compatibility window rolls to 1.3: accepts agents `1.2.x` and `1.3.x`,
+  refuses 1.1.x with upgrade guidance.
+
 ## v1.2.0 - 2026-12-20
 
 The recovery release: server worlds survive node loss through control-plane

@@ -76,7 +76,24 @@
       "maxSurge": 2,
       "minReadySeconds": 30
     },
-    "shutdownGraceSeconds": 30
+    "shutdownGraceSeconds": 30,
+    "files": [
+      {
+        "path": "server.properties",
+        "text": "view-distance=8\n"
+      },
+      {
+        "path": "config/custom.yml",
+        "text": "enabled: true\n"
+      }
+    ],
+    "plugins": [
+      {
+        "path": "LuckPerms.jar",
+        "url": "https://example.invalid/LuckPerms-5.4.0.jar",
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      }
+    ]
   },
   "status": {
     "phase": "Running",

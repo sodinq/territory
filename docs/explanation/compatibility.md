@@ -13,8 +13,10 @@ A control plane at `vX.Y` accepts agents at `vX.Y.*` and the previous release
 | Control plane | Accepted agents | Refused example |
 | --- | --- | --- |
 | `v1.1.x` | `v1.0.x` (the previous release) and `v1.1.x` | `v0.3.9` (upgrade the node agent); `v1.2.0` (upgrade the control plane) |
+| `v1.2.x` | `v1.1.x` (the previous release) and `v1.2.x` | `v1.0.9` (upgrade the node agent); `v1.3.0` (upgrade the control plane) |
 | `v1.0.x` | `v0.3.x` (the previous release) and `v1.0.x` | `v0.2.0` (upgrade the node agent); `v1.1.0` (upgrade the control plane) |
 | `v0.3.x` | `v0.2.x` and `v0.3.x` | `v1.0.0` (upgrade the control plane or run an agent in the window) |
+| `v1.3.x` | `v1.2.x` (the previous release) and `v1.3.x` | `v1.1.9` (upgrade the node agent); `v1.4.0` (upgrade the control plane) |
 
 A refused registration returns gRPC `FailedPrecondition` and the message names
 the control plane version, the agent version, the accepted window and which

@@ -52,6 +52,19 @@ func (f *fixture) updateWorkloadMOTD(t *testing.T, motd string) {
 	}
 }
 
+func (f *fixture) updateWorkloadContent(t *testing.T, files []v1.ContentFile) {
+	t.Helper()
+	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatalf("get workload: %v", err)
+	}
+	workload := snapshot.Object.(*v1.Workload)
+	workload.Spec.Files = files
+	if _, err := f.client.Update(t.Context(), workload, snapshot.Revision); err != nil {
+		t.Fatalf("update workload content: %v", err)
+	}
+}
+
 func (f *fixture) setWorkloadStrategy(t *testing.T, strategy *v1.RolloutStrategy) {
 	t.Helper()
 	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
@@ -348,5 +361,40 @@ func TestRestoreAnnotationsFlowFromWorkloadToAllocation(t *testing.T) {
 	f.reconcileWorkload(t, reconciler)
 	if got := f.allocationByName(t, "survival-0").Annotations[v1.AnnotationRestoreSnapshot]; got != "" {
 		t.Fatalf("running allocation restore annotation not cleared: %q", got)
+	}
+}
+
+func TestContentChangeRollsReplica(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 8000, nil)
+	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
+	reconciler := f.workloadReconciler()
+	f.reconcileWorkload(t, reconciler)
+	f.markRunningReady(t, "survival-0")
+	f.reconcileWorkload(t, reconciler)
+	first := f.allocationByName(t, "survival-0")
+	f.updateWorkloadContent(t, []v1.ContentFile{{Path: "server.properties", Text: "motd=content\\n"}})
+
+	f.reconcileWorkload(t, reconciler)
+	if !f.allocationByName(t, "survival-0").Spec.Stop {
+		t.Fatalf("old allocation not stopped after content change")
+	}
+	f.setAllocationPhase(t, "survival-0", v1.AllocationPhaseSucceeded)
+	f.reconcileWorkload(t, reconciler)
+	replacement := f.allocationByName(t, "survival-0")
+	if replacement.ObjectMeta.UID == first.ObjectMeta.UID {
+		t.Fatalf("allocation was not replaced after content change")
+	}
+	if replacement.Spec.WorkloadGeneration != 2 {
+		t.Fatalf("replacement generation = %d, want 2", replacement.Spec.WorkloadGeneration)
+	}
+	if len(replacement.Spec.Files) != 1 || replacement.Spec.Files[0].Text != "motd=content\\n" {
+		t.Fatalf("replacement files = %+v", replacement.Spec.Files)
+	}
+	f.markRunningReady(t, "survival-0")
+	f.reconcileWorkload(t, reconciler)
+	status := f.workloadStatus(t)
+	if status.Phase != v1.WorkloadPhaseRunning || status.ReadyReplicas != 1 {
+		t.Fatalf("workload status = %+v", status)
 	}
 }

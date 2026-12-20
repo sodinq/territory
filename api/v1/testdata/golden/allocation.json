@@ -58,7 +58,20 @@
       "minecraft.paper": {
         "version": "0.1.0"
       }
-    }
+    },
+    "files": [
+      {
+        "path": "server.properties",
+        "text": "view-distance=8\n"
+      }
+    ],
+    "plugins": [
+      {
+        "path": "LuckPerms.jar",
+        "url": "https://example.invalid/LuckPerms-5.4.0.jar",
+        "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      }
+    ]
   },
   "status": {
     "phase": "Running",

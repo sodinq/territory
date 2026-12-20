@@ -89,6 +89,7 @@ One replica bound to one node, named `<workload>-<ordinal>`. Cluster-scoped.
 | `workloadGeneration` | int64 | Workload generation it was cut from. |
 | `runtime`, `runtimeVersion` | string | Copied from the workload. |
 | `java`, `server`, `resources`, `network`, `extensions` | object | Copied from the workload so the agent needs no extra read. |
+| `files`, `plugins` | list | Copied declarative content entries from the workload (target path, URL or inline text, optional/required SHA-256); `plugins` paths are relative to `plugins/`. |
 | `stop` | bool | Requests a graceful shutdown without deleting the object. |
 
 `status`:

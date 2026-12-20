@@ -25,6 +25,15 @@ type WorkloadSpec struct {
 	Extensions           map[string]ExtensionRequirement `json:"extensions,omitempty"`
 	Strategy             *RolloutStrategy                `json:"strategy,omitempty"`
 	ShutdownGraceSeconds int32                           `json:"shutdownGraceSeconds,omitzero"`
+	Files                []ContentFile                   `json:"files,omitempty"`
+	Plugins              []ContentFile                   `json:"plugins,omitempty"`
+}
+
+type ContentFile struct {
+	Path   string `json:"path"`
+	URL    string `json:"url,omitempty"`
+	Text   string `json:"text,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type RolloutStrategy struct {

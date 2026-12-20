@@ -89,6 +89,13 @@ func goldenObjects() map[string]Object {
 				},
 				Strategy:             &RolloutStrategy{MaxUnavailable: &maxUnavailable, MaxSurge: &maxSurge, MinReadySeconds: 30},
 				ShutdownGraceSeconds: 30,
+				Files: []ContentFile{
+					{Path: "server.properties", Text: "view-distance=8\n"},
+					{Path: "config/custom.yml", Text: "enabled: true\n"},
+				},
+				Plugins: []ContentFile{
+					{Path: "LuckPerms.jar", URL: "https://example.invalid/LuckPerms-5.4.0.jar", SHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+				},
 			},
 			Status: WorkloadStatus{
 				Phase:              WorkloadPhaseRunning,
@@ -119,7 +126,13 @@ func goldenObjects() map[string]Object {
 				Network:            NetworkSpec{Port: 25565, Protocol: "TCP"},
 				Restart:            RestartPolicy{Policy: RestartAlways, BackoffSeconds: 5},
 				Extensions:         map[string]ExtensionRequirement{"minecraft.paper": {Version: "0.1.0"}},
-				Stop:               false,
+				Files: []ContentFile{
+					{Path: "server.properties", Text: "view-distance=8\n"},
+				},
+				Plugins: []ContentFile{
+					{Path: "LuckPerms.jar", URL: "https://example.invalid/LuckPerms-5.4.0.jar", SHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
+				},
+				Stop: false,
 			},
 			Status: AllocationStatus{
 				Phase:              AllocationPhaseRunning,

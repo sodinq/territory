@@ -3,6 +3,7 @@ package v1
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -104,6 +105,118 @@ func (w *Workload) Validate() error {
 	if w.Spec.Replicas > 0 && maxUnavailable == 0 && maxSurge == 0 {
 		return fmt.Errorf("spec.strategy: maxUnavailable and maxSurge cannot both be 0 when replicas > 0")
 	}
+	return ValidateContent(w.Spec.Files, w.Spec.Plugins)
+}
+
+const (
+	MaxContentEntries     = 128
+	MaxInlineContentBytes = 256 << 10
+	MaxInlineTotalBytes   = 1 << 20
+	MaxRemoteContentBytes = 128 << 20
+	MaxContentPathLength  = 512
+	MaxContentURLLength   = 2048
+)
+
+// ValidateContent checks both content lists and rejects unsafe or conflicting destinations.
+func ValidateContent(files, plugins []ContentFile) error {
+	if len(files)+len(plugins) > MaxContentEntries {
+		return fmt.Errorf("spec.files and spec.plugins allow at most %d entries combined", MaxContentEntries)
+	}
+	type destination struct {
+		label string
+		path  string
+	}
+	seen := make([]destination, 0, len(files)+len(plugins))
+	inlineTotal := 0
+	check := func(prefix string, entries []ContentFile, plugin bool) error {
+		for i, entry := range entries {
+			label := fmt.Sprintf("%s[%d]", prefix, i)
+			if err := validateContentEntry(entry); err != nil {
+				return fmt.Errorf("%s: %w", label, err)
+			}
+			if entry.Text != "" {
+				inlineTotal += len(entry.Text)
+				if inlineTotal > MaxInlineTotalBytes {
+					return fmt.Errorf("%s: inline content exceeds %d bytes total", label, MaxInlineTotalBytes)
+				}
+			}
+			target := entry.Path
+			if plugin {
+				target = "plugins/" + target
+			}
+			for _, previous := range seen {
+				if previous.path == target {
+					return fmt.Errorf("%s.path %q duplicates %s.path", label, entry.Path, previous.label)
+				}
+				if strings.HasPrefix(target, previous.path+"/") || strings.HasPrefix(previous.path, target+"/") {
+					return fmt.Errorf("%s.path %q collides with file or directory %s.path %q", label, entry.Path, previous.label, previous.path)
+				}
+			}
+			seen = append(seen, destination{label: label, path: target})
+		}
+		return nil
+	}
+	if err := check("spec.files", files, false); err != nil {
+		return err
+	}
+	return check("spec.plugins", plugins, true)
+}
+
+func validateContentEntry(entry ContentFile) error {
+	if err := validateContentPath(entry.Path); err != nil {
+		return fmt.Errorf("path %q: %w", entry.Path, err)
+	}
+	if len(entry.Path) > MaxContentPathLength {
+		return fmt.Errorf("path is longer than %d characters", MaxContentPathLength)
+	}
+	hasURL := entry.URL != ""
+	hasText := entry.Text != ""
+	switch {
+	case hasURL && hasText:
+		return fmt.Errorf("specify either url or text, not both")
+	case !hasURL && !hasText:
+		return fmt.Errorf("url or text is required")
+	}
+	if hasText {
+		if len(entry.Text) > MaxInlineContentBytes {
+			return fmt.Errorf("text is larger than %d bytes", MaxInlineContentBytes)
+		}
+	} else {
+		if len(entry.URL) > MaxContentURLLength {
+			return fmt.Errorf("url is longer than %d characters", MaxContentURLLength)
+		}
+		parsed, err := url.Parse(entry.URL)
+		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
+			return fmt.Errorf("url %q must be an absolute http or https URL without credentials", entry.URL)
+		}
+		if entry.SHA256 == "" {
+			return fmt.Errorf("sha256 is required for url entries")
+		}
+	}
+	if entry.SHA256 != "" && !hexDigest.MatchString(entry.SHA256) {
+		return fmt.Errorf("sha256 must be 64 lowercase hexadecimal characters")
+	}
+	return nil
+}
+
+func validateContentPath(name string) error {
+	if name == "" {
+		return fmt.Errorf("must not be empty")
+	}
+	if strings.ContainsAny(name, "\\:\x00") {
+		return fmt.Errorf("must be a slash-separated relative path without backslashes, colons or NUL")
+	}
+	if strings.HasPrefix(name, "/") {
+		return fmt.Errorf("must be relative")
+	}
+	for segment := range strings.SplitSeq(name, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return fmt.Errorf("must not contain empty, . or .. path segments")
+		}
+	}
+	if path.Clean(name) != name {
+		return fmt.Errorf("must be a clean relative path")
+	}
 	return nil
 }
 
@@ -171,7 +284,7 @@ func (a *Allocation) Validate() error {
 	if a.Spec.Ordinal < 0 {
 		return fmt.Errorf("spec.ordinal must be >= 0")
 	}
-	return nil
+	return ValidateContent(a.Spec.Files, a.Spec.Plugins)
 }
 
 var roleVerbs = []string{"get", "list", "watch", "create", "update", "delete", "*"}

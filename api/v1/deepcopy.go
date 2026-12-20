@@ -205,6 +205,8 @@ func (in *WorkloadSpec) DeepCopy() *WorkloadSpec {
 			out.Extensions[name] = *req.DeepCopy()
 		}
 	}
+	out.Files = slices.Clone(in.Files)
+	out.Plugins = slices.Clone(in.Plugins)
 	return &out
 }
 
@@ -296,6 +298,8 @@ func (in *AllocationSpec) DeepCopy() *AllocationSpec {
 			out.Extensions[name] = *req.DeepCopy()
 		}
 	}
+	out.Files = slices.Clone(in.Files)
+	out.Plugins = slices.Clone(in.Plugins)
 	return &out
 }
 
