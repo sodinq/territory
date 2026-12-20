@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -64,6 +65,7 @@ type instance struct {
 	lastError     string
 	nextRestartAt time.Time
 	stopRequested bool
+	stdin         io.WriteCloser
 	logFile       *os.File
 	done          chan struct{}
 	stopSignalled bool
@@ -195,6 +197,11 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	cmd := exec.Command(inst.launch.Command[0], inst.launch.Command[1:]...) //nolint:gosec // the command comes from the runtime, not from user input
 	cmd.Dir = inst.launch.Dir
 	cmd.Env = inst.launch.Env
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		_ = logFile.Close()
+		return fmt.Errorf("supervisor: stdin pipe %s: %w", name, err)
+	}
 	writers := []io.Writer{logFile}
 	if s.opts.LogWriter != nil {
 		if extra := s.opts.LogWriter(name); extra != nil {
@@ -221,6 +228,7 @@ func (s *Supervisor) start(ctx context.Context, inst *instance) error {
 	inst.stopRequested = false
 	inst.stopSignalled = false
 	inst.logFile = logFile
+	inst.stdin = stdin
 	inst.ready = inst.launch.ReadyAddress == ""
 	s.mu.Unlock()
 	go s.wait(inst, cmd, done)
@@ -363,6 +371,7 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 	inst.stopRequested = true
 	inst.state = StateStopping
 	cmd := inst.cmd
+	stdin := inst.stdin
 	done := inst.done
 	signalled := inst.stopSignalled
 	inst.stopSignalled = true
@@ -380,7 +389,12 @@ func (s *Supervisor) Stop(ctx context.Context, allocation *v1.Allocation) error 
 				Graceful:   true,
 			})
 		}
-		terminateProcess(cmd)
+		if strings.HasPrefix(inst.allocation.Spec.Runtime, "minecraft.") && stdin != nil {
+			_, _ = io.WriteString(stdin, "stop\n")
+			_ = stdin.Close()
+		} else {
+			terminateProcess(cmd)
+		}
 	}
 	select {
 	case <-done:

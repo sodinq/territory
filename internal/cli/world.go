@@ -23,6 +23,8 @@ func newWorldCommand(opts *Options) *cobra.Command {
 	}
 	cmd.AddCommand(newWorldExportCommand(opts))
 	cmd.AddCommand(newWorldImportCommand(opts))
+	cmd.AddCommand(newWorldSnapshotCommand(opts))
+	cmd.AddCommand(newWorldRestoreCommand(opts))
 	cmd.AddCommand(&cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},

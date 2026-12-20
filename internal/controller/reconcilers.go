@@ -48,7 +48,14 @@ func (w *WorkloadReconciler) Watches() []Watch {
 				if !ok {
 					return nil
 				}
-				return []Request{{Kind: v1.KindWorkload, Name: allocation.Spec.WorkloadName}}
+				name := allocation.Spec.WorkloadName
+				if name == "" {
+					name = allocation.ObjectMeta.Labels["io.github.sodinq.territory/workload"]
+				}
+				if name == "" {
+					return nil
+				}
+				return []Request{{Kind: v1.KindWorkload, Name: name}}
 			},
 		},
 	}

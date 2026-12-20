@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -37,15 +38,30 @@ func TestHelperProcess(t *testing.T) {
 		for {
 			time.Sleep(time.Second)
 		}
+	case "stdin-stop":
+		scanner := bufio.NewScanner(os.Stdin)
+		for scanner.Scan() {
+			if strings.TrimSpace(scanner.Text()) == "stop" {
+				time.Sleep(150 * time.Millisecond)
+				os.Exit(0)
+			}
+		}
+		os.Exit(2)
 	}
 	os.Exit(0)
 }
 
 type fakeRuntime struct {
-	spec *runtime.LaunchSpec
+	spec        *runtime.LaunchSpec
+	runtimeName string
 }
 
-func (f *fakeRuntime) Name() string    { return "test.runtime" }
+func (f *fakeRuntime) Name() string {
+	if f.runtimeName != "" {
+		return f.runtimeName
+	}
+	return "test.runtime"
+}
 func (f *fakeRuntime) Version() string { return "test" }
 func (f *fakeRuntime) Prepare(_ context.Context, _ runtime.PrepareRequest) (*runtime.LaunchSpec, error) {
 	if f.spec == nil {
@@ -70,8 +86,13 @@ func helperSpec(mode string) *runtime.LaunchSpec {
 
 func newSupervisor(t *testing.T, spec *runtime.LaunchSpec) *Supervisor {
 	t.Helper()
+	return newSupervisorWithRuntime(t, spec, "test.runtime")
+}
+
+func newSupervisorWithRuntime(t *testing.T, spec *runtime.LaunchSpec, name string) *Supervisor {
+	t.Helper()
 	registry := runtime.NewRegistry()
-	if err := registry.Register(&fakeRuntime{spec: spec}); err != nil {
+	if err := registry.Register(&fakeRuntime{spec: spec, runtimeName: name}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 	supervisor, err := New(Options{
@@ -382,5 +403,32 @@ func TestBeforePrepareAndAfterStopHooks(t *testing.T) {
 	}
 	if status, ok := failing.Status("survival-1"); !ok || status.State != StateFailed || !strings.Contains(status.Message, "restore failed") {
 		t.Fatalf("failed status = %+v (ok=%v)", status, ok)
+	}
+}
+
+func TestMinecraftRuntimeStopsGracefullyViaStdinOnEveryPlatform(t *testing.T) {
+	supervisor := newSupervisorWithRuntime(t, helperSpec("stdin-stop"), "minecraft.test")
+	allocation := testAllocation("survival-0", v1.RestartNever)
+	allocation.Spec.Runtime = "minecraft.test"
+	if err := supervisor.Ensure(t.Context(), allocation); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	started := time.Now()
+	if err := supervisor.Stop(t.Context(), allocation); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	elapsed := time.Since(started)
+	if elapsed < 150*time.Millisecond {
+		t.Fatalf("Stop returned after %s, did not wait for the JVM to exit", elapsed)
+	}
+	if elapsed >= 450*time.Millisecond {
+		t.Fatalf("Stop took %s, expected graceful stdin shutdown before the kill timeout", elapsed)
+	}
+	status, ok := supervisor.Status("survival-0")
+	if !ok || status.State != StateStopped {
+		t.Fatalf("status after stop = %+v, want Stopped", status)
+	}
+	if status.ExitCode != 0 {
+		t.Fatalf("exit code after graceful stop = %d, want 0", status.ExitCode)
 	}
 }
