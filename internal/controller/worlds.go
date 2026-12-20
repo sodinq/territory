@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"time"
 
 	"go.uber.org/zap"
 
@@ -102,5 +101,3 @@ func newerWorldSnapshot(candidate, current *v1.WorldSnapshot) bool {
 	}
 	return candidate.ObjectMeta.Name > current.ObjectMeta.Name
 }
-
-var _ = time.Unix
