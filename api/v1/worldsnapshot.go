@@ -1,5 +1,10 @@
 package v1
 
+const (
+	AnnotationRestoreSnapshot = "io.github.sodinq.territory/restore-snapshot"
+	AnnotationRestoreOrdinal  = "io.github.sodinq.territory/restore-ordinal"
+)
+
 // WorldSnapshot archives one allocation's world; bytes live in the control-plane store.
 type WorldSnapshot struct {
 	TypeMeta   `json:",inline"`

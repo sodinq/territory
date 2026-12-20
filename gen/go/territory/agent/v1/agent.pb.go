@@ -1527,6 +1527,7 @@ type FindWorldSnapshotRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkloadName  string                 `protobuf:"bytes,1,opt,name=workload_name,json=workloadName,proto3" json:"workload_name,omitempty"`
 	Ordinal       int32                  `protobuf:"varint,2,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	Name          string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1573,6 +1574,13 @@ func (x *FindWorldSnapshotRequest) GetOrdinal() int32 {
 		return x.Ordinal
 	}
 	return 0
+}
+
+func (x *FindWorldSnapshotRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
 }
 
 type FindWorldSnapshotResponse struct {
@@ -1783,10 +1791,11 @@ const file_territory_agent_v1_agent_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06direct\x18\x02 \x01(\bR\x06direct\"-\n" +
 	"\x15GetWorldSnapshotChunk\x12\x14\n" +
-	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"Y\n" +
+	"\x05chunk\x18\x01 \x01(\fR\x05chunk\"m\n" +
 	"\x18FindWorldSnapshotRequest\x12#\n" +
 	"\rworkload_name\x18\x01 \x01(\tR\fworkloadName\x12\x18\n" +
-	"\aordinal\x18\x02 \x01(\x05R\aordinal\"\x94\x01\n" +
+	"\aordinal\x18\x02 \x01(\x05R\aordinal\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"\x94\x01\n" +
 	"\x19FindWorldSnapshotResponse\x12\x14\n" +
 	"\x05found\x18\x01 \x01(\bR\x05found\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

@@ -175,6 +175,7 @@ message GetWorldSnapshotChunk {
 message FindWorldSnapshotRequest {
   string workload_name = 1;
   int32 ordinal = 2;
+  string name = 3;
 }
 
 message FindWorldSnapshotResponse {

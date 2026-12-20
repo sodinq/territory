@@ -117,6 +117,16 @@ World snapshots are archived copies of a replica's world directories:
   gone node `Failed` with reason `NodeLost`; the workload controller deletes
   that allocation and schedules a replacement on a ready node (other transient
   Failed states during supervisor restart backoff are kept).
+- **On-demand snapshot:** `trctl world snapshot <workload> [--ordinal N]` sets
+  `spec.stop` on the allocation, waits for the agent's stop snapshot, and the
+  controller recreates the replica. The request is a brief graceful restart.
+- **Explicit restore:** `trctl world restore <snapshot>` annotates the workload
+  (`io.github.sodinq.territory/restore-snapshot`/`restore-ordinal`); the controller
+  stops the matching replica, creates its replacement with those annotations, and
+  clears them once the new allocation is Running. The agent removes that replica's
+  existing world dirs and restores the selected snapshot before `Prepare`. The
+  restore also takes a stop snapshot of the current world first, so an accidental
+  restore can itself be rolled back.
 - **Restores:** a replacement allocation for the same workload and ordinal
   looks up the newest `WorldSnapshot` before the runtime prepares its work
   directory. It verifies SHA-256/size, rejects unsafe archive paths

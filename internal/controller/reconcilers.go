@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -184,6 +185,72 @@ func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload,
 		}
 		pending = true
 	}
+	for _, allocation := range sorted() {
+		if allocation.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot] == "" || allocation.Status.Phase != v1.AllocationPhaseRunning {
+			continue
+		}
+		delete(allocation.ObjectMeta.Annotations, v1.AnnotationRestoreSnapshot)
+		delete(allocation.ObjectMeta.Annotations, v1.AnnotationRestoreOrdinal)
+		updated, updateErr := w.Resources.Update(ctx, allocation, allocation.ObjectMeta.ResourceVersion)
+		if updateErr != nil && !errors.Is(updateErr, storage.ErrNotFound) {
+			return nil, nil, nil, 0, false, updateErr
+		}
+		if updated != nil {
+			if object, ok := updated.Object.(*v1.Allocation); ok {
+				allocation.ObjectMeta.ResourceVersion = object.ObjectMeta.ResourceVersion
+			}
+		}
+	}
+	restoreName := workload.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot]
+	var restoreOrdinal int32 = -1
+	if restoreName != "" {
+		parsed, parseErr := strconv.ParseInt(workload.ObjectMeta.Annotations[v1.AnnotationRestoreOrdinal], 10, 32)
+		if parseErr != nil || parsed < 0 || parsed >= int64(replicas) {
+			return nil, nil, nil, 0, false, fmt.Errorf("workload restore annotation has invalid ordinal")
+		}
+		restoreOrdinal = int32(parsed)
+	}
+	clearRestore := func() error {
+		if restoreName == "" {
+			return nil
+		}
+		delete(workload.ObjectMeta.Annotations, v1.AnnotationRestoreSnapshot)
+		delete(workload.ObjectMeta.Annotations, v1.AnnotationRestoreOrdinal)
+		updated, updateErr := w.Resources.Update(ctx, workload, workload.ObjectMeta.ResourceVersion)
+		if updateErr != nil && !errors.Is(updateErr, storage.ErrNotFound) {
+			return updateErr
+		}
+		if updated != nil {
+			if object, ok := updated.Object.(*v1.Workload); ok {
+				workload.ObjectMeta.ResourceVersion = object.ObjectMeta.ResourceVersion
+			}
+		}
+		restoreName = ""
+		return nil
+	}
+	if restoreName != "" {
+		if existing, ok := byName[fmt.Sprintf("%s-%d", workload.ObjectMeta.Name, restoreOrdinal)]; ok && existing.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot] == restoreName {
+			if err := clearRestore(); err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+		} else if existing != nil && !existing.Spec.Stop {
+			if err := stop(existing); err != nil {
+				return nil, nil, nil, 0, false, err
+			}
+			pending = true
+		} else if existing != nil && !existing.Status.Phase.Terminal() {
+			pending = true
+		}
+	}
+	for _, allocation := range sorted() {
+		if allocation.Spec.Ordinal >= replicas || !allocationMatchesWorkload(allocation, workload) || !allocation.Spec.Stop || !allocation.Status.Phase.Terminal() {
+			continue
+		}
+		if err := remove(allocation); err != nil {
+			return nil, nil, nil, 0, false, err
+		}
+		pending = true
+	}
 	hasOldInRange := func() bool {
 		for _, allocation := range byName {
 			if allocation.Spec.Ordinal < replicas && !allocationMatchesWorkload(allocation, workload) {
@@ -262,16 +329,29 @@ func (w *WorkloadReconciler) rollout(ctx context.Context, workload *v1.Workload,
 			return nil, nil, nil, 0, false, bindErr
 		} else if err := addCreated(bound); err != nil {
 			return nil, nil, nil, 0, false, err
-		} else if hadAllocations && w.Events != nil {
+		} else {
+			restored := false
 			for _, allocation := range bound {
-				if allocation.Spec.Ordinal >= replicas {
-					continue
+				if allocation.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot] != "" {
+					restored = true
 				}
-				if hasSnapshotFor(ctx, w.Resources, workload.ObjectMeta.Name, allocation.Spec.Ordinal) {
-					continue
+			}
+			if restored {
+				if err := clearRestore(); err != nil {
+					return nil, nil, nil, 0, false, err
 				}
-				w.Events.Warning(ctx, "workload-controller", workload, "FreshWorld",
-					fmt.Sprintf("%s started with a fresh world: no world snapshot exists for ordinal %d", allocation.ObjectMeta.Name, allocation.Spec.Ordinal))
+			}
+			if hadAllocations && w.Events != nil {
+				for _, allocation := range bound {
+					if allocation.Spec.Ordinal >= replicas {
+						continue
+					}
+					if hasSnapshotFor(ctx, w.Resources, workload.ObjectMeta.Name, allocation.Spec.Ordinal) {
+						continue
+					}
+					w.Events.Warning(ctx, "workload-controller", workload, "FreshWorld",
+						fmt.Sprintf("%s started with a fresh world: no world snapshot exists for ordinal %d", allocation.ObjectMeta.Name, allocation.Spec.Ordinal))
+				}
 			}
 		}
 	}

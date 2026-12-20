@@ -4,6 +4,7 @@ package scheduler
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/sodinq/territory/api/v1"
@@ -232,6 +233,14 @@ func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 		Network:            workload.Spec.Network,
 		Restart:            workload.Spec.Restart,
 		Extensions:         workload.Spec.Extensions,
+	}
+	if annotations := workload.GetObjectMeta().Annotations; annotations != nil {
+		if name := annotations[v1.AnnotationRestoreSnapshot]; name != "" && annotations[v1.AnnotationRestoreOrdinal] == strconv.Itoa(int(decision.Ordinal)) {
+			allocation.ObjectMeta.Annotations = map[string]string{
+				v1.AnnotationRestoreSnapshot: name,
+				v1.AnnotationRestoreOrdinal:  annotations[v1.AnnotationRestoreOrdinal],
+			}
+		}
 	}
 	allocation.Status.Phase = v1.AllocationPhasePending
 	return allocation

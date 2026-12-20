@@ -90,6 +90,8 @@ allocated total, in cores and GiB. A missing value prints `-`.
 trctl world list
 trctl world export <snapshot> --file <path>
 trctl world import --file <path> --workload <name> [--ordinal <n>] [--format tar] [--reason import]
+trctl world snapshot <workload> [--ordinal <n>] [--timeout 10m]
+trctl world restore <snapshot> [--timeout 10m]
 ```
 
 `world list` (alias `world ls`) prints the same rows as
@@ -99,7 +101,13 @@ AGE`.
 `world export` streams one snapshot archive to a local file (atomic temp+rename,
 0600, no 30s request timeout so multi-GB snapshots stream through) through the
 cluster-admin-only endpoint `GET /apis/io.github.sodinq.territory/v1/worldsnapshots/{name}/archive`.
-`world import` hashes the local file, streams it to the cluster-admin-only `POST .../worldsnapshots/archive` endpoint with `X-Snapshot-Sha256`/`X-Snapshot-Size`, verifies digest/size server-side and records `WorldSnapshot` metadata (deduplicates existing blobs). On-demand snapshot creation and restore are not exposed yet.
+`world import` hashes the local file, streams it to the cluster-admin-only `POST .../worldsnapshots/archive` endpoint with `X-Snapshot-Sha256`/`X-Snapshot-Size`, verifies digest/size server-side and records `WorldSnapshot` metadata (deduplicates existing blobs). `world snapshot` stops the allocation gracefully so its agent archives and uploads the
+world, then waits for the new `WorldSnapshot`; the controller replaces the stopped
+replica so the server comes back on the fresh snapshot. `world restore` annotates the
+workload with the chosen snapshot and ordinal; the controller stops and recreates
+that replica with the restore annotations, the agent purges the old local world and
+restores the exact snapshot before `Prepare`, and the command waits for the replica
+to report Ready. Both waiters honour `--timeout`.
 
 ## `trctl describe`
 

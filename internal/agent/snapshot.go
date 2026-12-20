@@ -147,11 +147,12 @@ func (a *Agent) uploadWorldSnapshot(ctx context.Context, client agentv1.AgentSer
 }
 
 func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocation, workDir string) error {
+	requested := allocation.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot]
 	exists, err := worldfiles.HasWorldData(workDir, allocation.Spec)
 	if err != nil {
 		return err
 	}
-	if exists {
+	if requested == "" && exists {
 		a.log.Info("world data already present; restore skipped", zap.String("allocation", allocation.ObjectMeta.Name))
 		return nil
 	}
@@ -159,16 +160,28 @@ func (a *Agent) restoreBeforePrepare(ctx context.Context, allocation *v1.Allocat
 	if client == nil {
 		return errors.New("agent: no control-plane session to look up world snapshot")
 	}
-	found, err := client.FindWorldSnapshot(ctx, &agentv1.FindWorldSnapshotRequest{
+	findRequest := &agentv1.FindWorldSnapshotRequest{
 		WorkloadName: allocation.Spec.WorkloadName,
 		Ordinal:      allocation.Spec.Ordinal,
-	})
+	}
+	if requested != "" {
+		findRequest.Name = requested
+	}
+	found, err := client.FindWorldSnapshot(ctx, findRequest)
 	if err != nil {
 		return fmt.Errorf("find world snapshot: %w", err)
 	}
 	if !found.GetFound() {
+		if requested != "" {
+			return fmt.Errorf("restore snapshot %q: not found", requested)
+		}
 		a.log.Info("no world snapshot found; starting with a fresh world", zap.String("allocation", allocation.ObjectMeta.Name))
 		return nil
+	}
+	if requested != "" && exists {
+		if err := purgeWorldDirs(workDir, allocation.Spec); err != nil {
+			return fmt.Errorf("remove existing world before restore: %w", err)
+		}
 	}
 	if a.cfg.WorldsDir != "" {
 		store, err := worlds.New(a.cfg.WorldsDir)
@@ -235,4 +248,20 @@ type byteCounter struct{ n int64 }
 func (c *byteCounter) Write(p []byte) (int, error) {
 	c.n += int64(len(p))
 	return len(p), nil
+}
+
+func purgeWorldDirs(workDir string, spec v1.AllocationSpec) error {
+	dirs, err := worldfiles.WorldDirs(workDir, spec)
+	if err != nil {
+		if errors.Is(err, worldfiles.ErrNoWorldDirs) {
+			return nil
+		}
+		return err
+	}
+	for _, dir := range dirs {
+		if err := os.RemoveAll(filepath.Join(workDir, dir)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

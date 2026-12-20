@@ -218,6 +218,26 @@ func (s *Service) FindWorldSnapshot(ctx context.Context, request *agentv1.FindWo
 	if _, err := identityNodeName(ctx); err != nil {
 		return nil, err
 	}
+	if name := request.GetName(); name != "" {
+		if err := v1.ValidateName(name); err != nil {
+			return nil, status.Errorf(codes.InvalidArgument, "name: %v", err)
+		}
+		snapshot, err := s.opts.Resources.Get(ctx, v1.KindWorldSnapshot, name)
+		if errors.Is(err, storage.ErrNotFound) {
+			return &agentv1.FindWorldSnapshotResponse{Found: false}, nil
+		}
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "get world snapshot: %v", err)
+		}
+		object, ok := snapshot.Object.(*v1.WorldSnapshot)
+		if !ok {
+			return nil, status.Error(codes.Internal, "world snapshot has unexpected type")
+		}
+		return &agentv1.FindWorldSnapshotResponse{
+			Found: true, Name: object.ObjectMeta.Name, Sha256: object.Spec.SHA256,
+			SizeBytes: object.Spec.SizeBytes, Format: object.Spec.Format,
+		}, nil
+	}
 	if err := v1.ValidateName(request.GetWorkloadName()); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "workload_name: %v", err)
 	}

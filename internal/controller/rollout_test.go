@@ -304,3 +304,49 @@ func TestFailedAllocationIsReplacedOnAnotherNode(t *testing.T) {
 		t.Fatalf("replacement without a snapshot did not record a FreshWorld warning event")
 	}
 }
+
+func TestRestoreAnnotationsFlowFromWorkloadToAllocation(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 16000, nil)
+	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
+	reconciler := f.workloadReconciler()
+	f.reconcileWorkload(t, reconciler)
+	f.markRunningReady(t, "survival-0")
+	f.reconcileWorkload(t, reconciler)
+	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatalf("get workload: %v", err)
+	}
+	workload := snapshot.Object.(*v1.Workload)
+	workload.ObjectMeta.Annotations = map[string]string{
+		v1.AnnotationRestoreSnapshot: "survival-0-old",
+		v1.AnnotationRestoreOrdinal:  "0",
+	}
+	if _, err := f.client.Update(t.Context(), workload, workload.ObjectMeta.ResourceVersion); err != nil {
+		t.Fatalf("annotate workload: %v", err)
+	}
+	f.reconcileWorkload(t, reconciler)
+	if allocation := f.allocationByName(t, "survival-0"); !allocation.Spec.Stop {
+		t.Fatalf("restore request did not stop the replica")
+	}
+	f.setAllocationPhase(t, "survival-0", v1.AllocationPhaseSucceeded, v1.Condition{
+		Type: v1.ConditionReady, Status: v1.ConditionFalse, Reason: "StopRequested", Message: "stopped",
+	})
+	f.reconcileWorkload(t, reconciler)
+	replacement := f.allocationByName(t, "survival-0")
+	if replacement.ObjectMeta.Annotations[v1.AnnotationRestoreSnapshot] != "survival-0-old" || replacement.ObjectMeta.Annotations[v1.AnnotationRestoreOrdinal] != "0" {
+		t.Fatalf("replacement annotations = %v, want restore survival-0-old ordinal 0", replacement.ObjectMeta.Annotations)
+	}
+	snapshot, err = f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatalf("reget workload: %v", err)
+	}
+	if got := snapshot.Object.(*v1.Workload).Annotations[v1.AnnotationRestoreSnapshot]; got != "" {
+		t.Fatalf("workload restore annotation not cleared: %q", got)
+	}
+	f.markRunningReady(t, "survival-0")
+	f.reconcileWorkload(t, reconciler)
+	if got := f.allocationByName(t, "survival-0").Annotations[v1.AnnotationRestoreSnapshot]; got != "" {
+		t.Fatalf("running allocation restore annotation not cleared: %q", got)
+	}
+}

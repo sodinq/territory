@@ -23,7 +23,13 @@
   through the cluster-admin-only `GET .../worldsnapshots/{name}/archive`
   endpoint to a 0600 atomic temp+rename file; `trctl world import`
   hashes/streams an archive to `POST .../worldsnapshots/archive` with
-  declared SHA-256/size, verified server-side before metadata creation; `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
+  declared SHA-256/size, verified server-side before metadata creation;
+- `trctl world snapshot <workload> [--ordinal]` stops the replica gracefully,
+  waits for the stop snapshot and lets the controller replace it;
+  `trctl world restore <snapshot>` stops/recreates the snapshot's replica with
+  restore annotations; the agent purges its old world dirs and restores the
+  exact named snapshot before `Prepare` (with a safety stop snapshot first);
+  `FindWorldSnapshot` accepts an optional exact snapshot name. `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
   backup document and reports record counts, existing cluster records and
   whether `--force` would be required, writing nothing; a failed restore write
   now rolls back to the pre-restore records (via a fresh 30s timeout) and
