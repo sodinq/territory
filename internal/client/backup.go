@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -54,4 +55,31 @@ func (c *Client) DryRunRestore(ctx context.Context, document []byte) (*RestoreRe
 		return nil, fmt.Errorf("client: decode restore dry-run report: %w", err)
 	}
 	return &report, nil
+}
+
+// DownloadWorldSnapshot streams a snapshot archive from the API server into out.
+func (c *Client) DownloadWorldSnapshot(ctx context.Context, name string, out io.Writer) (int64, error) {
+	path, err := c.pathFor(ctx, "worldsnapshots", name, "archive")
+	if err != nil {
+		return 0, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		return 0, err
+	}
+	httpClient := &http.Client{Transport: c.http.Transport}
+	response, err := httpClient.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+		var status statusBody
+		if json.Unmarshal(body, &status) == nil && status.Message != "" {
+			return 0, &StatusError{Code: response.StatusCode, Reason: status.Reason, Message: status.Message}
+		}
+		return 0, fmt.Errorf("api error (%d): %s", response.StatusCode, string(body))
+	}
+	return io.Copy(out, response.Body)
 }

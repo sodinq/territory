@@ -88,11 +88,17 @@ allocated total, in cores and GiB. A missing value prints `-`.
 
 ```
 trctl world list
+trctl world export <snapshot> --file <path>
 ```
 
-Lists world snapshots (alias `trctl world ls`), the same rows as
+`world list` (alias `world ls`) prints the same rows as
 `trctl get worldsnapshots`: `NAME WORKLOAD ORDINAL SIZE FORMAT SOURCE REASON
-AGE`. Snapshot creation, restore, import and export are not exposed yet.
+AGE`.
+
+`world export` streams one snapshot archive to a local file (atomic temp+rename,
+0600, no 30s request timeout so multi-GB snapshots stream through) through the
+cluster-admin-only endpoint `GET /apis/io.github.sodinq.territory/v1/worldsnapshots/{name}/archive`.
+Snapshot creation, restore and import are not exposed yet.
 
 ## `trctl describe`
 

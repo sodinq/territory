@@ -252,6 +252,7 @@ func run(parent context.Context, opts *options) error {
 			Logs:       agentLogs,
 			Registry:   instruments.Registry,
 			Extensions: extensionStore,
+			Worlds:     worldStore,
 		})
 		if err != nil {
 			return err

@@ -29,6 +29,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /apis/{group}/{version}/{plural}/{name}/logs", s.handleLogs)
 	s.mux.HandleFunc("POST "+apiPrefix+"/extensions/{name}/package", s.handleExtensionPackage)
 	s.mux.HandleFunc("GET "+apiPrefix+"/extensions/{name}/package", s.handleExtensionPackageDownload)
+	s.mux.HandleFunc("GET "+apiPrefix+"/worldsnapshots/{name}/archive", s.handleWorldSnapshotArchive)
 	s.mux.HandleFunc("/", s.handleNotFound)
 }
 

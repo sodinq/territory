@@ -18,6 +18,7 @@ import (
 	"github.com/sodinq/territory/internal/pki"
 	"github.com/sodinq/territory/internal/resource"
 	"github.com/sodinq/territory/internal/version"
+	"github.com/sodinq/territory/internal/worlds"
 	"go.uber.org/zap"
 )
 
@@ -35,6 +36,7 @@ type Options struct {
 	Logs                LogSource
 	PKI                 *pki.CA
 	Extensions          *extension.Store
+	Worlds              *worlds.Store
 	Audit               *audit.Recorder
 	RateLimit           *RateLimit
 	Now                 func() time.Time

@@ -19,7 +19,9 @@
   `--worlds-dir` has the blob, else relayed), with `FindWorldSnapshot` RPC
   and agent proto transfer updated.
 - `trctl world list` (alias `ls`) lists world snapshots with the snapshot
-  columns; `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
+  columns and `trctl world export <snapshot> --file <path>` streams an archive
+  through the cluster-admin-only `GET .../worldsnapshots/{name}/archive`
+  endpoint to a 0600 atomic temp+rename file; `trctl restore --dry-run` (API `POST /backup/restore?dryRun=true`): validates the
   backup document and reports record counts, existing cluster records and
   whether `--force` would be required, writing nothing; a failed restore write
   now rolls back to the pre-restore records (via a fresh 30s timeout) and
