@@ -20,9 +20,10 @@ import (
 const EnvSocket = "TERRITORY_EXTENSION_SOCKET"
 
 const (
-	OperationApply        = "APPLY"
-	OperationUpdateStatus = "UPDATE_STATUS"
-	OperationDelete       = "DELETE"
+	OperationApply         = "APPLY"
+	OperationUpdateStatus  = "UPDATE_STATUS"
+	OperationDelete        = "DELETE"
+	OperationPatchMetadata = "PATCH_METADATA"
 )
 
 type Object struct {
@@ -158,6 +159,8 @@ func operationFromString(operation string) (controllerv1.ResourceWrite_Operation
 		return controllerv1.ResourceWrite_OPERATION_UPDATE_STATUS, nil
 	case OperationDelete:
 		return controllerv1.ResourceWrite_OPERATION_DELETE, nil
+	case OperationPatchMetadata:
+		return controllerv1.ResourceWrite_OPERATION_PATCH_METADATA, nil
 	default:
 		return controllerv1.ResourceWrite_OPERATION_UNSPECIFIED, fmt.Errorf("unknown write operation %q", operation)
 	}

@@ -12,9 +12,15 @@ workload "content-demo" {
     path = "config/custom.yml"
     text = "enabled: true\n"
   }
-  plugin {
-    path   = "LuckPerms.jar"
-    url    = "https://example.invalid/LuckPerms-5.4.0.jar"
-    sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  content "content.modrinth" {
+    plugin "huskhomes" {
+      version = "4.11.2-bf75bcb"
+    }
+  }
+
+  content "content.curseforge" {
+    mod "custom-mod" {
+      version = "1.2.3"
+    }
   }
 }

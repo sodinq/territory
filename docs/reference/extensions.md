@@ -108,6 +108,50 @@ handshake, and so is a binary that omits one the manifest declares.
 For the task walkthrough — building a runtime or controller, packaging it and
 testing it — see [Authoring extensions](../authoring-extensions.md).
 
+## Content provider extensions
+
+A content provider is an ordinary control-plane controller extension that
+watches `Workload` and resolves `spec.content` locks into checksummed artifact
+URLs and destinations. The shipped `content.modrinth` extension does this for
+Modrinth (exact version lock, primary file, SHA-512 from the Modrinth API):
+plugin content is placed in `plugins/<filename>`, mod content in
+`mods/<filename>`. The provider writes its resolution into the Workload
+annotation `io.github.sodinq.territory/content-resolved.<provider>` using the
+`PATCH_METADATA` write operation, which merges metadata without changing the
+Workload spec or generation. The workload controller waits for every
+requirement to resolve (event `ContentPending` otherwise), then copies the
+resolved files into Allocation `spec.files` and rolls replicas when locks
+change. Core still revalidates paths/checksums and stages atomically; the
+provider only resolves content identity/location.
+
+```hcl
+extension "content.modrinth" {
+  version    = "0.1.0"
+  platform   = "control-plane"
+  entrypoint = "modrinth-controller"
+  capabilities = ["controller.content"]
+  requires     = ["resources.read", "resources.write"]
+  writes       = ["Workload"]
+  resource {
+    group   = "io.github.sodinq.territory"
+    version = "v1"
+    kind    = "Workload"
+    plural  = "workloads"
+    scope   = "Cluster"
+  }
+}
+```
+
+`just extension-packages` builds it alongside the runtime and ProxyGroup
+packages; install it with `trctl extension install content.modrinth --source
+dist/extensions/content.modrinth/0.1.0` and then lock content in
+Workloads with repeatable `content "content.modrinth" { ... }` blocks; multiple
+providers (for example `content.modrinth` plus `content.curseforge`) can supply
+different requirements in the same Workload. CurseForge or other providers follow the same contract and
+annotation key; their extension defines the destination path (for example
+`plugins/`, `mods/`, or `config/`), while the core validates it as a safe
+relative path.
+
 ## Runtime extensions
 
 An `agent` extension whose id is a runtime id (for example `minecraft.paper`).
@@ -154,6 +198,9 @@ passes) over the socket, using `internal/runtimehost`.
 $ just extension-packages
 packaged minecraft.paper 0.1.0 -> dist/extensions/minecraft.paper/0.1.0
 packaged minecraft.vanilla 0.1.0 -> dist/extensions/minecraft.vanilla/0.1.0
+packaged minecraft.velocity 0.1.0 -> dist/extensions/minecraft.velocity/0.1.0
+packaged networking.proxy 0.1.0 -> dist/extensions/networking.proxy/0.1.0
+packaged content.modrinth 0.1.0 -> dist/extensions/content.modrinth/0.1.0
 $ trctl extension install minecraft.vanilla --source dist/extensions/minecraft.vanilla/0.1.0
 ```
 
@@ -188,6 +235,7 @@ Each write is `{operation, object_json}`:
 | --- | --- |
 | `OPERATION_APPLY` | Create, or update the existing object under the same name (the host adopts the stored `resourceVersion` and retries an `AlreadyExists` race once). |
 | `OPERATION_UPDATE_STATUS` | Write the object's status subresource; the spec is left alone. |
+| `OPERATION_PATCH_METADATA` | Merge annotations/labels into the stored object; spec and generation stay unchanged, empty values remove keys. |
 | `OPERATION_DELETE` | Delete the object unconditionally. |
 
 Every write needs the `resources.write` grant, and its kind must be declared by
@@ -265,6 +313,7 @@ environment built from scratch:
 | Variable | Value |
 | --- | --- |
 | `PATH` | the host's `PATH` |
+| `JAVA_HOME` | the host's `JAVA_HOME` when set (so runtime extensions discover the same JDKs) |
 | `TERRITORY_EXTENSION_ID`, `_VERSION` | manifest id and version |
 | `TERRITORY_EXTENSION_DIR` | the version directory (absolute) |
 | `TERRITORY_EXTENSION_SOCKET` | Unix socket path the extension must serve |

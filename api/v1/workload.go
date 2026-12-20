@@ -27,6 +27,7 @@ type WorkloadSpec struct {
 	ShutdownGraceSeconds int32                           `json:"shutdownGraceSeconds,omitzero"`
 	Files                []ContentFile                   `json:"files,omitempty"`
 	Plugins              []ContentFile                   `json:"plugins,omitempty"`
+	Content              []ContentRequirement            `json:"content,omitempty"`
 }
 
 type ContentFile struct {
@@ -34,6 +35,14 @@ type ContentFile struct {
 	URL    string `json:"url,omitempty"`
 	Text   string `json:"text,omitempty"`
 	SHA256 string `json:"sha256,omitempty"`
+	SHA512 string `json:"sha512,omitempty"`
+}
+
+type ContentRequirement struct {
+	Provider string `json:"provider"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Version  string `json:"version"`
 }
 
 type RolloutStrategy struct {

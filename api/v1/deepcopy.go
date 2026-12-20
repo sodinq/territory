@@ -207,6 +207,7 @@ func (in *WorkloadSpec) DeepCopy() *WorkloadSpec {
 	}
 	out.Files = slices.Clone(in.Files)
 	out.Plugins = slices.Clone(in.Plugins)
+	out.Content = slices.Clone(in.Content)
 	return &out
 }
 

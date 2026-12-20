@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -397,4 +399,55 @@ func TestContentChangeRollsReplica(t *testing.T) {
 	if status.Phase != v1.WorkloadPhaseRunning || status.ReadyReplicas != 1 {
 		t.Fatalf("workload status = %+v", status)
 	}
+}
+
+func TestContentRequirementWaitsForProviderAndRollsOutResolvedFile(t *testing.T) {
+	f := newFixture(t)
+	f.addNode(t, "node-a", 8000, nil)
+	workload := f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
+	snapshot, err := f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := snapshot.Object.(*v1.Workload)
+	current.Spec.Content = []v1.ContentRequirement{{Provider: "content.modrinth", Kind: v1.ContentKindPlugin, Name: "huskhomes", Version: "4.11.2"}}
+	if _, err := f.client.Update(t.Context(), current, snapshot.Revision); err != nil {
+		t.Fatalf("update workload content: %v", err)
+	}
+	reconciler := f.workloadReconciler()
+	result, err := reconciler.Reconcile(t.Context(), Request{Kind: v1.KindWorkload, Name: "survival"})
+	if err != nil {
+		t.Fatalf("reconcile unresolved: %v", err)
+	}
+	if len(f.allocations(t)) != 0 || result.RequeueAfter == 0 {
+		t.Fatalf("unresolved content scheduled allocations=%+v result=%+v", f.allocations(t), result)
+	}
+	snapshot, err = f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current = snapshot.Object.(*v1.Workload)
+	generation := current.ObjectMeta.Generation
+	annotation, _ := json.Marshal([]v1.ResolvedContentEntry{{
+		Kind: v1.ContentKindPlugin, Name: "huskhomes", Version: "4.11.2",
+		Path: "plugins/HuskHomes.jar", URL: "https://cdn.modrinth.com/data/x/HuskHomes.jar",
+		SHA512: strings.Repeat("a", 128),
+	}})
+	current.ObjectMeta.Annotations = map[string]string{v1.ContentAnnotationKey("content.modrinth"): string(annotation)}
+	if _, err := f.client.Update(t.Context(), current, snapshot.Revision); err != nil {
+		t.Fatalf("patch resolved annotation: %v", err)
+	}
+	f.reconcileWorkload(t, reconciler)
+	allocations := f.allocations(t)
+	if len(allocations) != 1 || len(allocations[0].Spec.Files) != 1 || allocations[0].Spec.Files[0].Path != "plugins/HuskHomes.jar" {
+		t.Fatalf("resolved allocations = %+v", allocations)
+	}
+	snapshot, err = f.client.Get(t.Context(), v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Object.(*v1.Workload).ObjectMeta.Generation != generation {
+		t.Fatalf("annotation update changed workload generation %d -> %d", generation, snapshot.Object.(*v1.Workload).ObjectMeta.Generation)
+	}
+	_ = workload
 }

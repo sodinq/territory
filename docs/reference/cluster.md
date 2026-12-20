@@ -88,6 +88,13 @@ Node defaults, applied by `trctl join` and by a bare `territory-agent`.
 | `memory` | string | unknown | Advertised memory capacity. |
 | `max_workloads` | number | `0` | Replica cap per node regardless of resources. `0` means unlimited. |
 
+The agent discovers installed JDKs by running `java -version` on candidates from
+`JAVA_HOME`, every `PATH` directory, `/usr/lib/jvm` (Unix), macOS
+`/Library/Java/JavaVirtualMachines`, and common Windows JDK vendor folders
+under Program Files/Local Programs; `Node.status.agent.javaVersions` reports the
+sorted distinct major versions. Runtime preparation prefers the exact requested
+major and falls back to the highest newer major.
+
 ## `extensions`
 
 | Field | Type | Default | Meaning |

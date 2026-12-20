@@ -188,3 +188,50 @@ func TestControllerWriteApplyStatusDelete(t *testing.T) {
 		t.Errorf("workload still present after delete: %v", err)
 	}
 }
+
+func TestControllerPatchMetadataPreservesSpecAndGeneration(t *testing.T) {
+	loop, resources := controllerTestLoop(t, []string{extension.CapResourcesWrite}, "Workload")
+	ctx := t.Context()
+	create := &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_APPLY, ObjectJson: workloadWriteJSON(t, "survival", "first")}
+	if err := loop.apply(ctx, create); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	before, err := resources.Get(ctx, v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	patchBody, _ := json.Marshal(map[string]any{
+		"apiVersion": v1.GroupVersion,
+		"kind":       v1.KindWorkload,
+		"metadata":   map[string]any{"name": "survival", "annotations": map[string]string{"content.test": "resolved"}},
+	})
+	if err := loop.apply(ctx, &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_PATCH_METADATA, ObjectJson: patchBody}); err != nil {
+		t.Fatalf("patch metadata: %v", err)
+	}
+	after, err := resources.Get(ctx, v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workload := after.Object.(*v1.Workload)
+	if workload.Annotations["content.test"] != "resolved" || workload.Spec.Server.MOTD != "first" {
+		t.Fatalf("patched workload = annotations %+v motd %q", workload.Annotations, workload.Spec.Server.MOTD)
+	}
+	if workload.ObjectMeta.Generation != before.Object.GetObjectMeta().Generation {
+		t.Fatalf("metadata patch bumped generation %d -> %d", before.Object.GetObjectMeta().Generation, workload.ObjectMeta.Generation)
+	}
+	removeBody, _ := json.Marshal(map[string]any{
+		"apiVersion": v1.GroupVersion,
+		"kind":       v1.KindWorkload,
+		"metadata":   map[string]any{"name": "survival", "annotations": map[string]string{"content.test": ""}},
+	})
+	if err := loop.apply(ctx, &controllerv1.ResourceWrite{Operation: controllerv1.ResourceWrite_OPERATION_PATCH_METADATA, ObjectJson: removeBody}); err != nil {
+		t.Fatalf("remove annotation: %v", err)
+	}
+	after, err = resources.Get(ctx, v1.KindWorkload, "survival")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, present := after.Object.(*v1.Workload).Annotations["content.test"]; present {
+		t.Error("empty metadata patch value did not remove annotation")
+	}
+}

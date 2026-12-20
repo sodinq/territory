@@ -185,3 +185,46 @@ workload "content" {
 		t.Fatalf("load content example: %v (%d)", err, len(workloads))
 	}
 }
+
+func TestWorkloadContentProviderBlocks(t *testing.T) {
+	workloads, err := DecodeWorkloads("test.hcl", []byte(`
+workload "survival" {
+  runtime = "paper"
+  server {
+    version = "1.21.11"
+    eula    = true
+  }
+  content "content.modrinth" {
+    plugin "huskhomes" {
+      version = "4.11.2-bf75bcb"
+    }
+    mod "fabric-api" {
+      version = "0.100.0+1.21.11"
+    }
+  }
+  content "content.curseforge" {
+    plugin "other-plugin" {
+      version = "2.0.0"
+    }
+  }
+}`))
+	if err != nil {
+		t.Fatalf("DecodeWorkloads: %v", err)
+	}
+	w := workloads[0]
+	if len(w.Spec.Content) != 3 {
+		t.Fatalf("content = %+v", w.Spec.Content)
+	}
+	if w.Spec.Content[0].Provider != "content.modrinth" || w.Spec.Content[0].Kind != v1.ContentKindPlugin || w.Spec.Content[0].Name != "huskhomes" || w.Spec.Content[0].Version != "4.11.2-bf75bcb" {
+		t.Errorf("content[0] = %+v", w.Spec.Content[0])
+	}
+	if w.Spec.Content[1].Kind != v1.ContentKindMod || w.Spec.Content[1].Name != "fabric-api" {
+		t.Errorf("content[1] = %+v", w.Spec.Content[1])
+	}
+	if w.Spec.Content[2].Provider != "content.curseforge" || w.Spec.Content[2].Name != "other-plugin" || w.Spec.Content[2].Version != "2.0.0" {
+		t.Errorf("content[2] = %+v", w.Spec.Content[2])
+	}
+	if err := w.Validate(); err != nil {
+		t.Fatalf("decoded content workload invalid: %v", err)
+	}
+}

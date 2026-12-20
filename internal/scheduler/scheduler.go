@@ -221,6 +221,10 @@ func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 		UID:        workload.GetObjectMeta().UID,
 		Controller: true,
 	}}
+	files, _, err := v1.WorkloadFiles(workload)
+	if err != nil {
+		files = slices.Clone(workload.Spec.Files)
+	}
 	allocation.Spec = v1.AllocationSpec{
 		WorkloadName:       workloadName,
 		NodeName:           decision.Node.GetObjectMeta().Name,
@@ -234,7 +238,7 @@ func NewAllocation(workload *v1.Workload, decision Decision) *v1.Allocation {
 		Network:            workload.Spec.Network,
 		Restart:            workload.Spec.Restart,
 		Extensions:         workload.Spec.Extensions,
-		Files:              slices.Clone(workload.Spec.Files),
+		Files:              files,
 		Plugins:            slices.Clone(workload.Spec.Plugins),
 	}
 	if annotations := workload.GetObjectMeta().Annotations; annotations != nil {

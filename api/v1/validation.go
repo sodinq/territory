@@ -105,6 +105,9 @@ func (w *Workload) Validate() error {
 	if w.Spec.Replicas > 0 && maxUnavailable == 0 && maxSurge == 0 {
 		return fmt.Errorf("spec.strategy: maxUnavailable and maxSurge cannot both be 0 when replicas > 0")
 	}
+	if err := ValidateContentRequirements(w.Spec.Content); err != nil {
+		return err
+	}
 	return ValidateContent(w.Spec.Files, w.Spec.Plugins)
 }
 
@@ -163,7 +166,7 @@ func ValidateContent(files, plugins []ContentFile) error {
 }
 
 func validateContentEntry(entry ContentFile) error {
-	if err := validateContentPath(entry.Path); err != nil {
+	if err := ValidateContentPath(entry.Path); err != nil {
 		return fmt.Errorf("path %q: %w", entry.Path, err)
 	}
 	if len(entry.Path) > MaxContentPathLength {
@@ -189,17 +192,20 @@ func validateContentEntry(entry ContentFile) error {
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
 			return fmt.Errorf("url %q must be an absolute http or https URL without credentials", entry.URL)
 		}
-		if entry.SHA256 == "" {
-			return fmt.Errorf("sha256 is required for url entries")
+		if entry.SHA256 == "" && entry.SHA512 == "" {
+			return fmt.Errorf("sha256 is required for url entries (or sha512 for provider-resolved content)")
 		}
 	}
 	if entry.SHA256 != "" && !hexDigest.MatchString(entry.SHA256) {
 		return fmt.Errorf("sha256 must be 64 lowercase hexadecimal characters")
 	}
+	if entry.SHA512 != "" && !hexDigest512.MatchString(entry.SHA512) {
+		return fmt.Errorf("sha512 must be 128 lowercase hexadecimal characters")
+	}
 	return nil
 }
 
-func validateContentPath(name string) error {
+func ValidateContentPath(name string) error {
 	if name == "" {
 		return fmt.Errorf("must not be empty")
 	}
@@ -361,7 +367,10 @@ func ruleGrantsWrite(rule RoleRule) bool {
 	return false
 }
 
-var hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	hexDigest    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	hexDigest512 = regexp.MustCompile(`^[0-9a-f]{128}$`)
+)
 
 func (s *WorldSnapshot) Validate() error {
 	if err := ValidateObjectMeta(&s.ObjectMeta); err != nil {

@@ -309,7 +309,10 @@ func (s *Server) refuseExtensionDelete(ctx context.Context, name string) error {
 			continue
 		}
 		_, required := workload.Spec.Extensions[name]
-		if workload.Spec.Runtime == name || required {
+		providesContent := slices.ContainsFunc(workload.Spec.Content, func(requirement v1.ContentRequirement) bool {
+			return requirement.Provider == name
+		})
+		if workload.Spec.Runtime == name || required || providesContent {
 			users = append(users, "workload "+workload.ObjectMeta.Name)
 		}
 	}

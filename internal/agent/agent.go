@@ -18,6 +18,7 @@ import (
 	agentcontent "github.com/sodinq/territory/internal/agent/content"
 	"github.com/sodinq/territory/internal/agent/runtime"
 	"github.com/sodinq/territory/internal/agent/supervisor"
+	"github.com/sodinq/territory/internal/java"
 	"github.com/sodinq/territory/internal/version"
 	"go.uber.org/zap"
 )
@@ -86,6 +87,7 @@ type Agent struct {
 	worldMu          sync.Mutex
 	worldReports     map[string]allocationWorldReport
 	content          *agentcontent.Stager
+	javaVersions     []string
 }
 
 type allocationWorldReport struct {
@@ -161,6 +163,9 @@ func New(cfg Config, opts Options) (*Agent, error) {
 	if now == nil {
 		now = time.Now
 	}
+	discoverCtx, cancelDiscover := context.WithTimeout(context.Background(), 15*time.Second)
+	javaVersions := java.Majors(discoverCtx)
+	cancelDiscover()
 	agent = &Agent{
 		instanceID:       newInstanceID(),
 		address:          address,
@@ -174,6 +179,7 @@ func New(cfg Config, opts Options) (*Agent, error) {
 		extensionReports: make(chan extensionReport, 128),
 		extensionState:   map[string]extensionReport{},
 		content:          agentcontent.New(),
+		javaVersions:     javaVersions,
 	}
 	return agent, nil
 }
@@ -213,9 +219,7 @@ func (a *Agent) Info() v1.AgentInfo {
 		Runtimes: a.runtimes.Names(),
 	}
 	info.StartedAt = v1.NewTimestamp(a.started)
-	if major := detectJavaMajor(); major != "" {
-		info.JavaVersions = []string{major}
-	}
+	info.JavaVersions = append([]string(nil), a.javaVersions...)
 	return info
 }
 
@@ -284,9 +288,4 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	defer stopExtensions()
 	return a.run(ctx)
-}
-
-// TODO(T11): support multiple installed JDKs and report the full list.
-func detectJavaMajor() string {
-	return ""
 }

@@ -214,6 +214,16 @@ func (l *controllerLoop) reconcile(ctx context.Context, request reconcileRequest
 	return response.GetRequeue()
 }
 
+func mergeMetadataMap(target, patch map[string]string) {
+	for key, value := range patch {
+		if value == "" {
+			delete(target, key)
+			continue
+		}
+		target[key] = value
+	}
+}
+
 func eventObject(event resource.Event) v1.Object {
 	if event.Snapshot != nil && event.Snapshot.Object != nil {
 		return event.Snapshot.Object
@@ -294,6 +304,31 @@ func (l *controllerLoop) apply(ctx context.Context, write *controllerv1.Resource
 			return err
 		}
 		_, err = l.resources.UpdateStatus(ctx, snapshot.Object, resource.AnyStatusRevision)
+		return err
+	case controllerv1.ResourceWrite_OPERATION_PATCH_METADATA:
+		patch := kind.NewObject()
+		if err := json.Unmarshal(write.GetObjectJson(), patch); err != nil {
+			return fmt.Errorf("decode %s metadata patch: %w", kind.Kind, err)
+		}
+		snapshot, err := l.resources.Get(ctx, kind.Plural, envelope.Metadata.Name)
+		if err != nil {
+			return err
+		}
+		target := snapshot.Object.GetObjectMeta()
+		source := patch.GetObjectMeta()
+		if len(source.Annotations) > 0 {
+			if target.Annotations == nil {
+				target.Annotations = map[string]string{}
+			}
+			mergeMetadataMap(target.Annotations, source.Annotations)
+		}
+		if len(source.Labels) > 0 {
+			if target.Labels == nil {
+				target.Labels = map[string]string{}
+			}
+			mergeMetadataMap(target.Labels, source.Labels)
+		}
+		_, err = l.resources.Update(ctx, snapshot.Object, snapshot.Revision)
 		return err
 	case controllerv1.ResourceWrite_OPERATION_DELETE:
 		return l.resources.Delete(ctx, kind.Plural, envelope.Metadata.Name, 0)

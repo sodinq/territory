@@ -10,6 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 go build -o "$tmp/territory-runtime" ./cmd/territory-runtime
 go build -o "$tmp/territory-extension-proxygroup" ./cmd/territory-extension-proxygroup
+go build -o "$tmp/territory-extension-modrinth" ./cmd/territory-extension-modrinth
 
 suffix=""
 case "$(uname -s 2>/dev/null || echo unknown)" in
@@ -39,3 +40,4 @@ package "$root/examples/extension-paper.hcl" "$tmp/territory-runtime"
 package "$root/examples/extension-vanilla.hcl" "$tmp/territory-runtime"
 package "$root/examples/extension-velocity.hcl" "$tmp/territory-runtime"
 package "$root/examples/extension-proxygroup.hcl" "$tmp/territory-extension-proxygroup"
+package "$root/examples/extension-modrinth.hcl" "$tmp/territory-extension-modrinth"

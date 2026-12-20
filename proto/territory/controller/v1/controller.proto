@@ -33,6 +33,7 @@ message ResourceWrite {
     OPERATION_APPLY = 1;
     OPERATION_UPDATE_STATUS = 2;
     OPERATION_DELETE = 3;
+    OPERATION_PATCH_METADATA = 4;
   }
   Operation operation = 1;
   bytes object_json = 2;

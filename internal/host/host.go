@@ -330,6 +330,9 @@ func (h *Host) environment() []string {
 	if h.hostSocket != "" {
 		env = append(env, extension.EnvHostSocket+"="+h.hostSocket)
 	}
+	if javaHome := os.Getenv("JAVA_HOME"); javaHome != "" {
+		env = append(env, "JAVA_HOME="+javaHome)
+	}
 	return env
 }
 

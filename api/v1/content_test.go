@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -109,5 +110,107 @@ func TestAllocationValidateChecksContent(t *testing.T) {
 	a.Spec.Files = []ContentFile{{Path: "../escape", Text: "x"}}
 	if err := a.Validate(); err == nil || !strings.Contains(err.Error(), "spec.files[0]") {
 		t.Fatalf("invalid allocation content error = %v", err)
+	}
+}
+
+func TestValidateContentRequirements(t *testing.T) {
+	if err := ValidateContentRequirements(nil); err != nil {
+		t.Fatalf("empty requirements rejected: %v", err)
+	}
+	valid := []ContentRequirement{
+		{Provider: "content.modrinth", Kind: ContentKindPlugin, Name: "huskhomes", Version: "4.11.2-bf75bcb"},
+		{Provider: "content.curseforge", Kind: ContentKindMod, Name: "fabric-api", Version: "0.100.0+1.21.11"},
+	}
+	if err := ValidateContentRequirements(valid); err != nil {
+		t.Fatalf("valid requirements rejected: %v", err)
+	}
+	tests := []struct {
+		name string
+		req  ContentRequirement
+		want string
+	}{
+		{"empty provider", ContentRequirement{Kind: ContentKindPlugin, Name: "x", Version: "1"}, "provider"},
+		{"bad provider", ContentRequirement{Provider: "Bad Provider", Kind: ContentKindPlugin, Name: "x", Version: "1"}, "provider"},
+		{"bad kind", ContentRequirement{Provider: "content.modrinth", Kind: "file", Name: "x", Version: "1"}, "kind"},
+		{"bad name", ContentRequirement{Provider: "content.modrinth", Kind: ContentKindPlugin, Name: "../escape", Version: "1"}, "name"},
+		{"bad version", ContentRequirement{Provider: "content.modrinth", Kind: ContentKindPlugin, Name: "x", Version: "1 2"}, "version"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateContentRequirements([]ContentRequirement{tc.req})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+	duplicate := []ContentRequirement{valid[0], valid[0]}
+	if err := ValidateContentRequirements(duplicate); err == nil || !strings.Contains(err.Error(), "duplicates") {
+		t.Fatalf("duplicate error = %v", err)
+	}
+}
+
+func TestWorkloadResolvedContentFiles(t *testing.T) {
+	sha512 := strings.Repeat("a", 128)
+	req := ContentRequirement{Provider: "content.modrinth", Kind: ContentKindPlugin, Name: "huskhomes", Version: "4.11.2"}
+	w := contentWorkload(nil, nil)
+	w.Spec.Content = []ContentRequirement{req}
+	if err := w.Validate(); err != nil {
+		t.Fatalf("workload with content requirement invalid: %v", err)
+	}
+	files, missing, err := WorkloadFiles(w)
+	if err != nil || len(files) != 0 || len(missing) != 1 {
+		t.Fatalf("unresolved WorkloadFiles = %+v missing=%+v err=%v", files, missing, err)
+	}
+	annotationValue, _ := json.Marshal([]ResolvedContentEntry{{
+		Kind: ContentKindPlugin, Name: "huskhomes", Version: "4.11.2",
+		Path: "plugins/HuskHomes.jar", URL: "https://cdn.modrinth.com/data/x/HuskHomes.jar", SHA512: sha512,
+	}})
+	w.ObjectMeta.Annotations = map[string]string{ContentAnnotationKey("content.modrinth"): string(annotationValue)}
+	files, missing, err = WorkloadFiles(w)
+	if err != nil || len(missing) != 0 || len(files) != 1 || files[0].Path != "plugins/HuskHomes.jar" || files[0].SHA512 != sha512 {
+		t.Fatalf("resolved WorkloadFiles = %+v missing=%+v err=%v", files, missing, err)
+	}
+	// Missing sha requirement is caught once resolved.
+	bad := map[string]string{ContentAnnotationKey("content.modrinth"): `[{"kind":"plugin","name":"huskhomes","version":"4.11.2","path":"../escape","url":"https://example.invalid/a.jar","sha512":"` + sha512 + `"}]`}
+	w.ObjectMeta.Annotations = bad
+	if _, _, err := WorkloadFiles(w); err == nil || !strings.Contains(err.Error(), "resolved content") {
+		t.Fatalf("unsafe resolved path error = %v", err)
+	}
+}
+
+func TestWorkloadFilesCombinesMultipleProviders(t *testing.T) {
+	sha512 := strings.Repeat("b", 128)
+	w := contentWorkload(nil, nil)
+	w.Spec.Content = []ContentRequirement{
+		{Provider: "content.modrinth", Kind: ContentKindPlugin, Name: "huskhomes", Version: "4.11.2"},
+		{Provider: "content.curseforge", Kind: ContentKindMod, Name: "fabric-api", Version: "0.100.0"},
+	}
+	if err := w.Validate(); err != nil {
+		t.Fatalf("multi-provider requirements invalid: %v", err)
+	}
+	modrinthValue, _ := json.Marshal([]ResolvedContentEntry{{
+		Kind: ContentKindPlugin, Name: "huskhomes", Version: "4.11.2",
+		Path: "plugins/HuskHomes.jar", URL: "https://cdn.modrinth.com/data/x/HuskHomes.jar", SHA512: sha512,
+	}})
+	curseforgeValue, _ := json.Marshal([]ResolvedContentEntry{{
+		Kind: ContentKindMod, Name: "fabric-api", Version: "0.100.0",
+		Path: "mods/fabric-api.jar", URL: "https://edge.forgecdn.net/files/x/fabric-api.jar", SHA512: sha512,
+	}})
+	w.ObjectMeta.Annotations = map[string]string{
+		ContentAnnotationKey("content.modrinth"):   string(modrinthValue),
+		ContentAnnotationKey("content.curseforge"): string(curseforgeValue),
+	}
+	files, missing, err := WorkloadFiles(w)
+	if err != nil || len(missing) != 0 || len(files) != 2 {
+		t.Fatalf("multi-provider WorkloadFiles = %+v missing=%+v err=%v", files, missing, err)
+	}
+	if files[0].Path != "mods/fabric-api.jar" || files[1].Path != "plugins/HuskHomes.jar" {
+		t.Errorf("resolved paths = %q, %q", files[0].Path, files[1].Path)
+	}
+	// One provider resolved is not enough; the missing requirement keeps the workload pending.
+	delete(w.ObjectMeta.Annotations, ContentAnnotationKey("content.curseforge"))
+	_, missing, err = WorkloadFiles(w)
+	if err != nil || len(missing) != 1 || missing[0].Provider != "content.curseforge" {
+		t.Fatalf("partial resolution missing=%+v err=%v", missing, err)
 	}
 }

@@ -149,7 +149,7 @@ if err := controllerhost.Serve(ctx, identity, Reconcile, controllerhost.Options{
 | --- | --- |
 | Writes need `resources.write` in `requires`, and the write's kind must be in the manifest's `resource` blocks or `writes`. | Anything else is refused and logged; nothing reaches storage. |
 | `Reconcile` is called one at a time, with the object as JSON, or `deleted=true` and no object bytes. | No locking needed in the reconciler. |
-| Answer `APPLY` for create-or-update, `UPDATE_STATUS` for status only, `DELETE` to remove. | The host adopts the stored `resourceVersion`; the first failing write stops that answer. |
+| Answer `APPLY` for create-or-update, `UPDATE_STATUS` for status only, `PATCH_METADATA` to merge annotations/labels without touching spec or generation, `DELETE` to remove. | The host adopts the stored `resourceVersion`; the first failing write stops that answer. |
 | Return `Requeue: true` to be called again for the same object after a second. | For dependencies that are not ready yet. |
 | Return `Message` to explain why nothing was written. | It is logged on the control plane (for example an empty group). |
 | Reads need `resources.read` (`List`, `Read`) or `resources.watch` (`Watch`) in `requires`, and the kind must be a `resource` block or `writes` entry. | Nothing outside the manifest's kinds is visible; refusals are logged and returned as `PermissionDenied`. |

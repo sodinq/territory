@@ -96,12 +96,12 @@ starts with the plugin loaded from the artifact cache; an extension package
 with a subdirectory installs only if its ed25519 signature verifies when
 `require_signature = true`.
 
-Current state: shipped as v1.3.0 - declarative Workload `files`/`plugins`
-(remote SHA-256 required, inline/remote limits, artifact cache, symlink-safe
-staging before `Prepare`), nested extension packages with package-wide digest
-and ed25519 signing (`trctl extension sign`, `extensions { require_signature,
-trusted_keys }`, signature state in API/list), and positional world import
-alongside the 1.2 snapshot export/import store.
+Current state: shipped as v1.3.0 - declarative Workload `file` overlays and
+`content` locks resolved by provider extensions (`content.modrinth` maps
+plugins/mods to `plugins/`/`mods/` with exact versions and checksums), content
+cache and symlink-safe staging before `Prepare`, Java multi-version discovery,
+nested extension packages with package-wide digest and ed25519 signing, and
+positional world import alongside the 1.2 snapshot export/import store.
 
 ## Not planned
 

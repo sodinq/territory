@@ -6,7 +6,7 @@ Workloads are HCL. One file may contain any number of `workload` blocks:
 workload "<name>" {
   # attributes
   # blocks: java, server, resources, scheduling, restart, network, extensions,
-  #         file, plugin
+  #         file, content
 }
 ```
 
@@ -98,14 +98,13 @@ extensions {
 }
 ```
 
-## `file` and `plugin`
+## `file`
 
-Declarative content staged into the allocation work directory before the runtime's
-`Prepare`. `file` entries target paths relative to the work directory; `plugin`
-entries target `plugins/<path>` (for runtimes that load plugins from `plugins/`).
-Files are cached by SHA-256 in the node's shared artifact cache and copied in
-before the runtime writes generated files, so `file { path = "server.properties" }`
-acts as an overlay merged with the generated server port/world settings.
+Overlay files and config staged into the allocation work directory before the
+runtime's `Prepare`. `path` is relative to the work directory; `text` is inline
+content or `url` downloads a checksummed artifact into the shared content cache.
+Use `content` below for plugins and mods so no CDN URLs or checksums are written
+by hand.
 
 ```hcl
 file {
@@ -117,28 +116,55 @@ file {
   path = "config/custom.yml"
   text = "enabled: true\n"
 }
+```
 
-plugin {
-  path   = "LuckPerms.jar"
-  url    = "https://example.invalid/LuckPerms-5.4.0.jar"
-  sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `path` | string | Required. Portable slash-separated relative path; no leading `/`, `..`, `.`, empty segments, backslash, colon or NUL. |
+| `url` | string | Optional advanced HTTP/HTTPS artifact URL. Requires `sha256` (or `sha512`). Mutually exclusive with `text`. |
+| `text` | string | Inline contents, at most 256 KiB per entry and 1 MiB total inline content per workload. Mutually exclusive with `url`. |
+| `sha256`, `sha512` | string | Lowercase hex digest; at least one is required for `url` entries, optional verification for `text`. Remote downloads are capped at 128 MiB. |
+
+## `content`
+
+Lock plugins and mods by project name and exact version. A content provider
+extension (for example `content.modrinth`) resolves the version to a URL,
+checksum and destination path (plugins go to `plugins/`, mods to `mods/`), and
+the agent caches/downloads/stages the resolved file before `Prepare`.
+
+```hcl
+content "content.modrinth" {
+  plugin "huskhomes" {
+    version = "4.11.2-bf75bcb"
+  }
+  mod "fabric-api" {
+    version = "0.100.0+1.21.11"
+  }
+}
+
+content "content.curseforge" {
+  mod "custom-mod" {
+    version = "1.2.3"
+  }
 }
 ```
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |
-| `path` | string | Required. Portable slash-separated relative path; no leading `/`, `..`, `.`, empty segments, backslash, colon or NUL. `plugin.path` is relative to `plugins/`. |
-| `url` | string | HTTP/HTTPS URL to download. Requires `sha256`. Mutually exclusive with `text`. |
-| `text` | string | Inline file contents, at most 256 KiB per entry and 1 MiB total inline content per workload. Mutually exclusive with `url`. |
-| `sha256` | string | 64 lowercase hex characters. Required for `url`; optional verification for `text`. Remote downloads are capped at 128 MiB. |
+| `content "<provider>"` | labelled block | Repeatable: the block label is the content provider extension id (DNS-1123 name), e.g. `content.modrinth`, `content.curseforge`. Mix as many providers in one Workload as needed. |
+| `plugin "<name>"` / `mod "<name>"` | labelled block | Project slug/name; `version` is an exact locked version or version id. |
 
-At most 128 entries are allowed across `file` and `plugin`. Duplicate targets
-and a file/directory prefix collision (for example `config` and `config/a.yml`,
-or `file.path = "plugins/x.jar"` and `plugin.path = "x.jar"`) are rejected.
-Changing content changes the Workload generation and rolls replicas with the
-configured `strategy`; files are replaced on the next process start, not
-hot-reloaded. Path safety is rechecked by the agent when staging, including
-refusing symlinked destinations.
+The workload is not scheduled until every requirement has a matching
+resolution from its provider (a `ContentPending` warning event names what is
+missing); the provider's resolution is written as an annotation on the
+Workload and changing a lock changes the resolved files, rolling replicas via
+the configured `strategy`. Each provider owns its own
+`io.github.sodinq.territory/content-resolved.<provider>` annotation, so
+providers resolve independently and a duplicate destination returned by two
+providers is rejected by content validation. A top-level `plugin` block on Workload is still accepted as
+the low-level direct form (`path`, `url`, `sha256`/`sha512`), but declarative
+locks through `content` are the supported authoring path. See
+[Content provider extensions](extensions.md#content-provider-extensions).
 
 ## `strategy`
 
@@ -173,7 +199,8 @@ the API server with `422 Invalid`:
 | `restart.policy` is `Always`, `OnFailure` or `Never` | `spec.restart.policy` |
 | `strategy` values are 0-10000 and `max_unavailable`/`max_surge` are not both 0 with replicas > 0 | `spec.strategy` |
 | content paths are relative and clean (no `..`, `.`, empty segments, `\`, `:`, NUL) | `path` |
-| each content entry has exactly one of `url` or `text`; remote URLs are HTTP(S) with `sha256`; inline sizes and entry count stay within limits | `spec.files`, `spec.plugins`, `sha256`, `text`, `url` |
+| each `file` entry has exactly one of `url` or `text`; remote URLs are HTTP(S) with `sha256` or `sha512`; inline sizes and entry count stay within limits | `spec.files`, `sha256`, `sha512`, `text`, `url` |
+| `content` provider is a DNS-1123 name; kinds are `plugin`/`mod`; project names/versions use letters, digits, `.`, `_`, `+`, `-`; no duplicate provider/kind/name lock | `spec.content` |
 | `cpu`, `memory`, `disk` parse as quantities | the field path |
 | `java.memory <= resources.memory` when both are set | both fields |
 

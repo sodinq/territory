@@ -24,10 +24,11 @@ const (
 type ResourceWrite_Operation int32
 
 const (
-	ResourceWrite_OPERATION_UNSPECIFIED   ResourceWrite_Operation = 0
-	ResourceWrite_OPERATION_APPLY         ResourceWrite_Operation = 1
-	ResourceWrite_OPERATION_UPDATE_STATUS ResourceWrite_Operation = 2
-	ResourceWrite_OPERATION_DELETE        ResourceWrite_Operation = 3
+	ResourceWrite_OPERATION_UNSPECIFIED    ResourceWrite_Operation = 0
+	ResourceWrite_OPERATION_APPLY          ResourceWrite_Operation = 1
+	ResourceWrite_OPERATION_UPDATE_STATUS  ResourceWrite_Operation = 2
+	ResourceWrite_OPERATION_DELETE         ResourceWrite_Operation = 3
+	ResourceWrite_OPERATION_PATCH_METADATA ResourceWrite_Operation = 4
 )
 
 // Enum value maps for ResourceWrite_Operation.
@@ -37,12 +38,14 @@ var (
 		1: "OPERATION_APPLY",
 		2: "OPERATION_UPDATE_STATUS",
 		3: "OPERATION_DELETE",
+		4: "OPERATION_PATCH_METADATA",
 	}
 	ResourceWrite_Operation_value = map[string]int32{
-		"OPERATION_UNSPECIFIED":   0,
-		"OPERATION_APPLY":         1,
-		"OPERATION_UPDATE_STATUS": 2,
-		"OPERATION_DELETE":        3,
+		"OPERATION_UNSPECIFIED":    0,
+		"OPERATION_APPLY":          1,
+		"OPERATION_UPDATE_STATUS":  2,
+		"OPERATION_DELETE":         3,
+		"OPERATION_PATCH_METADATA": 4,
 	}
 )
 
@@ -705,16 +708,17 @@ const file_territory_controller_v1_controller_proto_rawDesc = "" +
 	"\adeleted\x18\x04 \x01(\bR\adeleted\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x05 \x01(\x03R\n" +
-	"generation\"\xf0\x01\n" +
+	"generation\"\x8f\x02\n" +
 	"\rResourceWrite\x12N\n" +
 	"\toperation\x18\x01 \x01(\x0e20.territory.controller.v1.ResourceWrite.OperationR\toperation\x12\x1f\n" +
 	"\vobject_json\x18\x02 \x01(\fR\n" +
-	"objectJson\"n\n" +
+	"objectJson\"\x8c\x01\n" +
 	"\tOperation\x12\x19\n" +
 	"\x15OPERATION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOPERATION_APPLY\x10\x01\x12\x1b\n" +
 	"\x17OPERATION_UPDATE_STATUS\x10\x02\x12\x14\n" +
-	"\x10OPERATION_DELETE\x10\x03\"\x87\x01\n" +
+	"\x10OPERATION_DELETE\x10\x03\x12\x1c\n" +
+	"\x18OPERATION_PATCH_METADATA\x10\x04\"\x87\x01\n" +
 	"\x11ReconcileResponse\x12>\n" +
 	"\x06writes\x18\x01 \x03(\v2&.territory.controller.v1.ResourceWriteR\x06writes\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +

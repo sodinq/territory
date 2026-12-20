@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ type stagedSource struct {
 	text   string
 	cache  string
 	sha256 string
+	sha512 string
 }
 
 // Stage verifies and stages files (relative to workDir) and plugins (under plugins/).
@@ -79,7 +81,7 @@ func (s *Stager) resolve(ctx context.Context, artifactDir string, entry v1.Conte
 	if plugin {
 		rel = "plugins/" + rel
 	}
-	source := stagedSource{rel: rel, sha256: entry.SHA256}
+	source := stagedSource{rel: rel, sha256: entry.SHA256, sha512: entry.SHA512}
 	if entry.URL == "" {
 		source.text = entry.Text
 		return source, nil
@@ -122,10 +124,14 @@ func (s *Stager) fetch(ctx context.Context, artifactDir string, entry v1.Content
 	if err := os.MkdirAll(cacheDir, 0o750); err != nil {
 		return "", fmt.Errorf("create content cache: %w", err)
 	}
-	path := filepath.Join(cacheDir, entry.SHA256)
-	unlock := s.lock(entry.SHA256)
+	cacheKey := entry.SHA256
+	if cacheKey == "" {
+		cacheKey = entry.SHA512
+	}
+	path := filepath.Join(cacheDir, cacheKey)
+	unlock := s.lock(cacheKey)
 	defer unlock()
-	if ok, err := cacheValid(path, entry.SHA256); err != nil {
+	if ok, err := cacheValid(path, entry); err != nil {
 		return "", err
 	} else if ok {
 		return path, nil
@@ -153,8 +159,9 @@ func (s *Stager) fetch(ctx context.Context, artifactDir string, entry v1.Content
 	}
 	tempPath := temp.Name()
 	cleanup := func() { _ = temp.Close(); _ = os.Remove(tempPath) }
-	hasher := sha256.New()
-	written, copyErr := io.Copy(io.MultiWriter(temp, hasher), io.LimitReader(response.Body, v1.MaxRemoteContentBytes+1))
+	hasher256 := sha256.New()
+	hasher512 := sha512.New()
+	written, copyErr := io.Copy(io.MultiWriter(temp, hasher256, hasher512), io.LimitReader(response.Body, v1.MaxRemoteContentBytes+1))
 	if copyErr != nil {
 		cleanup()
 		return "", fmt.Errorf("download: %w", copyErr)
@@ -163,10 +170,15 @@ func (s *Stager) fetch(ctx context.Context, artifactDir string, entry v1.Content
 		cleanup()
 		return "", fmt.Errorf("download: content is larger than %d bytes", v1.MaxRemoteContentBytes)
 	}
-	digest := hex.EncodeToString(hasher.Sum(nil))
-	if digest != entry.SHA256 {
+	digest256 := hex.EncodeToString(hasher256.Sum(nil))
+	if entry.SHA256 != "" && digest256 != entry.SHA256 {
 		cleanup()
-		return "", fmt.Errorf("download: sha256 mismatch: expected %s, got %s", entry.SHA256, digest)
+		return "", fmt.Errorf("download: sha256 mismatch: expected %s, got %s", entry.SHA256, digest256)
+	}
+	digest512 := hex.EncodeToString(hasher512.Sum(nil))
+	if entry.SHA512 != "" && digest512 != entry.SHA512 {
+		cleanup()
+		return "", fmt.Errorf("download: sha512 mismatch: expected %s, got %s", entry.SHA512, digest512)
 	}
 	if err := temp.Sync(); err != nil {
 		cleanup()
@@ -181,7 +193,7 @@ func (s *Stager) fetch(ctx context.Context, artifactDir string, entry v1.Content
 		return "", fmt.Errorf("download: close: %w", err)
 	}
 	if err := os.Rename(tempPath, path); err != nil {
-		if ok, verifyErr := cacheValid(path, entry.SHA256); verifyErr == nil && ok {
+		if ok, verifyErr := cacheValid(path, entry); verifyErr == nil && ok {
 			_ = os.Remove(tempPath)
 			return path, nil
 		}
@@ -191,7 +203,7 @@ func (s *Stager) fetch(ctx context.Context, artifactDir string, entry v1.Content
 	return path, nil
 }
 
-func cacheValid(path, wantSHA string) (bool, error) {
+func cacheValid(path string, entry v1.ContentFile) (bool, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -210,15 +222,22 @@ func cacheValid(path, wantSHA string) (bool, error) {
 		return false, fmt.Errorf("open cache entry: %w", err)
 	}
 	defer file.Close()
-	hasher := sha256.New()
-	written, err := io.Copy(hasher, io.LimitReader(file, v1.MaxRemoteContentBytes+1))
+	hasher256 := sha256.New()
+	hasher512 := sha512.New()
+	written, err := io.Copy(io.MultiWriter(hasher256, hasher512), io.LimitReader(file, v1.MaxRemoteContentBytes+1))
 	if err != nil {
 		return false, fmt.Errorf("hash cache entry: %w", err)
 	}
 	if written > v1.MaxRemoteContentBytes {
 		return false, nil
 	}
-	return hex.EncodeToString(hasher.Sum(nil)) == wantSHA, nil
+	if entry.SHA256 != "" && hex.EncodeToString(hasher256.Sum(nil)) != entry.SHA256 {
+		return false, nil
+	}
+	if entry.SHA512 != "" && hex.EncodeToString(hasher512.Sum(nil)) != entry.SHA512 {
+		return false, nil
+	}
+	return true, nil
 }
 
 func stageOne(root string, source stagedSource) error {
@@ -239,7 +258,6 @@ func stageOne(root string, source stagedSource) error {
 	tempPath := temp.Name()
 	cleanup := func() { _ = temp.Close(); _ = os.Remove(tempPath) }
 	var reader io.Reader
-	var expectedSHA string
 	if source.cache != "" {
 		file, err := os.Open(source.cache)
 		if err != nil {
@@ -248,21 +266,20 @@ func stageOne(root string, source stagedSource) error {
 		}
 		defer file.Close()
 		reader = file
-		expectedSHA = source.sha256
 	} else {
 		if len(source.text) > v1.MaxInlineContentBytes {
 			cleanup()
 			return fmt.Errorf("content: %s: text is larger than %d bytes", source.rel, v1.MaxInlineContentBytes)
 		}
 		reader = bytes.NewReader([]byte(source.text))
-		expectedSHA = source.sha256
 	}
-	hasher := sha256.New()
+	hasher256 := sha256.New()
+	hasher512 := sha512.New()
 	limit := int64(v1.MaxRemoteContentBytes)
 	if source.cache == "" {
 		limit = int64(v1.MaxInlineContentBytes)
 	}
-	written, err := io.Copy(io.MultiWriter(temp, hasher), io.LimitReader(reader, limit+1))
+	written, err := io.Copy(io.MultiWriter(temp, hasher256, hasher512), io.LimitReader(reader, limit+1))
 	if err != nil {
 		cleanup()
 		return fmt.Errorf("content: write %s: %w", source.rel, err)
@@ -271,10 +288,16 @@ func stageOne(root string, source stagedSource) error {
 		cleanup()
 		return fmt.Errorf("content: %s is larger than %d bytes", source.rel, limit)
 	}
-	if expectedSHA != "" {
-		if digest := hex.EncodeToString(hasher.Sum(nil)); digest != expectedSHA {
+	if source.sha256 != "" {
+		if digest := hex.EncodeToString(hasher256.Sum(nil)); digest != source.sha256 {
 			cleanup()
-			return fmt.Errorf("content: %s: sha256 mismatch: expected %s, got %s", source.rel, expectedSHA, digest)
+			return fmt.Errorf("content: %s: sha256 mismatch: expected %s, got %s", source.rel, source.sha256, digest)
+		}
+	}
+	if source.sha512 != "" {
+		if digest := hex.EncodeToString(hasher512.Sum(nil)); digest != source.sha512 {
+			cleanup()
+			return fmt.Errorf("content: %s: sha512 mismatch: expected %s, got %s", source.rel, source.sha512, digest)
 		}
 	}
 	if err := temp.Sync(); err != nil {

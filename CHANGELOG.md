@@ -43,6 +43,24 @@
   `--workload`/`--file`; the snapshot-based import/export workflow remains
   covered by E2E tests and docs.
 
+- Content providers and content locks: Workload `spec.content` lists
+  `provider` + `plugin`/`mod` project name + exact version (repeatable HCL `content "content.modrinth" {
+  ... }` blocks, one per provider) instead of CDN URLs/checksums. The
+  shipped `content.modrinth` control-plane extension resolves Modrinth versions
+  (game version + loader from Workload runtime/version), picks the primary file,
+  verifies SHA-512 from the Modrinth API and sets the target path (`plugins/` for
+  plugins, `mods/` for mods) through the new `PATCH_METADATA` controller write
+  (metadata merge without changing spec/generation). Workloads wait for all locks
+  (`ContentPending` events), then scheduler copies resolved files into
+  Allocations and rolls on lock changes; core accepts `sha512` with `sha256`
+  optional for provider-resolved remote content and still validates paths,
+  checksums and staging. `just extension-packages` builds
+  `content.modrinth`; direct `file`/`plugin` entries remain low-level.
+- Java discovery: agent reports sorted distinct JDK majors discovered from
+  `JAVA_HOME`, all `PATH` entries, `/usr/lib/jvm`, macOS JDK dirs and common
+  Windows vendor install folders; runtime extensions receive `JAVA_HOME` when
+  set. Java locator prefers the exact requested major then highest newer major.
+
 **Notes**
 
 - The artifact cache is content-addressed and has no automatic GC in 1.3;

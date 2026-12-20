@@ -98,6 +98,19 @@ func (w *WorkloadReconciler) Reconcile(ctx context.Context, req Request) (Result
 		}
 		workload = snapshot.Object.(*v1.Workload)
 	}
+	if _, missing, err := v1.WorkloadFiles(workload); err != nil {
+		return Result{}, err
+	} else if len(missing) > 0 {
+		parts := make([]string, 0, len(missing))
+		for _, requirement := range missing {
+			parts = append(parts, fmt.Sprintf("%s %s %s@%s", requirement.Provider, requirement.Kind, requirement.Name, requirement.Version))
+		}
+		message := "waiting for content provider: " + strings.Join(parts, ", ")
+		if w.Events != nil {
+			w.Events.Warning(ctx, "workload-controller", workload, "ContentPending", message)
+		}
+		return Result{RequeueAfter: time.Second}, nil
+	}
 	now := time.Now()
 	if w.Now != nil {
 		now = w.Now()
@@ -562,6 +575,10 @@ func (w *WorkloadReconciler) allocations(ctx context.Context, name string) ([]*v
 }
 
 func allocationMatchesWorkload(allocation *v1.Allocation, workload *v1.Workload) bool {
+	files, _, err := v1.WorkloadFiles(workload)
+	if err != nil {
+		files = workload.Spec.Files
+	}
 	desired := v1.AllocationSpec{
 		Runtime:        workload.Spec.Runtime,
 		RuntimeVersion: workload.Spec.RuntimeVersion,
@@ -571,7 +588,7 @@ func allocationMatchesWorkload(allocation *v1.Allocation, workload *v1.Workload)
 		Network:        workload.Spec.Network,
 		Restart:        workload.Spec.Restart,
 		Extensions:     workload.Spec.Extensions,
-		Files:          workload.Spec.Files,
+		Files:          files,
 		Plugins:        workload.Spec.Plugins,
 	}
 	actual := allocation.Spec

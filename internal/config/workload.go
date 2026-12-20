@@ -66,20 +66,32 @@ func decodeWorkloadBlock(filename string, block *hclsyntax.Block) (*v1.Workload,
 
 type workloadBlock struct {
 	Name                 string
-	Runtime              string            `hcl:"runtime,optional"`
-	RuntimeVersion       string            `hcl:"runtime_version,optional"`
-	Replicas             *int64            `hcl:"replicas,optional"`
-	Labels               map[string]string `hcl:"labels,optional"`
-	ShutdownGraceSeconds *int64            `hcl:"shutdown_grace_seconds,optional"`
-	Java                 *javaBlock        `hcl:"java,block"`
-	Server               *serverBlock      `hcl:"server,block"`
-	Resources            *resourcesBlock   `hcl:"resources,block"`
-	Scheduling           *schedulingBlock  `hcl:"scheduling,block"`
-	Restart              *restartBlock     `hcl:"restart,block"`
-	Network              *networkBlock     `hcl:"network,block"`
-	Extensions           *extensionsBlock  `hcl:"extensions,block"`
-	Files                []contentBlock    `hcl:"file,block"`
-	Plugins              []contentBlock    `hcl:"plugin,block"`
+	Runtime              string                     `hcl:"runtime,optional"`
+	RuntimeVersion       string                     `hcl:"runtime_version,optional"`
+	Replicas             *int64                     `hcl:"replicas,optional"`
+	Labels               map[string]string          `hcl:"labels,optional"`
+	ShutdownGraceSeconds *int64                     `hcl:"shutdown_grace_seconds,optional"`
+	Java                 *javaBlock                 `hcl:"java,block"`
+	Server               *serverBlock               `hcl:"server,block"`
+	Resources            *resourcesBlock            `hcl:"resources,block"`
+	Scheduling           *schedulingBlock           `hcl:"scheduling,block"`
+	Restart              *restartBlock              `hcl:"restart,block"`
+	Network              *networkBlock              `hcl:"network,block"`
+	Extensions           *extensionsBlock           `hcl:"extensions,block"`
+	Files                []contentBlock             `hcl:"file,block"`
+	Plugins              []contentBlock             `hcl:"plugin,block"`
+	Content              []contentRequirementsBlock `hcl:"content,block"`
+}
+
+type contentRequirementsBlock struct {
+	Provider string                    `hcl:"provider,label"`
+	Plugins  []contentRequirementBlock `hcl:"plugin,block"`
+	Mods     []contentRequirementBlock `hcl:"mod,block"`
+}
+
+type contentRequirementBlock struct {
+	Name    string `hcl:"name,label"`
+	Version string `hcl:"version"`
 }
 
 type contentBlock struct {
@@ -87,6 +99,7 @@ type contentBlock struct {
 	URL    string `hcl:"url,optional"`
 	Text   string `hcl:"text,optional"`
 	SHA256 string `hcl:"sha256,optional"`
+	SHA512 string `hcl:"sha512,optional"`
 }
 
 type javaBlock struct {
@@ -205,6 +218,14 @@ func (b *workloadBlock) toObject() (*v1.Workload, error) {
 	spec.Extensions = extensions
 	spec.Files = contentFiles(b.Files)
 	spec.Plugins = contentFiles(b.Plugins)
+	for _, block := range b.Content {
+		for _, plugin := range block.Plugins {
+			spec.Content = append(spec.Content, v1.ContentRequirement{Provider: block.Provider, Kind: v1.ContentKindPlugin, Name: plugin.Name, Version: plugin.Version})
+		}
+		for _, mod := range block.Mods {
+			spec.Content = append(spec.Content, v1.ContentRequirement{Provider: block.Provider, Kind: v1.ContentKindMod, Name: mod.Name, Version: mod.Version})
+		}
+	}
 	return workload, nil
 }
 
@@ -214,7 +235,7 @@ func contentFiles(blocks []contentBlock) []v1.ContentFile {
 	}
 	out := make([]v1.ContentFile, 0, len(blocks))
 	for _, block := range blocks {
-		out = append(out, v1.ContentFile{Path: block.Path, URL: block.URL, Text: block.Text, SHA256: block.SHA256})
+		out = append(out, v1.ContentFile{Path: block.Path, URL: block.URL, Text: block.Text, SHA256: block.SHA256, SHA512: block.SHA512})
 	}
 	return out
 }

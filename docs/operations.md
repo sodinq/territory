@@ -164,27 +164,29 @@ World snapshots are archived copies of a replica's world directories:
 
 ## Workload content
 
-`spec.files` and `spec.plugins` stage declarative files before the runtime's
-`Prepare`. Remote entries require a lowercase SHA-256 and are downloaded into
-the node's shared artifact cache under `<agent data-dir>/artifacts/content/`
-keyed by digest; repeated allocations and replicas reuse the cached file
-without another download. Inline `text` entries are bounded (256 KiB per
-entry, 1 MiB total per workload) and written directly. All remote entries in
-a workload are fetched and checksum-verified before any target file is
-replaced, so a failed download or checksum mismatch leaves the previous
-content in place and fails the allocation with `prepare: stage content: ...`
-in status/events.
+`spec.files` entries stage files/overlays (for example `server.properties`)
+before the runtime's `Prepare`; `spec.content` locks plugins and mods by exact
+project name/version through a content provider extension (`content.modrinth`,
+`content.curseforge`, ...). The provider resolves the lock to a URL, checksum
+and destination (`plugins/` for plugins, `mods/` for mods), writes the result
+into the Workload's `io.github.sodinq.territory/content-resolved.<provider>`
+annotation, and the workload waits (`ContentPending` warning event) until every
+lock is resolved. Changing a lock changes the resolved files and rolls replicas
+under the strategy; runtimes load the new files on process start (no live
+reload).
 
-The agent rechecks path safety while staging: absolute paths, `..`, `\`, `:`,
-NUL, duplicate destinations and file/directory prefix collisions are rejected
-at API validation, and symlinked target directories or files are refused at
-staging. Files are replaced atomically per file; `file { path =
-"server.properties" }` merges with the runtime-generated port/world keys.
-Changing a content entry changes the Workload generation and rolls replicas
-under the configured strategy; runtimes read the new files on process start
-(no live reload). The artifact cache is content-addressed and never evicted
-automatically in 1.3; remove unused digests only while no allocation on that
-node may start with them, or size node data disks for the plugin set you run.
+The agent downloads resolved remote files into the shared artifact cache under
+`<agent data-dir>/artifacts/content/` keyed by SHA-256 (or SHA-512 when that is
+the provider's checksum), verifies every supplied digest and size before
+staging, and prefetches all remote entries before replacing any file. A failed
+download/checksum leaves previous content in place and fails the allocation
+with `prepare: stage content: ...` in status/events. The agent rechecks path
+safety while staging: absolute paths, `..`, `\`, `:`, NUL, duplicate
+destinations and file/directory prefix collisions are rejected, and symlinked
+target directories/files are refused. Inline text is bounded (256 KiB per
+entry, 1 MiB total per workload). The artifact cache is content-addressed and
+has no automatic GC in 1.3; remove unused digests only while no allocation on
+that node may start from them, or size node data disks for your content set.
 
 ## Extension signing and strict installs
 
