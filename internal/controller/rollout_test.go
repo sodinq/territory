@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/sodinq/territory/api/v1"
+	"github.com/sodinq/territory/internal/events"
 	"github.com/sodinq/territory/internal/resource"
 )
 
@@ -264,6 +265,7 @@ func TestFailedAllocationIsReplacedOnAnotherNode(t *testing.T) {
 	f.addNode(t, "node-b", 16000, nil)
 	f.workload(t, 1, v1.ResourceRequirements{CPU: "1"})
 	reconciler := f.workloadReconciler()
+	reconciler.Events = events.NewRecorder(f.client, nil)
 	f.reconcileWorkload(t, reconciler)
 	first := f.allocationByName(t, "survival-0")
 	f.setAllocationPhase(t, "survival-0", v1.AllocationPhaseFailed, v1.Condition{
@@ -286,5 +288,19 @@ func TestFailedAllocationIsReplacedOnAnotherNode(t *testing.T) {
 	}
 	if replacement.Status.Phase != v1.AllocationPhasePending {
 		t.Fatalf("replacement phase = %q, want Pending", replacement.Status.Phase)
+	}
+	eventSnapshots, err := f.client.List(t.Context(), v1.KindEvent, resource.ListOptions{})
+	if err != nil {
+		t.Fatalf("list events: %v", err)
+	}
+	foundFreshWorld := false
+	for _, snapshot := range eventSnapshots {
+		event, ok := snapshot.Object.(*v1.Event)
+		if ok && event.Reason == "FreshWorld" && event.Type == v1.EventWarning && event.InvolvedObject.Name == "survival" {
+			foundFreshWorld = true
+		}
+	}
+	if !foundFreshWorld {
+		t.Fatalf("replacement without a snapshot did not record a FreshWorld warning event")
 	}
 }
