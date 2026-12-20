@@ -2,6 +2,9 @@
 
 ## Unreleased - 1.2.0
 
+- Compatibility window rolls forward: 1.2 accepts agents `1.1.x` and `1.2.x`
+  (1.0 agents are refused with upgrade guidance); dev version `v1.2.0-dev`.
+  Benchmarks refreshed (`docs/explanation/performance.md`).
 **Added**
 
 - World archive/restore (`internal/agent/worldfiles`) covers the complete

@@ -122,7 +122,7 @@ func mustKeyPair(t *testing.T, certificate *pki.Certificate) tls.Certificate {
 func registerRequest(nodeName string) *agentv1.RegisterRequest {
 	return &agentv1.RegisterRequest{
 		NodeName:     nodeName,
-		AgentVersion: "v1.0.0",
+		AgentVersion: "v1.1.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Region:       "cn",
@@ -367,7 +367,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 	}
 	request := &agentv1.RegisterRequest{
 		NodeName:     "node-01",
-		AgentVersion: "v1.0.0",
+		AgentVersion: "v1.1.0",
 		Os:           "linux",
 		Arch:         "amd64",
 		Runtimes:     []string{"minecraft.paper"},
@@ -381,7 +381,7 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 		t.Fatalf("get node: %v", err)
 	}
 	current := snapshot.Object.(*v1.Node)
-	if current.Status.Agent.Version != "v1.0.0" || len(current.Status.Agent.Runtimes) != 1 {
+	if current.Status.Agent.Version != "v1.1.0" || len(current.Status.Agent.Runtimes) != 1 {
 		t.Errorf("agent status lost: %+v", current.Status.Agent)
 	}
 	if current.Status.Phase != v1.NodePhaseReady {
@@ -393,26 +393,26 @@ func TestWriteAgentStatusMergesUnderRace(t *testing.T) {
 }
 
 func TestRegisterCompatibilityWindow(t *testing.T) {
-	f := newSessionFixtureForVersion(t, "v1.0.0")
+	f := newSessionFixtureForVersion(t, "v1.2.0")
 	older := registerRequest("node-01")
-	older.AgentVersion = "v0.3.2"
+	older.AgentVersion = "v1.1.9"
 	if _, err := f.dial(t, "node-01").Register(t.Context(), older); err != nil {
-		t.Fatalf("0.3 agent against 1.0 control plane refused: %v", err)
+		t.Fatalf("1.1 agent against 1.2 control plane refused: %v", err)
 	}
 	node, err := f.client.Get(t.Context(), v1.KindNode, "node-01")
 	if err != nil {
 		t.Fatalf("get node: %v", err)
 	}
-	if got := node.Object.(*v1.Node).Status.Agent.Version; got != "v0.3.2" {
-		t.Errorf("recorded agent version = %q, want v0.3.2", got)
+	if got := node.Object.(*v1.Node).Status.Agent.Version; got != "v1.1.9" {
+		t.Errorf("recorded agent version = %q, want v1.1.9", got)
 	}
 	tooOld := registerRequest("node-02")
-	tooOld.AgentVersion = "v0.2.0"
+	tooOld.AgentVersion = "v1.0.9"
 	_, err = f.dial(t, "node-02").Register(t.Context(), tooOld)
 	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("0.2 agent code = %v, want FailedPrecondition (%v)", status.Code(err), err)
+		t.Fatalf("1.0 agent code = %v, want FailedPrecondition (%v)", status.Code(err), err)
 	}
-	for _, want := range []string{"v0.2.0", "v1.0.0", "v0.3.x and v1.0.x"} {
+	for _, want := range []string{"v1.0.9", "v1.2.0", "v1.1.x and v1.2.x"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q lacks %q", err, want)
 		}
@@ -422,12 +422,12 @@ func TestRegisterCompatibilityWindow(t *testing.T) {
 	}
 	old := newSessionFixtureForVersion(t, "v0.3.0")
 	newer := registerRequest("node-01")
-	newer.AgentVersion = "v1.0.0"
+	newer.AgentVersion = "v1.2.0"
 	_, err = old.dial(t, "node-01").Register(t.Context(), newer)
 	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("1.0 agent against 0.3 control plane code = %v, want FailedPrecondition (%v)", status.Code(err), err)
+		t.Fatalf("1.2 agent against 0.3 control plane code = %v, want FailedPrecondition (%v)", status.Code(err), err)
 	}
-	for _, want := range []string{"v1.0.0", "v0.3.0", "v0.2.x and v0.3.x", "upgrade the control plane"} {
+	for _, want := range []string{"v1.2.0", "v0.3.0", "v0.2.x and v0.3.x", "upgrade the control plane"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q lacks %q", err, want)
 		}

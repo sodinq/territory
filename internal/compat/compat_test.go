@@ -17,6 +17,8 @@ func TestCheckAgentWindow(t *testing.T) {
 		{"1.1 accepts 1.0", "v1.1.0", "v1.0.9", false, ""},
 		{"1.1 accepts 1.1 dev", "v1.1.0-dev", "v1.1.0-dev", false, ""},
 		{"1.1 refuses 0.3", "v1.1.0", "v0.3.9", true, "accepts agents v1.0.x and v1.1.x"},
+		{"1.2 accepts 1.1", "v1.2.0", "v1.1.9", false, ""},
+		{"1.2 refuses 1.0", "v1.2.0", "v1.0.9", true, "accepts agents v1.1.x and v1.2.x"},
 		{"1.0 refuses newer minor", "v1.0.0", "v1.1.0", true, "newer than control plane"},
 		{"0.3 accepts 0.2", "v0.3.0", "v0.2.5", false, ""},
 		{"0.3 refuses 1.0 agent", "v0.3.0", "v1.0.0", true, "accepts agents v0.2.x and v0.3.x"},
